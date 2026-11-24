@@ -211,4 +211,203 @@ private theorem cast_u32_i32_pure (n : Nat) (h : n < 4294967296) :
   simp [evalCast, IntTy.modulus, IntTy.wrap, Int.ofNat_lt, Nat.mod_eq_of_lt h,
     Int.toNat_natCast]
 
+private theorem u32_eq_true (a k : Nat) (h : a = k) :
+    evalBin .eq (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal true) := by rw [evalBin_eq_u32, decide_eq_true h]
+private theorem u32_eq_false (a k : Nat) (h : a ≠ k) :
+    evalBin .eq (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal false) := by rw [evalBin_eq_u32, decide_eq_false h]
+private theorem u32_ge_true (a k : Nat) (h : a ≥ k) :
+    evalBin .ge (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal true) := by rw [evalBin_ge_u32, decide_eq_true h]
+private theorem u32_ge_false (a k : Nat) (h : ¬ a ≥ k) :
+    evalBin .ge (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal false) := by rw [evalBin_ge_u32, decide_eq_false h]
+private theorem u32_lt_true (a k : Nat) (h : a < k) :
+    evalBin .lt (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal true) := by rw [evalBin_lt_u32, decide_eq_true h]
+private theorem u32_lt_false (a k : Nat) (h : ¬ a < k) :
+    evalBin .lt (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ k)
+      = .ok (boolVal false) := by rw [evalBin_lt_u32, decide_eq_false h]
+
+private abbrev jextSt (m : Mem) (ro : Bool) (v b : Nat) : State :=
+  ⟨frameLocals [0, 1] [.int ⟨32, false⟩ v, .int ⟨32, false⟩ b], m, ro⟩
+
+private def jextLor : Expr :=
+  .lor (.bin .eq (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 0)))
+       (.bin .ge (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 31)))
+
+private theorem extend_cond_true (m : Mem) (ro : Bool) (v b : Nat)
+    (h : b = 0 ∨ 31 ≤ b) :
+    EvE Gen.prog (jextSt m ro v b) jextLor (boolVal true) := by
+  have hv1 : EvE Gen.prog (jextSt m ro v b) (.var 1) (.int ⟨32, false⟩ b) := EvE.var rfl
+  rcases h with h0 | h0
+  · exact EvE.lor_true (b := .bin .ge (some ⟨32, false⟩) (.var 1)
+      (.const (.int ⟨32, false⟩ 31))) (EvE.bin hv1 (EvE.const _) (u32_eq_true b 0 h0))
+      (truthy_boolVal true)
+  · have hb0 : b ≠ 0 := by omega
+    exact EvE.lor_false (b := .bin .ge (some ⟨32, false⟩) (.var 1)
+      (.const (.int ⟨32, false⟩ 31))) (bb := true)
+      (EvE.bin hv1 (EvE.const _) (u32_eq_false b 0 hb0)) (truthy_boolVal false)
+      (EvE.bin hv1 (EvE.const _) (u32_ge_true b 31 h0)) (truthy_boolVal true)
+
+private theorem extend_cond_false (m : Mem) (ro : Bool) (v b : Nat)
+    (h0 : b ≠ 0) (h1 : ¬ 31 ≤ b) :
+    EvE Gen.prog (jextSt m ro v b) jextLor (boolVal false) := by
+  have hv1 : EvE Gen.prog (jextSt m ro v b) (.var 1) (.int ⟨32, false⟩ b) := EvE.var rfl
+  exact EvE.lor_false (b := .bin .ge (some ⟨32, false⟩) (.var 1)
+    (.const (.int ⟨32, false⟩ 31))) (bb := false)
+    (EvE.bin hv1 (EvE.const _) (u32_eq_false b 0 h0)) (truthy_boolVal false)
+    (EvE.bin hv1 (EvE.const _) (u32_ge_false b 31 h1)) (truthy_boolVal false)
+
+private theorem extend_short (m : Mem) (ro : Bool) (v b : Nat) (hv : v < 4294967296) :
+    EvE Gen.prog (jextSt m ro v b) (.cast ⟨32, true⟩ (.var 0)) (.int ⟨32, true⟩ v) :=
+  EvE.cast (EvE.var rfl) (cast_u32_i32_pure v hv)
+
+private def jextS1 (m : Mem) (ro : Bool) (v b : Nat) : State :=
+  { jextSt m ro v b with locals := (jextSt m ro v b).locals.upd 2 (.int ⟨32, false⟩ (b - 1)) }
+
+private theorem extend_set (m : Mem) (ro : Bool) (v b : Nat) (hb1 : 1 ≤ b) :
+    ExS Gen.prog (jextSt m ro v b)
+      (.set 2 (.bin .sub (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 1))))
+      .normal (jextS1 m ro v b) := by
+  have hv1 : EvE Gen.prog (jextSt m ro v b) (.var 1) (.int ⟨32, false⟩ b) := EvE.var rfl
+  have hsub : EvE Gen.prog (jextSt m ro v b)
+      (.bin .sub (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 1)))
+      (.int ⟨32, false⟩ (b - 1)) := by
+    refine EvE.bin hv1 (EvE.const _) ?_
+    rw [evalBin_sub_u32, if_pos hb1]
+  exact ExS.set hsub
+
+private def jextCond : Expr :=
+  .bin .lt (some ⟨32, false⟩) (.var 0)
+    (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 2))
+
+private def jextNeg : Expr :=
+  .cast ⟨32, true⟩ (.bin .add (some ⟨32, false⟩)
+    (.bin .add (some ⟨32, false⟩) (.var 0)
+      (.bin .shl (some ⟨32, false⟩) (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0))) (.var 1)))
+    (.const (.int ⟨32, false⟩ 1)))
+
+private theorem extend_cond_at_true (m : Mem) (ro : Bool) (v b : Nat)
+    (hbLt : b < 31) (hcase : v < 2 ^ (b - 1)) :
+    EvE Gen.prog (jextS1 m ro v b) jextCond (boolVal true) := by
+  have hv0 : EvE Gen.prog (jextS1 m ro v b) (.var 0) (.int ⟨32, false⟩ v) := EvE.var rfl
+  have hv2 : EvE Gen.prog (jextS1 m ro v b) (.var 2) (.int ⟨32, false⟩ (b - 1)) := EvE.var rfl
+  have hb1lt : b - 1 < 32 := by omega
+  have hshl : EvE Gen.prog (jextS1 m ro v b)
+      (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 2))
+      (.int ⟨32, false⟩ (2 ^ (b - 1))) := by
+    refine EvE.bin (EvE.const _) hv2 ?_
+    rw [evalBin_shl_u32 1 (b - 1) hb1lt, Nat.one_mul,
+      Nat.mod_eq_of_lt (pow2_lt (b - 1) hb1lt)]
+  exact EvE.bin hv0 hshl (u32_lt_true v (2 ^ (b - 1)) hcase)
+
+private theorem extend_cond_at_false (m : Mem) (ro : Bool) (v b : Nat)
+    (hbLt : b < 31) (hcase : ¬ v < 2 ^ (b - 1)) :
+    EvE Gen.prog (jextS1 m ro v b) jextCond (boolVal false) := by
+  have hv0 : EvE Gen.prog (jextS1 m ro v b) (.var 0) (.int ⟨32, false⟩ v) := EvE.var rfl
+  have hv2 : EvE Gen.prog (jextS1 m ro v b) (.var 2) (.int ⟨32, false⟩ (b - 1)) := EvE.var rfl
+  have hb1lt : b - 1 < 32 := by omega
+  have hshl : EvE Gen.prog (jextS1 m ro v b)
+      (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 2))
+      (.int ⟨32, false⟩ (2 ^ (b - 1))) := by
+    refine EvE.bin (EvE.const _) hv2 ?_
+    rw [evalBin_shl_u32 1 (b - 1) hb1lt, Nat.one_mul,
+      Nat.mod_eq_of_lt (pow2_lt (b - 1) hb1lt)]
+  exact EvE.bin hv0 hshl (u32_lt_false v (2 ^ (b - 1)) hcase)
+
+private theorem extend_neg_at (m : Mem) (ro : Bool) (v b : Nat)
+    (hb1 : 1 ≤ b) (hbLt : b < 31) (hcase : v < 2 ^ (b - 1)) :
+    EvE Gen.prog (jextS1 m ro v b) jextNeg
+      (.int ⟨32, true⟩ (v + 4294967296 - 2 ^ b + 1)) := by
+  have hv0 : EvE Gen.prog (jextS1 m ro v b) (.var 0) (.int ⟨32, false⟩ v) := EvE.var rfl
+  have hv1 : EvE Gen.prog (jextS1 m ro v b) (.var 1) (.int ⟨32, false⟩ b) := EvE.var rfl
+  have hp : 2 ^ (b - 1) * 2 = 2 ^ b := by
+    have h : b = (b - 1) + 1 := by omega
+    rw [h]; exact (Nat.pow_succ 2 (b - 1)).symm
+  have hpos : 0 < 2 ^ (b - 1) := Nat.two_pow_pos _
+  have hbnot : EvE Gen.prog (jextS1 m ro v b)
+      (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0)))
+      (.int ⟨32, false⟩ (4294967295 : Nat)) :=
+    EvE.un (EvE.const _) (evalUn_bnot_u32 0)
+  have hshl2 : EvE Gen.prog (jextS1 m ro v b)
+      (.bin .shl (some ⟨32, false⟩) (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0)))
+        (.var 1)) (.int ⟨32, false⟩ (4294967296 - 2 ^ b)) := by
+    refine EvE.bin hbnot hv1 ?_
+    rw [evalBin_shl_u32 4294967295 b (by omega), mul_shift_sub,
+      mod_shift b (pow2_lt b (by omega))]
+  have hadd1 : EvE Gen.prog (jextS1 m ro v b)
+      (.bin .add (some ⟨32, false⟩) (.var 0)
+        (.bin .shl (some ⟨32, false⟩) (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0)))
+          (.var 1)))
+      (.int ⟨32, false⟩ ((v + (4294967296 - 2 ^ b)) % 4294967296)) :=
+    EvE.bin hv0 hshl2 (evalBin_add_u32 v (4294967296 - 2 ^ b))
+  have hbpow : 2 ^ b < 4294967296 := pow2_lt b (by omega)
+  have hfin : ((v + (4294967296 - 2 ^ b)) % 4294967296 + 1) % 4294967296
+      = v + 4294967296 - 2 ^ b + 1 := by
+    have hbnd : v + (4294967296 - 2 ^ b) < 4294967296 := by omega
+    have hbnd2 : v + (4294967296 - 2 ^ b) + 1 < 4294967296 := by omega
+    rw [Nat.mod_eq_of_lt hbnd, Nat.mod_eq_of_lt hbnd2]
+    omega
+  have hadd2 : EvE Gen.prog (jextS1 m ro v b)
+      (.bin .add (some ⟨32, false⟩)
+        (.bin .add (some ⟨32, false⟩) (.var 0)
+          (.bin .shl (some ⟨32, false⟩) (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0)))
+            (.var 1)))
+        (.const (.int ⟨32, false⟩ 1)))
+      (.int ⟨32, false⟩ (v + 4294967296 - 2 ^ b + 1)) := by
+    refine EvE.bin hadd1 (EvE.const _) ?_
+    rw [evalBin_add_u32, hfin]
+  have hwv : v + 4294967296 - 2 ^ b + 1 < 4294967296 := by omega
+  exact EvE.cast hadd2 (cast_u32_i32_pure _ hwv)
+
+private theorem jext_short_at (m : Mem) (ro : Bool) (v b : Nat) (hv : v < 4294967296) :
+    EvE Gen.prog (jextS1 m ro v b) (.cast ⟨32, true⟩ (.var 0)) (.int ⟨32, true⟩ v) :=
+  EvE.cast (EvE.var rfl) (cast_u32_i32_pure v hv)
+
+theorem ni_jpeg_extend_exs (m : Mem) (ro : Bool) (v b : Nat)
+    (hv : v < 4294967296) :
+    ∃ s', ExS Gen.prog (jextSt m ro v b) Gen.ni_jpeg_extend.body
+      (.ret (some (.int ⟨32, true⟩ (IntTy.wrap ⟨32, true⟩ (jpegExtend v b))))) s' := by
+  by_cases hsd : b = 0 ∨ 31 ≤ b
+  · have hspec : jpegExtend v b = (v : Int) := by unfold jpegExtend; rw [if_pos hsd]
+    have hvv : IntTy.wrap ⟨32, true⟩ (v : Int) = v := by
+      show ((v : Int) % ((⟨32, true⟩ : IntTy).modulus : Int)).toNat = v
+      rw [show ((⟨32, true⟩ : IntTy).modulus : Int) = (4294967296 : Int) from rfl,
+          Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_natCast]
+    rw [hspec, hvv]
+    exact ⟨_, ExS.seq_ret (ExS.ite (extend_cond_true m ro v b hsd) (truthy_boolVal true)
+      (ExS.ret (extend_short m ro v b hv)))⟩
+  · have hb0 : b ≠ 0 := by rintro rfl; exact hsd (Or.inl rfl)
+    have hb31 : ¬ 31 ≤ b := by rintro h; exact hsd (Or.inr h)
+    have hb1 : 1 ≤ b := Nat.one_le_iff_ne_zero.mpr hb0
+    have hbLt : b < 31 := by omega
+    have hc1f := extend_cond_false m ro v b hb0 hb31
+    have hA : ExS Gen.prog (jextSt m ro v b)
+        (.ite jextLor (.ret (some (.cast ⟨32, true⟩ (.var 0)))) .skip) .normal (jextSt m ro v b) :=
+      ExS.ite hc1f (truthy_boolVal false) (ExS.skip (p := Gen.prog) (s := jextSt m ro v b))
+    have hset := extend_set m ro v b hb1
+    by_cases hcase : v < 2 ^ (b - 1)
+    · have hspec : jpegExtend v b = (v : Int) - ((2 : Int) ^ b - 1) := by
+        unfold jpegExtend; rw [if_neg hsd, if_pos hcase]
+      have heqval : IntTy.wrap ⟨32, true⟩ ((v : Int) - ((2 : Int) ^ b - 1))
+          = v + 4294967296 - 2 ^ b + 1 :=
+        extend_neg_eq v b (by omega) (by omega) hcase
+      rw [hspec, heqval]
+      refine ⟨_, ExS.seq hA (ExS.seq hset (ExS.seq_ret (ExS.ite
+        (extend_cond_at_true m ro v b hbLt hcase) (truthy_boolVal true)
+        (ExS.ret (extend_neg_at m ro v b hb1 hbLt hcase)))) )⟩
+    · have hspec : jpegExtend v b = (v : Int) := by
+        unfold jpegExtend; rw [if_neg hsd, if_neg hcase]
+      have hvv : IntTy.wrap ⟨32, true⟩ (v : Int) = v := by
+        show ((v : Int) % ((⟨32, true⟩ : IntTy).modulus : Int)).toNat = v
+        rw [show ((⟨32, true⟩ : IntTy).modulus : Int) = (4294967296 : Int) from rfl,
+            Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_natCast]
+      rw [hspec, hvv]
+      refine ⟨_, ExS.seq hA (ExS.seq hset (ExS.seq
+        (ExS.ite (extend_cond_at_false m ro v b hbLt hcase) (truthy_boolVal false)
+          (ExS.skip (p := Gen.prog) (s := jextS1 m ro v b)))
+        (ExS.ret (jext_short_at m ro v b hv))))⟩
+
 end NANO.C.Proofs
