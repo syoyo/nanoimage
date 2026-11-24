@@ -92,4 +92,40 @@ def pngWalkChunks : Nat → List UInt8 → Nat → Nat → Except Nat (List PngC
             | .error e => .error e
     else .ok []
 
+/-- Positions of one Adam7 pass along an axis (matches `ni_pass_size`). -/
+def pngPassSize (dim start step : Nat) : Nat :=
+  if start < dim then (dim - start + step - 1) / step else 0
+
+/-- `baseChannels * bitDepth`. -/
+def pngBitsPerPixel (baseChannels bitDepth : Nat) : Nat := baseChannels * bitDepth
+
+/-- Filter bytes-per-pixel: `ceil(bpp/8)`, at least 1. -/
+def pngBytesPerFilter (bpp : Nat) : Nat :=
+  let b := (bpp + 7) / 8
+  if b = 0 then 1 else b
+
+/-- Bytes in one (unfiltered) row for `width` pixels at `bpp` bits each. -/
+def pngRowBytes (width bpp : Nat) : Nat := (width * bpp + 7) / 8
+
+/-- Output sample bytes per channel (16-bit kept as two bytes). -/
+def pngOutSampleBytes (bitDepth : Nat) : Nat := if bitDepth = 16 then 2 else 1
+
+/-- Output channel count (indexed expands to 3 or 4). -/
+def pngOutChannels (colorType baseChannels hasAlpha : Nat) : Nat :=
+  if colorType = 3 then (if hasAlpha = 1 then 4 else 3) else baseChannels
+
+/-- Output buffer size `width*height*outChannels*sampleBytes`. -/
+def pngOutputSize (width height outChannels sampleBytes : Nat) : Nat :=
+  width * outChannels * sampleBytes * height
+
+/-- Raw (inflated, filter-byte-prefixed) stream size, including Adam7 passes. -/
+def pngRawSize (width height bpp interlace : Nat) : Nat :=
+  if interlace = 0 then (pngRowBytes width bpp + 1) * height
+  else
+    (List.range 7).foldl
+      (fun acc pass =>
+        let pw := pngPassSize width (pngAdam7XStart.getD pass 0) (pngAdam7XStep.getD pass 0)
+        let ph := pngPassSize height (pngAdam7YStart.getD pass 0) (pngAdam7YStep.getD pass 0)
+        if pw = 0 ∨ ph = 0 then acc else acc + (pngRowBytes pw bpp + 1) * ph) 0
+
 end NANO
