@@ -246,4 +246,25 @@ def pngHeader (size : Nat) (d : List UInt8) : Except Nat PngInfo := do
          bytesPerPixel := pngBytesPerFilter bpp, rowBytes := pngRowBytes st.width bpp,
          rawSize := pngRawSize st.width st.height bpp st.interlace }
 
+/-- Reconstruct one filtered row (filters 0–4), matching `ni_unfilter_row`.
+    `prev` is the previous reconstructed row (empty for the first row). -/
+def pngUnfilterRow (row prev : List UInt8) (rowbytes bpp filter : Nat) : Option (List UInt8) :=
+  if filter > 4 then none
+  else if filter = 0 then some row
+  else
+    let rec go : Nat → Nat → List UInt8 → List UInt8
+      | 0, _, acc => acc
+      | fuel + 1, i, acc =>
+          let src : Nat := (row.getD i 0).toNat
+          let left : Nat := if bpp ≤ i then (acc.getD (i - bpp) 0).toNat else 0
+          let up : Nat := (prev.getD i 0).toNat
+          let upLeft : Nat := if bpp ≤ i then (prev.getD (i - bpp) 0).toNat else 0
+          let v : UInt8 :=
+            if filter = 1 then (src + left).toUInt8
+            else if filter = 2 then (src + up).toUInt8
+            else if filter = 3 then (src + (left + up) / 2).toUInt8
+            else (src + paeth left up upLeft).toUInt8
+          go fuel (i + 1) (acc ++ [v])
+    some (go rowbytes 0 [])
+
 end NANO
