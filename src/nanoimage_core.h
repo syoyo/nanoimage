@@ -32,6 +32,10 @@ uint8_t ni_paeth(uint8_t a, uint8_t b, uint8_t c);
  * libc (the Lean translator rejects calls to untranslated functions). */
 void ni_zero_bytes(uint8_t *dst, size_t n);
 void ni_copy_bytes(uint8_t *dst, const uint8_t *src, size_t n);
+/* Scalar PNG filter-2 helper; lives here so the PNG core calls it directly
+ * instead of through the SIMD dispatch function pointer. */
+void ni_row_add_u8_scalar(uint8_t *dst, const uint8_t *src,
+                          const uint8_t *prev, size_t n);
 
 /* BMP verified core (src/nanoimage_bmp_core.c). The struct has no padding:
  * offsets are pinned by _Static_assert in the core, and the Lean differential

@@ -95,3 +95,12 @@ void ni_copy_bytes(uint8_t *dst, const uint8_t *src, size_t n) {
   }
   return;
 }
+
+void ni_row_add_u8_scalar(uint8_t *dst, const uint8_t *src,
+                          const uint8_t *prev, size_t n) {
+  size_t i;
+  for (i = 0u; i < n; ++i) {
+    dst[i] = (uint8_t)(src[i] + prev[i]);
+  }
+  return;
+}

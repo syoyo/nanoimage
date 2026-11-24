@@ -69,6 +69,7 @@ FUNCTIONS = [
     # Appended (never inserted) so existing fids stay stable.
     "ni_zero_bytes",
     "ni_copy_bytes",
+    "ni_row_add_u8_scalar",
 ]
 
 # String literals live in one read-only block at this index.

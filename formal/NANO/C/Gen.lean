@@ -188,6 +188,15 @@ def ni_copy_bytes : Func where
   params := [0, 1, 2]
   body := (.seq (.seq (.set 3 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) ni_copy_bytes_loop0) (.ret none))
 
+/-- A loop of `ni_row_add_u8_scalar`. -/
+def ni_row_add_u8_scalar_loop0 : Stmt := (.loop (.ite (.bin .lt (some ⟨64, false⟩) (.var 4) (.var 3)) (.store (.int ⟨8, false⟩) (.index (.var 0) (.var 4) 1) (.cast ⟨8, false⟩ (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.index (.var 1) (.var 4) 1))) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.index (.var 2) (.var 4) 1)))))) .brk) (.set 4 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 4)) (.const (.int ⟨64, false⟩ 1))))))
+
+/-- `ni_row_add_u8_scalar` (function id 26). Locals: 0=dst, 1=src, 2=prev, 3=n, 4=i -/
+def fid_ni_row_add_u8_scalar : Nat := 26
+def ni_row_add_u8_scalar : Func where
+  params := [0, 1, 2, 3]
+  body := (.seq (.seq (.set 4 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) ni_row_add_u8_scalar_loop0) (.ret none))
+
 /-- String literals referenced by the translated functions. -/
 def literals : List UInt8 := []
 
@@ -219,6 +228,7 @@ def prog : Prog := fun f =>
   | 23 => some ni_tga_decode_into
   | 24 => some ni_zero_bytes
   | 25 => some ni_copy_bytes
+  | 26 => some ni_row_add_u8_scalar
   | _ => none
 
 end NANO.C.Gen

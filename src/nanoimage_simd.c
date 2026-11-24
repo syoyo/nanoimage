@@ -15,13 +15,9 @@ static int g_features_initialized;
 static ni_row_op g_row_add = ni_row_add_u8_scalar;
 static ni_row_op g_row_sub = ni_row_sub_u8_scalar;
 
-void ni_row_add_u8_scalar(uint8_t *dst, const uint8_t *src,
-                          const uint8_t *prev, size_t size) {
-  size_t i;
-  for (i = 0u; i < size; i++) {
-    dst[i] = (uint8_t)(src[i] + prev[i]);
-  }
-}
+/* ni_row_add_u8_scalar now lives in the verified core (src/nanoimage_core.c),
+ * declared in nanoimage_core.h, so the PNG core can call it directly without
+ * going through a function pointer. */
 
 void ni_row_sub_u8_scalar(uint8_t *dst, const uint8_t *src,
                           const uint8_t *prev, size_t size) {
