@@ -23,6 +23,7 @@ import NANO.Bmp
 import NANO.Tga
 import NANO.Gif
 import NANO.GifLzw
+import NANO.Png
 import NANO.C.Gen
 
 open NANO NANO.C
@@ -106,6 +107,9 @@ def tgaInfoSize : Nat := 32
 
 /-- `ni_gif_info` block size (8*4 + 2 + 2 + 1*4, padded to 40). -/
 def gifInfoSize : Nat := 40
+
+/-- `ni_png_info` block size (5*8 + 4*4 + 7*1, padded to 64). -/
+def pngInfoSize : Nat := 64
 
 /-- Little-endian field of a block. -/
 def fieldAt (blk : List UInt8) (o n : Nat) : Nat := decodeLE ((blk.drop o).take n)
@@ -276,6 +280,23 @@ def runLine (line : String) : String :=
       | .timeout => "TIMEOUT"
     let spec := match bmpDecode d with
       | .ok px => s!"0 {toHex px}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["png_header", hex] =>
+    let d := parseHex hex
+    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate pngInfoSize 0) else none
+    let r := callFunc Gen.prog tgaFuel Gen.fid_ni_png_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
+    let c := match r with
+      | .ok (some (.int _ 0), m) =>
+        match m 1 with
+        | some blk => s!"0 {fieldAt blk 0 8} {fieldAt blk 8 8} {fieldAt blk 16 8} {fieldAt blk 24 8} {fieldAt blk 32 8} {fieldAt blk 40 4} {fieldAt blk 44 4} {fieldAt blk 48 4} {fieldAt blk 52 4} {fieldAt blk 56 1} {fieldAt blk 57 1} {fieldAt blk 58 1} {fieldAt blk 59 1} {fieldAt blk 60 1} {fieldAt blk 61 1} {fieldAt blk 62 1}"
+        | none => "ERR"
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match pngHeader d.length d with
+      | .ok h => s!"0 {h.outputSize} {h.rowBytes} {h.rawSize} {h.paletteOffset} {h.trnsOffset} {h.width} {h.height} {h.paletteEntries} {h.trnsEntries} {h.bitDepth} {h.colorType} {h.interlace} {h.cgbi} {h.outChannels} {h.outSampleBytes} {h.bytesPerPixel}"
       | .error e => toString e
     s!"{c} | {spec}"
   | ["gif_header", hex] =>

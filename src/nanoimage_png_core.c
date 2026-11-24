@@ -151,37 +151,37 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
     base_ch = 1u;
     if (!((bit_depth == 1u) || (bit_depth == 2u) || (bit_depth == 4u) ||
           (bit_depth == 8u) || (bit_depth == 16u))) {
-      return NI_PNG_ERR_DEPTH;
+      return 18;
     }
   } else if (color_type == 2u) {
     base_ch = 3u;
     if (!((bit_depth == 8u) || (bit_depth == 16u))) {
-      return NI_PNG_ERR_DEPTH;
+      return 19;
     }
   } else if (color_type == 3u) {
     base_ch = 1u;
     if (!((bit_depth == 1u) || (bit_depth == 2u) || (bit_depth == 4u) ||
           (bit_depth == 8u))) {
-      return NI_PNG_ERR_DEPTH;
+      return 20;
     }
     if (pal_entries == 0u) {
-      return NI_PNG_ERR_DEPTH;
+      return 21;
     }
     if (pal_entries > (1u << bit_depth)) {
-      return NI_PNG_ERR_DEPTH;
+      return 22;
     }
   } else if (color_type == 4u) {
     base_ch = 2u;
     if (!((bit_depth == 8u) || (bit_depth == 16u))) {
-      return NI_PNG_ERR_DEPTH;
+      return 23;
     }
   } else if (color_type == 6u) {
     base_ch = 4u;
     if (!((bit_depth == 8u) || (bit_depth == 16u))) {
-      return NI_PNG_ERR_DEPTH;
+      return 24;
     }
   } else {
-    return NI_PNG_ERR_PIXEL_OVERFLOW;
+    return 25;
   }
 
   bpp = base_ch * bit_depth;

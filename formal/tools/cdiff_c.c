@@ -5,6 +5,7 @@
 #include "../../src/nanoimage_bmp_core.c"
 #include "../../src/nanoimage_tga_core.c"
 #include "../../src/nanoimage_gif_core.c"
+#include "../../src/nanoimage_png_core.c"
 #include <stdlib.h>
 
 #include <stdio.h>
@@ -209,6 +210,26 @@ int main(void) {
                     free(d);
                 }
             }
+        } else if (strcmp(kind, "png_header") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            ni_png_info info;
+            int code;
+            memset(&info, 0, sizeof(info));
+            parsehex(rest, len, d);
+            code = ni_png_header(d, len, &info);
+            if (code == NI_PNG_OK) {
+                printf("0 %zu %zu %zu %zu %zu %u %u %u %u %u %u %u %u %u %u %u\n",
+                       info.output_size, info.row_bytes, info.raw_size, info.palette_offset,
+                       info.trns_offset, (unsigned)info.width, (unsigned)info.height,
+                       (unsigned)info.palette_entries, (unsigned)info.trns_entries,
+                       (unsigned)info.bit_depth, (unsigned)info.color_type, (unsigned)info.interlace,
+                       (unsigned)info.cgbi, (unsigned)info.out_channels,
+                       (unsigned)info.out_sample_bytes, (unsigned)info.bytes_per_pixel);
+            } else {
+                printf("%d\n", code);
+            }
+            free(d);
         } else if (strcmp(kind, "gif_header") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);

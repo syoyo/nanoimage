@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 FORMAL = os.path.join(ROOT, "formal")
@@ -184,6 +185,38 @@ def gif_cases(rng, n):
     return out
 
 
+def _pchunk(t, data):
+    return struct.pack(">I", len(data)) + t + data + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
+
+
+def png_file(rng):
+    """A PNG with valid CRCs, adversarial header/palette/type mutations."""
+    w = rng.choice([1, 2, 3, rng.randint(1, 8)])
+    h = rng.choice([1, 2, rng.randint(1, 8)])
+    bd = rng.choice([8, 8, 16, 1, 2, 4])
+    ct = rng.choice([0, 2, 3, 4, 6])
+    il = rng.choice([0, 0, 1])
+    data = b"\x89PNG\r\n\x1a\n" + _pchunk(b"IHDR", struct.pack(">IIBBBBB", w, h, bd, ct, 0, 0, il))
+    if ct in (2, 3, 6) and rng.random() < 0.6:
+        n = rng.choice([1, 2, 4, 256, rng.randint(1, 257)])
+        data += _pchunk(b"PLTE", bytes(rng.randint(0, 255) for _ in range(n * 3)))
+    if ct == 3 and rng.random() < 0.4:
+        data += _pchunk(b"tRNS", bytes(rng.randint(0, 255) for _ in range(rng.randint(0, 4))))
+    data += _pchunk(b"IDAT", bytes(rng.randint(0, 255) for _ in range(rng.randint(1, 20))))
+    data += _pchunk(b"IEND", b"")
+    if rng.random() < 0.15 and len(data) > 0:
+        data = data[: rng.randint(0, len(data))]
+    if rng.random() < 0.15 and len(data) > 0:
+        b = bytearray(data)
+        b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        data = bytes(b)
+    return data
+
+
+def png_cases(rng, n):
+    return ["png_header " + png_file(rng).hex() for _ in range(n)]
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -225,7 +258,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

@@ -224,12 +224,30 @@ def pngBaseChannels (colorType bitDepth palEntries : Nat) : Except Nat Nat :=
     (if bitDepth = 8 ∨ bitDepth = 16 then .ok 4 else .error 24)
   else .error 25
 
+/-- Walk + dispatch one chunk at a time (matches the C's interleaved
+    structural-then-semantic ordering, so error precedence agrees). -/
+def pngHeaderLoop : Nat → List UInt8 → Nat → Nat → PngSt → Except Nat PngSt
+  | 0, _, _, _, _ => .error 99
+  | n + 1, d, size, off, st =>
+    if off + 12 ≤ size then
+      let len := rd32be d off
+      let total := 8 + len + 4
+      if off + total > size then .error 2
+      else if pngCrc32 ((d.drop (off + 4)).take (len + 4)) != rd32be d (off + 8 + len) then .error 3
+      else
+        let chunk := { kind := (d.drop (off + 4)).take 4, dataOff := off + 8, clen := len }
+        match pngStep d chunk st with
+        | .error e => .error e
+        | .ok st' =>
+          if chunk.kind = ([0x49, 0x45, 0x4e, 0x44] : List UInt8) then .ok st'
+          else pngHeaderLoop n d size (off + total) st'
+    else .ok st
+
 /-- The header verdict: signature, CRC-validated chunk fold, required chunks,
     colour-type matrix, and geometry. Mirrors the C header. -/
 def pngHeader (size : Nat) (d : List UInt8) : Except Nat PngInfo := do
   if size < 8 ∨ pngSigOK d = false then throw 1
-  let chunks ← pngWalkChunks size d size 8
-  let st ← pngFold size d chunks pngStInit
+  let st ← pngHeaderLoop size d size 8 pngStInit
   if st.sawIhdr = false ∨ st.sawIend = false ∨ st.idatSize = 0 then throw 17
   let baseChannels ← pngBaseChannels st.colorType st.bitDepth st.palEntries
   let bpp := pngBitsPerPixel baseChannels st.bitDepth
@@ -340,7 +358,7 @@ def pngDecodeRaw (d : List UInt8) (h : PngInfo) (raw : List UInt8) : Except Nat 
       if dstX ≥ lw ∨ dstY ≥ lh then colLoop (fuel - 1) pw (x + 1) xStart xStep dstY curRow ob
       else
         match pngSample d h curRow x with
-        | none => .error 32
+        | none => .error 29
         | some smp =>
           let o := dstY * (lw * rowStride) + dstX * rowStride
           colLoop (fuel - 1) pw (x + 1) xStart xStep dstY curRow (pngSetBytes ob o smp)
