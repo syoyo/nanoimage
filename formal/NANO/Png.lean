@@ -1,0 +1,68 @@
+/-
+  Specification of the PNG loader core (to be `src/nanoimage_png_core.c`).
+
+  This first slice: the `ni_png_info` fields, the CRC-32 (matching
+  `ni_crc32`), the 8-byte signature test, and the Adam7 pass geometry. The
+  chunk walk that fills `PngInfo`, the unfilter/sample conversion, and the
+  `inflate`-as-hypothesis decode compose are added in later slices.
+
+  `pngCrc32` is a literal Nat transliteration of the C bitwise CRC; every
+  intermediate stays below `2^32`, so unbounded Nat arithmetic is exact.
+-/
+import NANO.Basic
+import NANO.Spec
+
+namespace NANO
+
+/-- The PNG CRC-32 (polynomial `0xedb88320`, init/final xor `0xffffffff`),
+    matching `ni_crc32`. -/
+def pngCrc32 (data : List UInt8) : Nat :=
+  let round8 (c : Nat) : Nat :=
+    (List.range 8).foldl
+      (fun c _ =>
+        let mask := if Nat.land c 1 = 1 then 0xedb88320 else 0
+        Nat.xor (Nat.shiftRight c 1) mask) c
+  let step (c : Nat) (b : UInt8) : Nat := round8 (Nat.xor c b.toNat)
+  Nat.xor (data.foldl step 0xffffffff) 0xffffffff
+
+/-- PNG 8-byte signature. -/
+def pngSigOK (d : List UInt8) : Bool :=
+  byteAt d 0 = 0x89 ∧ byteAt d 1 = 0x50 ∧ byteAt d 2 = 0x4e ∧ byteAt d 3 = 0x47 ∧
+    byteAt d 4 = 0x0d ∧ byteAt d 5 = 0x0a ∧ byteAt d 6 = 0x1a ∧ byteAt d 7 = 0x0a
+
+/-- The fields the decoder needs, mirroring `ni_png_info`. -/
+structure PngInfo where
+  width : Nat
+  height : Nat
+  bitDepth : Nat
+  colorType : Nat
+  interlace : Nat
+  paletteOffset : Nat
+  paletteEntries : Nat
+  trnsOffset : Nat
+  trnsEntries : Nat
+  cgbi : Nat
+  outChannels : Nat
+  outSampleBytes : Nat
+  outputSize : Nat
+  bytesPerPixel : Nat
+  rowBytes : Nat
+  rawSize : Nat
+  deriving Repr, DecidableEq
+
+/-- Adam7 pass tables (start/step for x and y), as in the C. -/
+def pngAdam7XStart : List Nat := [0, 4, 0, 2, 0, 1, 0]
+def pngAdam7YStart : List Nat := [0, 0, 4, 0, 2, 0, 1]
+def pngAdam7XStep : List Nat := [8, 8, 4, 4, 2, 2, 1]
+def pngAdam7YStep : List Nat := [8, 8, 8, 4, 4, 2, 2]
+
+/-- Rows visited by one Adam7 pass: `start, start+step, … < height`. -/
+def pngPassRows : Nat → Nat → Nat → Nat → List Nat
+  | 0, _, _, _ => []
+  | n + 1, start, step, height =>
+    if start < height then start :: pngPassRows n (start + step) step height else []
+
+/-- Columns visited by one Adam7 pass. -/
+def pngPassCols (start step width : Nat) : List Nat := pngPassRows width start step width
+
+end NANO
