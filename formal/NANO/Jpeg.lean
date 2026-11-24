@@ -42,4 +42,183 @@ def JpegDRI : Nat := 0xdd
 def JpegSOS : Nat := 0xda
 def JpegEOI : Nat := 0xd9
 
+
+/-- Header fields the spec exposes for the differential harness. -/
+structure JpegHdr where
+  width : Nat
+  height : Nat
+  channels : Nat
+  maxH : Nat
+  maxV : Nat
+  scanOffset : Nat
+  deriving Repr, DecidableEq
+
+/-- Accumulated header state while walking markers. -/
+structure JpegSt where
+  width : Nat := 0
+  height : Nat := 0
+  channels : Nat := 0
+  precision : Nat := 0
+  maxH : Nat := 1
+  maxV : Nat := 1
+  haveQuant : List Bool := List.replicate 4 false
+  haveHuff : List Bool := List.replicate 8 false
+  restart : Nat := 0
+  haveRestart : Bool := false
+  sofIds : List Nat := []
+  sofH : List Nat := []
+  sofV : List Nat := []
+  sofQ : List Nat := []
+  nscan : Nat := 0
+  scanOffset : Nat := 0
+  deriving Repr
+
+/-- Skip a run of `0xFF` fill bytes (fuel = size). -/
+def jpegSkipFF : Nat → List UInt8 → Nat → Nat → Nat
+  | 0, _, _, off => off
+  | n + 1, d, size, off =>
+    if off < size ∧ byteAt d off = 0xFF then jpegSkipFF n d size (off + 1) else off
+
+/-- Parse one DQT segment; returns (haveQuant). -/
+def jpegDQT (d : List UInt8) (sdl off : Nat) (hq : List Bool) : Except Nat (List Bool) :=
+  let rec go : Nat → Nat → List Bool → Except Nat (List Bool)
+    | 0, _, hq => .ok hq
+    | n + 1, p, hq =>
+      if p < sdl then
+        if p + 1 > sdl then .error 18
+        else
+          let info := byteAt d (off + p)
+          let prec := info / 16
+          let tid := info % 16
+          if tid > 3 ∨ prec ≠ 0 then .error 19
+          else if p + 1 + 64 > sdl then .error 20
+          else go n (p + 1 + 64) (hq.set tid true)
+      else .ok hq
+  go (sdl + 1) 0 hq
+
+/-- Parse one DHT segment; returns (haveHuff,sawError). -/
+def jpegDHT (d : List UInt8) (sdl off : Nat) (hh : List Bool) : Except Nat (List Bool) :=
+  let rec go : Nat → Nat → List Bool → Except Nat (List Bool)
+    | 0, _, hh => .ok hh
+    | n + 1, p, hh =>
+      if p < sdl then
+        if p + 17 > sdl then .error 25
+        else
+          let info := byteAt d (off + p)
+          let cls := info / 16
+          let id := info % 16
+          if id > 3 ∨ cls > 1 then .error 26
+          else
+            let count := (List.range 16).foldl (fun acc i => acc + byteAt d (off + p + 1 + i)) 0
+            if count = 0 ∨ count > 256 then .error 27
+            else if p + 17 + count > sdl then .error 28
+            else go n (p + 17 + count) (hh.set (cls * 4 + id) true)
+      else .ok hh
+  go (sdl + 1) 0 hh
+
+/-- Parse the SOS header; on success fills scan fields and scanOffset, then the
+    caller returns OK. -/
+def jpegSOS (d : List UInt8) (size off : Nat) (st : JpegSt) : Except Nat JpegSt := do
+  if off + 2 > size then throw 2
+  let segLen := rd16be d off
+  let off2 := off + 2
+  if segLen < 6 ∨ off2 + segLen - 2 > size then throw 3
+  if st.width = 0 ∨ st.height = 0 ∨ (st.channels ≠ 1 ∧ st.channels ≠ 3) then throw 4
+  let nscan := byteAt d off2
+  if nscan ≠ st.channels ∨ (nscan ≠ 1 ∧ nscan ≠ 3) then throw 5
+  if nscan + 1 + (nscan * 2) + 3 > segLen then throw 7
+  let rec goC : Nat → Nat → JpegSt → Except Nat JpegSt
+    | 0, _, st => .ok st
+    | n + 1, c, st =>
+      let compId := byteAt d (off2 + 1 + c * 2)
+      let sel := byteAt d (off2 + 2 + c * 2)
+      let td := sel / 16
+      let ta := sel % 16
+      let idx? := (st.sofIds.findIdx? (fun x => x = compId))
+      match idx? with
+      | none => .error 8
+      | some sofIdx =>
+        if td > 3 ∨ ta > 3 ∨ st.haveHuff.getD td false = false ∨
+           st.haveHuff.getD (4 + ta) false = false ∨
+           st.haveQuant.getD (st.sofQ.getD sofIdx 0) false = false then .error 8
+        else goC n (c + 1) st
+  let sp := off2 + 1 + nscan * 2
+  if byteAt d sp ≠ 0 ∨ byteAt d (sp + 1) ≠ 63 ∨ byteAt d (sp + 2) ≠ 0 then throw 9
+  if st.haveRestart = true ∧ st.restart ≠ 0 then throw 10
+  let _st' ← goC (nscan + 1) 0 st
+  pure { st with nscan := nscan, channels := nscan, scanOffset := off2 + (segLen - 2) }
+
+/-- Parse one non-SOS segment; returns (new state, next offset). -/
+def jpegSeg (d : List UInt8) (size marker off : Nat) (st : JpegSt) :
+    Except Nat (JpegSt × Nat) := do
+  if off + 2 > size then throw 2
+  let segLen := rd16be d off
+  let dstart := off + 2
+  if segLen < 2 ∨ dstart + segLen - 2 > size then throw 3
+  let sdl := segLen - 2
+  if marker = 0xDB then
+    let hq ← jpegDQT d sdl dstart st.haveQuant
+    pure ({ st with haveQuant := hq }, dstart + sdl)
+  else if marker = 0xC0 then
+    if sdl < 6 then throw 21
+    let prec := byteAt d dstart
+    let hgt := rd16be d (dstart + 1)
+    let wid := rd16be d (dstart + 3)
+    let ncomp := byteAt d (dstart + 5)
+    if prec ≠ 8 ∨ wid = 0 ∨ hgt = 0 then throw 22
+    if ncomp ≠ 1 ∧ ncomp ≠ 3 then throw 6
+    if sdl < 6 + 3 * ncomp then throw 23
+    let ids := (List.range ncomp).map (fun i => byteAt d (dstart + 6 + i * 3))
+    let hs := (List.range ncomp).map (fun i => byteAt d (dstart + 7 + i * 3) / 16)
+    let vs := (List.range ncomp).map (fun i => byteAt d (dstart + 7 + i * 3) % 16)
+    let qs := (List.range ncomp).map (fun i => byteAt d (dstart + 8 + i * 3))
+    if (List.range ncomp).any (fun i => qs.getD i 0 > 3 ∨ hs.getD i 0 = 0 ∨ vs.getD i 0 = 0 ∨
+          hs.getD i 0 > 2 ∨ vs.getD i 0 > 2) then throw 24
+    let mh := hs.foldl max 1
+    let mv := vs.foldl max 1
+    let st := { st with width := wid }
+    let st := { st with height := hgt }
+    let st := { st with precision := prec }
+    let st := { st with channels := (if st.channels = 0 then ncomp else st.channels) }
+    let st := { st with sofIds := ids }
+    let st := { st with sofH := hs }
+    let st := { st with sofV := vs }
+    let st := { st with sofQ := qs }
+    let st := { st with maxH := mh }
+    let st := { st with maxV := mv }
+    pure (st, dstart + sdl)
+  else if marker = 0xC4 then
+    let hh ← jpegDHT d sdl dstart st.haveHuff
+    pure ({ st with haveHuff := hh }, dstart + sdl)
+  else if marker = 0xDD then
+    if sdl ≠ 2 then throw 30
+    pure ({ st with restart := rd16be d dstart, haveRestart := true }, dstart + sdl)
+  else if (marker ≥ 0xC1 ∧ marker ≤ 0xCF ∧ marker ≠ 0xC4 ∧ marker ≠ 0xC8 ∧
+           marker ≠ 0xCC) ∨ marker = 0xC2 then throw 31
+  else pure (st, dstart + sdl)
+
+def jpegHeaderLoop : Nat → List UInt8 → Nat → Nat → JpegSt → Except Nat JpegSt
+  | 0, _, _, _, _ => .error 32
+  | n + 1, d, size, off, st =>
+    if off + 1 < size then
+      let off1 := jpegSkipFF (size + 1) d size off
+      if off1 < size then
+        let marker := byteAt d off1
+        let off2 := off1 + 1
+        if marker = 0xD9 then .error 32
+        else if marker = 0xDA then jpegSOS d size off2 st
+        else
+          match jpegSeg d size marker off2 st with
+          | .error e => .error e
+          | .ok (st', noff) => jpegHeaderLoop n d size noff st'
+      else .error 32
+    else .error 32
+
+/-- The header verdict (spec). Errors mirror `NI_JPEG_ERR_*`. -/
+def jpegHeader (size : Nat) (d : List UInt8) : Except Nat JpegHdr := do
+  if size < 4 ∨ byteAt d 0 ≠ 0xFF ∨ byteAt d 1 ≠ 0xD8 then throw 1
+  let st ← jpegHeaderLoop (size + 1) d size 2 {}
+  pure { width := st.width, height := st.height, channels := st.channels,
+         maxH := st.maxH, maxV := st.maxV, scanOffset := st.scanOffset }
+
 end NANO
