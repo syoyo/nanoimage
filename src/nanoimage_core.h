@@ -108,6 +108,44 @@ int ni_tga_write_pixel(uint8_t *out, size_t base, uint8_t channels, uint8_t s0,
 int ni_tga_decode_into(const uint8_t *bytes, size_t size,
                        const ni_tga_info *info, uint8_t *out, size_t out_cap);
 
+/* GIF verified core (src/nanoimage_gif_core.c). The struct has no padding and
+ * offsets are probed by the Lean translator. */
+typedef struct ni_gif_info {
+  size_t output_size;
+  size_t color_offset;
+  size_t color_entries;
+  size_t data_offset;
+  uint16_t width;
+  uint16_t height;
+  uint8_t min_code_size;
+  uint8_t transparent_index;
+  uint8_t has_transparent;
+  uint8_t interlaced;
+} ni_gif_info;
+
+#define NI_GIF_OK 0
+#define NI_GIF_ERR_SIGNATURE 1
+#define NI_GIF_ERR_DIMENSIONS 2
+#define NI_GIF_ERR_GLOBAL_TABLE 3
+#define NI_GIF_ERR_EXTENSION 5
+#define NI_GIF_ERR_GCE 7
+#define NI_GIF_ERR_IMAGE_DESC 8
+#define NI_GIF_ERR_LOCAL_TABLE 9
+#define NI_GIF_ERR_NO_TABLE 10
+#define NI_GIF_ERR_LZW_HEADER 11
+#define NI_GIF_ERR_TRUNCATED_STREAM 12
+#define NI_GIF_ERR_ENDED_EARLY 13
+#define NI_GIF_ERR_CODE 14
+#define NI_GIF_ERR_DICT 15
+#define NI_GIF_ERR_STACK 16
+#define NI_GIF_ERR_OUTPUT_OVERFLOW 17
+#define NI_GIF_ERR_PARAMS 18
+#define NI_GIF_ERR_INTRODUCER 19
+#define NI_GIF_ERR_NO_IMAGE 20
+#define NI_GIF_ERR_OUT_CAPACITY 21
+
+int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info);
+
 #ifdef __cplusplus
 }
 #endif

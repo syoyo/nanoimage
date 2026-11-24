@@ -58,11 +58,11 @@ def gifSkipSubblocks : Nat → List UInt8 → Nat → Nat → Option Nat
     number of block steps (pass `size`). -/
 def gifFindImage :
     Nat → List UInt8 → Nat → Nat → Nat → Nat → Nat → Nat → Except Nat GifInfo
-  | 0, _, _, _, _, _, _, _ => .error 16
+  | 0, _, _, _, _, _, _, _ => .error 20
   | n + 1, d, size, gctOff, gctEntries, tIdx, hasT, off =>
     if off < size then
       let intro := byteAt d off
-      if intro = 0x3b then .error 16
+      if intro = 0x3b then .error 20
       else if intro = 0x21 then
         if off + 1 < size then
           if byteAt d (off + 1) = 0xf9 then
@@ -98,8 +98,8 @@ def gifFindImage :
                   transparentIndex := tIdx, hasTransparent := hasT,
                   interlaced := if ipacked &&& 0x40 ≠ 0 then 1 else 0 }
         else .error 8
-      else .error 15
-    else .error 16
+      else .error 19
+    else .error 20
 
 /-- The header verdict: signature/LSD/GCT then the block walk. -/
 def gifHeader (size : Nat) (d : List UInt8) : Except Nat GifInfo := do

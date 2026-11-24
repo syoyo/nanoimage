@@ -4,6 +4,7 @@
 #include "../../src/nanoimage_core.c"
 #include "../../src/nanoimage_bmp_core.c"
 #include "../../src/nanoimage_tga_core.c"
+#include "../../src/nanoimage_gif_core.c"
 #include <stdlib.h>
 
 #include <stdio.h>
@@ -144,6 +145,24 @@ int main(void) {
                     printf("%d\n", code);
                 }
                 free(out);
+            } else {
+                printf("%d\n", code);
+            }
+            free(d);
+        } else if (strcmp(kind, "gif_header") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            ni_gif_info info;
+            int code;
+            memset(&info, 0, sizeof(info));
+            parsehex(rest, len, d);
+            code = ni_gif_header(d, len, &info);
+            if (code == NI_GIF_OK) {
+                printf("0 %zu %zu %zu %zu %u %u %u %u %u %u\n",
+                       info.output_size, info.color_offset, info.color_entries, info.data_offset,
+                       (unsigned)info.width, (unsigned)info.height, (unsigned)info.min_code_size,
+                       (unsigned)info.transparent_index, (unsigned)info.has_transparent,
+                       (unsigned)info.interlaced);
             } else {
                 printf("%d\n", code);
             }

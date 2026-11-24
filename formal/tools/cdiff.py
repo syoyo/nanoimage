@@ -139,6 +139,46 @@ def tga_cases(rng, n):
     return out
 
 
+def gif_file(rng):
+    """A GIF header (signature/LSD/GCT/optional GCE/image descriptor/LCT/min
+    code size), with header mutations. Only the header is exercised here."""
+    w = rng.choice([0, 1, 2, 3, rng.randint(1, 8)])
+    h = rng.choice([1, 2, 3, rng.randint(1, 8)])
+    has_gct = rng.random() < 0.8
+    gct_bits = rng.randint(0, 7)
+    gct_entries = (1 << (gct_bits + 1)) if has_gct else 0
+    packed = (0x80 | gct_bits) if has_gct else 0
+    sig = rng.choice([b"GIF89a", b"GIF87a", b"GIF88a",
+                      bytes(rng.randint(0, 255) for _ in range(6))])
+    hdr = sig + struct.pack("<HH", w, h) + bytes([packed, rng.randint(0, 255), rng.randint(0, 255)])
+    gctb = bytes(rng.randint(0, 255) for _ in range(gct_entries * 3))
+    ext = b""
+    if rng.random() < 0.3:
+        ext = b"\x21\xf9\x04" + bytes([rng.randint(0, 7), 0, 0, rng.randint(0, 255)]) + b"\x00"
+    iw = rng.choice([0, 1, 2, rng.randint(1, 8)])
+    ih = rng.choice([1, 2, rng.randint(1, 8)])
+    ipacked = rng.choice([0, 0x40, 0x80 | rng.randint(0, 7), rng.randint(0, 255)])
+    desc = b"\x2c" + struct.pack("<HHHH", rng.randint(0, 4), rng.randint(0, 4), iw, ih) + bytes([ipacked])
+    lct = b""
+    if ipacked & 0x80:
+        le = 1 << ((ipacked & 7) + 1)
+        lct = bytes(rng.randint(0, 255) for _ in range(le * 3))
+    mcs = rng.choice([2, 3, 4, 8, rng.randint(0, 255)])
+    tail = bytes(rng.randint(0, 255) for _ in range(rng.randint(0, 8)))
+    data = hdr + gctb + ext + desc + lct + bytes([mcs]) + tail
+    if rng.random() < 0.15 and len(data) > 0:
+        data = data[: rng.randint(0, len(data))]
+    if rng.random() < 0.15 and len(data) > 0:
+        b = bytearray(data)
+        b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        data = bytes(b)
+    return data
+
+
+def gif_cases(rng, n):
+    return ["gif_header " + gif_file(rng).hex() for _ in range(n)]
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -180,7 +220,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")
