@@ -272,4 +272,16 @@ theorem ni_gif_header_sig0_exs (m : Mem) (bd ob size : Nat) (d : List UInt8) (ro
           (ExS.seq hSet7
             (ExS.seq hSkipParam (ExS.seq hSkipSize (ExS.seq_ret hSigRet)))))))
 
+/-- `ptrAdd` for the address of `block[i]` with a constant signed (i32) index:
+    `.index base (.const (.int i32 i)) 1` at `.ptr bd 0` resolves to `.ptr bd i`. -/
+theorem ptrAdd_index_i32_zero (m : Mem) (bd i : Nat) (d : List UInt8)
+    (hm : m bd = some d) (hi : i < 2147483648) (hil : i ≤ d.length) :
+    ptrAdd m (.ptr bd 0) (IntTy.toInt ⟨32, true⟩ i * 1) = .ok (.ptr bd i) := by
+  rw [toInt_i32_small hi]
+  have hil' : (i : Int) ≤ (d.length : Int) := Int.ofNat_le.mpr hil
+  simp only [ptrAdd, hm]
+  rw [if_pos (by omega)]
+  rw [show ((0 : Nat) : Int) + (i : Int) * 1 = (i : Int) by omega]
+  rw [Int.toNat_natCast]
+
 end NANO.C.Proofs
