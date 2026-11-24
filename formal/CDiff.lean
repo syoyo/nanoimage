@@ -114,6 +114,9 @@ def pngInfoSize : Nat := 64
 /-- Little-endian field of a block. -/
 def fieldAt (blk : List UInt8) (o n : Nat) : Nat := decodeLE ((blk.drop o).take n)
 
+/-- Overwrite `n` LE bytes at `o`. -/
+def putLE (blk : List UInt8) (o n v : Nat) : List UInt8 := blk.take o ++ encodeLE n v ++ blk.drop (o + n)
+
 /-- `ni_bmp_info` fields, in the order printed by `formal/tools/cdiff_c.c`. -/
 def infoFields (blk : List UInt8) : String :=
   s!"{fieldAt blk 0 8} {fieldAt blk 8 8} {fieldAt blk 16 8} {fieldAt blk 24 4} {fieldAt blk 28 4} {fieldAt blk 32 4} {fieldAt blk 36 4} {fieldAt blk 40 2} {fieldAt blk 42 1} {fieldAt blk 43 1}"
@@ -279,6 +282,47 @@ def runLine (line : String) : String :=
       | .ub => "UB"
       | .timeout => "TIMEOUT"
     let spec := match bmpDecode d with
+      | .ok px => s!"0 {toHex px}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["png_decode_raw", cts, bds, ws, hs, ils, rawh] =>
+    let ct := cts.toNat!; let bd := bds.toNat!; let w := ws.toNat!; let h := hs.toNat!; let il := ils.toNat!
+    let raw := parseHex rawh
+    let base := if ct = 0 then 1 else if ct = 2 then 3 else if ct = 4 then 2 else 4
+    let osb := if bd = 16 then 2 else 1
+    let bppf := let b := (base * bd + 7) / 8; if b = 0 then 1 else b
+    let rb := (w * base * bd + 7) / 8
+    let outsz := w * base * osb * h
+    let ib : List UInt8 :=
+      let b := List.replicate 64 0
+      let b := putLE b 0 8 outsz
+      let b := putLE b 8 8 rb
+      let b := putLE b 16 8 raw.length
+      let b := putLE b 40 4 w
+      let b := putLE b 44 4 h
+      let b := putLE b 56 1 bd
+      let b := putLE b 57 1 ct
+      let b := putLE b 58 1 il
+      let b := putLE b 60 1 base
+      let b := putLE b 61 1 osb
+      putLE b 62 1 bppf
+    let mem0 : Mem := fun b =>
+      if b = 0 then some [0] else if b = 1 then some ib else if b = 2 then some raw
+      else if b = 3 then some (List.replicate outsz 0) else none
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_png_decode_raw_into
+        [.ptr 0 0, .ptr 2 0, .int IntTy.u64 raw.length, .ptr 1 0, .ptr 3 0, .int IntTy.u64 outsz] mem0 with
+      | .ok (some (.int _ 0), m) =>
+        (match m 3 with | some out => s!"0 {toHex (out.take outsz)}" | none => "ERR")
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let hinfo : PngInfo :=
+      { width := w, height := h, bitDepth := bd, colorType := ct, interlace := il,
+        paletteOffset := 0, paletteEntries := 0, trnsOffset := 0, trnsEntries := 0, cgbi := 0,
+        outChannels := base, outSampleBytes := osb, outputSize := outsz,
+        bytesPerPixel := bppf, rowBytes := rb, rawSize := raw.length }
+    let spec := match pngDecodeRaw [] hinfo raw with
       | .ok px => s!"0 {toHex px}"
       | .error e => toString e
     s!"{c} | {spec}"

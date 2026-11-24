@@ -217,6 +217,33 @@ def png_cases(rng, n):
     return ["png_header " + png_file(rng).hex() for _ in range(n)]
 
 
+def png_raw_cases(rng, n):
+    out = []
+    for _ in range(n):
+        ct = rng.choice([0, 2, 4, 6])
+        bd = rng.choice([8, 16]) if ct != 0 else rng.choice([1, 2, 4, 8, 16])
+        w = rng.randint(1, 5); h = rng.randint(1, 4); il = rng.choice([0, 0, 1])
+        base = 1 if ct == 0 else (3 if ct == 2 else (2 if ct == 4 else 4))
+        if il == 0:
+            ps = [(0, 0, 1, 1)]
+        else:
+            ps = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4),
+                  (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
+        raw = bytearray()
+        for (xs, ys, xst, yst) in ps:
+            pw = 0 if w <= xs else (w - xs + xst - 1) // xst
+            ph = 0 if h <= ys else (h - ys + yst - 1) // yst
+            if pw == 0 or ph == 0:
+                continue
+            rb = (pw * base * bd + 7) // 8
+            for _y in range(ph):
+                f = rng.choice([0, 0, 1, 2, 3, 4] + ([5] if rng.random() < 0.05 else []))
+                raw.append(f)
+                raw += bytes(rng.randint(0, 255) for _ in range(rb))
+        out.append(f"png_decode_raw {ct} {bd} {w} {h} {il} {bytes(raw).hex()}")
+    return out
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -258,7 +285,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

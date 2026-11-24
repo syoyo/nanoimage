@@ -366,9 +366,11 @@ int ni_png_decode_raw_into(const uint8_t *bytes, uint8_t *raw, size_t raw_len,
       size_t cur_off = raw_off + 1u;
       size_t prev_off = (y == 0u) ? 0u : (raw_off - rowbytes);
       int has_prev = (y == 0u) ? 0 : 1;
+      int uf;
       uint32_t dst_y = ys + y * yst;
       uint32_t x;
-      if (!ni_png_unfilter_row(raw, cur_off, prev_off, has_prev, rowbytes, bpp_filter, filter)) {
+      uf = ni_png_unfilter_row(raw, cur_off, prev_off, has_prev, rowbytes, bpp_filter, filter);
+      if (uf == 0) {
         return 28;
       }
       raw_off += 1u + rowbytes;
@@ -381,8 +383,10 @@ int ni_png_decode_raw_into(const uint8_t *bytes, uint8_t *raw, size_t raw_len,
         o = (size_t)dst_y * (size_t)width * row_stride + (size_t)dst_x * row_stride;
         if (ct == 0u) {
           if (bd < 8u) {
-            if (!ni_scale_to_8bit(ni_read_packed_bits(&raw[cur_off], (size_t)x, (uint8_t)bd),
-                                  (uint8_t)bd, &out[o])) {
+            int ok8;
+            ok8 = ni_scale_to_8bit(ni_read_packed_bits(&raw[cur_off], (size_t)x, (uint8_t)bd),
+                                   (uint8_t)bd, &out[o]);
+            if (ok8 == 0) {
               return 18;
             }
           } else if (bd == 8u) {

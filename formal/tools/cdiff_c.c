@@ -210,6 +210,43 @@ int main(void) {
                     free(d);
                 }
             }
+        } else if (strcmp(kind, "png_decode_raw") == 0) {
+            unsigned ct = 0, bd = 0, w = 0, h = 0, il = 0;
+            char rawh[1 << 20];
+            if (sscanf(rest, "%u %u %u %u %u %1048575s", &ct, &bd, &w, &h, &il, rawh) != 6) { puts("BADLINE"); continue; }
+            size_t rawlen = strlen(rawh) / 2;
+            uint8_t *raw = (uint8_t *)malloc(rawlen ? rawlen : 1);
+            uint8_t dummy[1] = {0};
+            ni_png_info info;
+            unsigned base = (ct == 0) ? 1u : ((ct == 2) ? 3u : ((ct == 4) ? 2u : 4u));
+            unsigned osb = (bd == 16) ? 2u : 1u;
+            unsigned bppf = (base * bd + 7u) / 8u;
+            int code;
+            if (bppf == 0u) bppf = 1u;
+            parsehex(rawh, rawlen, raw);
+            memset(&info, 0, sizeof(info));
+            info.width = w; info.height = h; info.bit_depth = (uint8_t)bd;
+            info.color_type = (uint8_t)ct; info.interlace = (uint8_t)il;
+            info.out_channels = (uint8_t)base; info.out_sample_bytes = (uint8_t)osb;
+            info.bytes_per_pixel = (uint8_t)bppf;
+            info.output_size = (size_t)w * base * osb * h;
+            info.row_bytes = ((size_t)w * base * bd + 7u) / 8u;
+            info.raw_size = rawlen;
+            {
+                uint8_t *out = (uint8_t *)malloc(info.output_size ? info.output_size : 1);
+                memset(out, 0, info.output_size);
+                code = ni_png_decode_raw_into(dummy, raw, rawlen, &info, out, info.output_size);
+                if (code == 0) {
+                    size_t i;
+                    printf("0 ");
+                    for (i = 0; i < info.output_size; i++) printf("%02x", (unsigned)out[i]);
+                    printf("\n");
+                } else {
+                    printf("%d\n", code);
+                }
+                free(out);
+            }
+            free(raw);
         } else if (strcmp(kind, "png_header") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);
