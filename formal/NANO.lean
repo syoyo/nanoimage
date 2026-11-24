@@ -27,6 +27,7 @@ import NANO.C.Proofs.NiBmpHeaderHeight
 import NANO.C.Proofs.NiBmpHeaderPalette
 import NANO.Bmp
 import NANO.Tga
+import NANO.Gif
 import NANO.TgaWrites
 import NANO.TgaSpec
 import NANO.TgaLoop1Rle
