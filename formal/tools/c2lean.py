@@ -36,6 +36,7 @@ SRC_FILES = [
     "src/nanoimage_tga_core.c",
     "src/nanoimage_gif_core.c",
     "src/nanoimage_png_core.c",
+    "src/nanoimage_jpeg_core.c",
 ]
 
 OUT = os.path.join(ROOT, "formal", "NANO", "C", "Gen.lean")
@@ -79,6 +80,9 @@ FUNCTIONS = [
     "ni_png_header",
     "ni_png_unfilter_row",
     "ni_png_decode_raw_into",
+    "ni_jpeg_c",
+    "ni_jpeg_cos",
+    "ni_jpeg_idct_block",
 ]
 
 # String literals live in one read-only block at this index.
