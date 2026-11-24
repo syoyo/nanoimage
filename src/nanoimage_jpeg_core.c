@@ -177,3 +177,14 @@ void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp) {
     }
   }
 }
+
+/* JPEG sign extension (moved from the shell). */
+int ni_jpeg_extend(uint32_t v, unsigned bits) {
+  if ((bits == 0u) || (bits >= 31u)) {
+    return (int)v;
+  }
+  if (v < (1u << (bits - 1u))) {
+    return (int)(v + ((~0u) << bits) + 1u);
+  }
+  return (int)v;
+}

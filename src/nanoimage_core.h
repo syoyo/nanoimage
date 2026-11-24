@@ -203,6 +203,7 @@ typedef struct ni_png_info {
 #define NI_PNG_ERR_OUT_CAPACITY 30
 
 void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
+int ni_jpeg_extend(uint32_t v, unsigned bits);
 uint32_t ni_png_crc32(const uint8_t *data, size_t n);
 int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info);
 int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,

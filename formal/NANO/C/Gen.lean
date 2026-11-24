@@ -323,6 +323,12 @@ def ni_jpeg_idct_block : Func where
   params := [0, 1, 2]
   body := (.seq (.seq (.set 3 (.const (.int ⟨32, true⟩ 0))) ni_jpeg_idct_block_loop2) (.seq (.set 4 (.const (.int ⟨32, true⟩ 0))) ni_jpeg_idct_block_loop5))
 
+/-- `ni_jpeg_extend` (function id 37). Locals: 0=v, 1=bits -/
+def fid_ni_jpeg_extend : Nat := 37
+def ni_jpeg_extend : Func where
+  params := [0, 1]
+  body := (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 0))) (.bin .ge (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 31)))) (.ret (some (.cast ⟨32, true⟩ (.var 0)))) .skip) (.seq (.ite (.bin .lt (some ⟨32, false⟩) (.var 0) (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.bin .sub (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 1))))) (.ret (some (.cast ⟨32, true⟩ (.bin .add (some ⟨32, false⟩) (.bin .add (some ⟨32, false⟩) (.var 0) (.bin .shl (some ⟨32, false⟩) (.un .bnot ⟨32, false⟩ (.const (.int ⟨32, false⟩ 0))) (.var 1))) (.const (.int ⟨32, false⟩ 1)))))) .skip) (.ret (some (.cast ⟨32, true⟩ (.var 0))))))
+
 /-- String literals referenced by the translated functions. -/
 def literals : List UInt8 := []
 
@@ -365,6 +371,7 @@ def prog : Prog := fun f =>
   | 34 => some ni_jpeg_c
   | 35 => some ni_jpeg_cos
   | 36 => some ni_jpeg_idct_block
+  | 37 => some ni_jpeg_extend
   | _ => none
 
 end NANO.C.Gen

@@ -83,6 +83,7 @@ FUNCTIONS = [
     "ni_jpeg_c",
     "ni_jpeg_cos",
     "ni_jpeg_idct_block",
+    "ni_jpeg_extend",
 ]
 
 # String literals live in one read-only block at this index.

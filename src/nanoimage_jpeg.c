@@ -165,18 +165,6 @@ static int ni_decode_huffman(ni_bit_reader *br, const ni_huff_table *tbl,
   return 0;
 }
 
-static int ni_extend(uint32_t v, unsigned bits) {
-  if ((bits == 0u) || (bits >= 31u)) {
-    return (int)v;
-  }
-
-  if (v < (1u << (bits - 1u))) {
-    return (int)(v + ((~0u) << bits) + 1u);
-  }
-
-  return (int)v;
-}
-
 int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                              char *err, size_t err_capacity) {
   size_t off = 0;
@@ -389,7 +377,7 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                     ni_set_error(err, err_capacity, "truncated JPEG DC coefficient");
                     goto fail;
                   }
-                  prev_dc[c] += ni_extend(bits, sym);
+                  prev_dc[c] += ni_jpeg_extend(bits, sym);
                 }
                 block[c][bi][0] = (int16_t)(prev_dc[c] * (int)quant[qtbl][0]);
 
@@ -422,7 +410,7 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                     goto fail;
                   }
                   block[c][bi][k_zigzag[k]] =
-                      (int16_t)(ni_extend(bits, sz) * (int)quant[qtbl][k]);
+                      (int16_t)(ni_jpeg_extend(bits, sz) * (int)quant[qtbl][k]);
                   k++;
                 }
 
