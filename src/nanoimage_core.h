@@ -28,6 +28,11 @@ uint32_t ni_read_packed_bits(const uint8_t *row, size_t pixel_index,
                              uint8_t bit_depth);
 uint8_t ni_paeth(uint8_t a, uint8_t b, uint8_t c);
 
+/* Translate-able stand-ins for memset/memcpy, so the verified cores never call
+ * libc (the Lean translator rejects calls to untranslated functions). */
+void ni_zero_bytes(uint8_t *dst, size_t n);
+void ni_copy_bytes(uint8_t *dst, const uint8_t *src, size_t n);
+
 /* BMP verified core (src/nanoimage_bmp_core.c). The struct has no padding:
  * offsets are pinned by _Static_assert in the core, and the Lean differential
  * harness relies on them. */

@@ -66,6 +66,9 @@ FUNCTIONS = [
     "ni_tga_header",
     "ni_tga_write_pixel",
     "ni_tga_decode_into",
+    # Appended (never inserted) so existing fids stay stable.
+    "ni_zero_bytes",
+    "ni_copy_bytes",
 ]
 
 # String literals live in one read-only block at this index.

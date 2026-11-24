@@ -79,3 +79,19 @@ uint8_t ni_paeth(uint8_t a, uint8_t b, uint8_t c) {
   }
   return c;
 }
+
+void ni_zero_bytes(uint8_t *dst, size_t n) {
+  size_t i;
+  for (i = 0u; i < n; ++i) {
+    dst[i] = 0u;
+  }
+  return;
+}
+
+void ni_copy_bytes(uint8_t *dst, const uint8_t *src, size_t n) {
+  size_t i;
+  for (i = 0u; i < n; ++i) {
+    dst[i] = src[i];
+  }
+  return;
+}

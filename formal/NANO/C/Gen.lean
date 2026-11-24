@@ -170,6 +170,24 @@ def ni_tga_decode_into : Func where
   params := [0, 1, 2, 3, 4]
   body := (.seq (.set 8 (.load (.int ⟨8, false⟩) (.field (.var 2) 24))) (.seq (.set 9 (.load (.int ⟨8, false⟩) (.field (.var 2) 25))) (.seq (.set 5 (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 2) 16))) (.cast ⟨64, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 2) 20))))) (.seq (.set 7 (.load (.int ⟨64, false⟩) (.field (.var 2) 8))) (.seq (.set 6 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq ni_tga_decode_into_loop1 (.ret (some (.const (.int ⟨32, true⟩ 0))))))))))
 
+/-- A loop of `ni_zero_bytes`. -/
+def ni_zero_bytes_loop0 : Stmt := (.loop (.ite (.bin .lt (some ⟨64, false⟩) (.var 2) (.var 1)) (.store (.int ⟨8, false⟩) (.index (.var 0) (.var 2) 1) (.cast ⟨8, false⟩ (.const (.int ⟨32, false⟩ 0)))) .brk) (.set 2 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 2)) (.const (.int ⟨64, false⟩ 1))))))
+
+/-- `ni_zero_bytes` (function id 24). Locals: 0=dst, 1=n, 2=i -/
+def fid_ni_zero_bytes : Nat := 24
+def ni_zero_bytes : Func where
+  params := [0, 1]
+  body := (.seq (.seq (.set 2 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) ni_zero_bytes_loop0) (.ret none))
+
+/-- A loop of `ni_copy_bytes`. -/
+def ni_copy_bytes_loop0 : Stmt := (.loop (.ite (.bin .lt (some ⟨64, false⟩) (.var 3) (.var 2)) (.store (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1) (.load (.int ⟨8, false⟩) (.index (.var 1) (.var 3) 1))) .brk) (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 3)) (.const (.int ⟨64, false⟩ 1))))))
+
+/-- `ni_copy_bytes` (function id 25). Locals: 0=dst, 1=src, 2=n, 3=i -/
+def fid_ni_copy_bytes : Nat := 25
+def ni_copy_bytes : Func where
+  params := [0, 1, 2]
+  body := (.seq (.seq (.set 3 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) ni_copy_bytes_loop0) (.ret none))
+
 /-- String literals referenced by the translated functions. -/
 def literals : List UInt8 := []
 
@@ -199,6 +217,8 @@ def prog : Prog := fun f =>
   | 21 => some ni_tga_header
   | 22 => some ni_tga_write_pixel
   | 23 => some ni_tga_decode_into
+  | 24 => some ni_zero_bytes
+  | 25 => some ni_copy_bytes
   | _ => none
 
 end NANO.C.Gen
