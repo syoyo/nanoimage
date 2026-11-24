@@ -244,6 +244,48 @@ def png_raw_cases(rng, n):
     return out
 
 
+def _jseg(m, data):
+    return bytes([0xFF, m]) + struct.pack(">H", len(data) + 2) + data
+
+
+def jpeg_file(rng):
+    """A synthetic JPEG header (SOI/DQT/SOF0/DHT/SOS) with mutations."""
+    gray = rng.random() < 0.5
+    n = 1 if gray else 3
+    # DQT tables
+    qtabs = [0] if gray else [0, 1]
+    dqt = b""
+    for t in qtabs:
+        dqt += bytes([t]) + bytes(rng.randint(1, 30) for _ in range(64))
+    # DHT: dc and ac for tables used (0 or 0,1)
+    ids = [0] if gray else [0, 1]
+    dht = b""
+    for t in ids:
+        dht += bytes([t]) + bytes([1] + [0] * 15) + bytes([0])      # DC
+        dht += bytes([0x10 | t]) + bytes([1] + [0] * 15) + bytes([0])  # AC
+    w = rng.randint(1, 8)
+    h = rng.randint(1, 8)
+    if gray:
+        sof = bytes([8]) + struct.pack(">HH", h, w) + bytes([1, 1, 0x11, 0])
+        sos = bytes([1, 1, 0x00, 0x00, 0x3F, 0])
+    else:
+        sof = bytes([8]) + struct.pack(">HH", h, w) + bytes([3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1])
+        sos = bytes([3, 1, 0x00, 2, 0x11, 3, 0x11, 0x00, 0x3F, 0])
+    ent = bytes(rng.randint(0, 255) for _ in range(rng.randint(0, 8)))
+    data = b"\xff\xd8" + _jseg(0xDB, dqt) + _jseg(0xC0, sof) + _jseg(0xC4, dht) + _jseg(0xDA, sos) + ent + b"\xff\xd9"
+    if rng.random() < 0.15 and len(data) > 0:
+        data = data[: rng.randint(0, len(data))]
+    if rng.random() < 0.20 and len(data) > 0:
+        b = bytearray(data)
+        b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        data = bytes(b)
+    return data
+
+
+def jpeg_cases(rng, n):
+    return ["jpeg_header " + jpeg_file(rng).hex() for _ in range(n)]
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -285,7 +327,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

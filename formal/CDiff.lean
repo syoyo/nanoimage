@@ -24,6 +24,7 @@ import NANO.Tga
 import NANO.Gif
 import NANO.GifLzw
 import NANO.Png
+import NANO.Jpeg
 import NANO.C.Gen
 
 open NANO NANO.C
@@ -110,6 +111,9 @@ def gifInfoSize : Nat := 40
 
 /-- `ni_png_info` block size (5*8 + 4*4 + 7*1, padded to 64). -/
 def pngInfoSize : Nat := 64
+
+/-- `ni_jpeg_info` block size (probed). -/
+def jpegInfoSize : Nat := 3328
 
 /-- Little-endian field of a block. -/
 def fieldAt (blk : List UInt8) (o n : Nat) : Nat := decodeLE ((blk.drop o).take n)
@@ -283,6 +287,23 @@ def runLine (line : String) : String :=
       | .timeout => "TIMEOUT"
     let spec := match bmpDecode d with
       | .ok px => s!"0 {toHex px}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["jpeg_header", hex] =>
+    let d := parseHex hex
+    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate jpegInfoSize 0) else none
+    let r := callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
+    let c := match r with
+      | .ok (some (.int _ 0), m) =>
+        (match m 1 with
+         | some blk => s!"0 {fieldAt blk 8 4} {fieldAt blk 12 4} {fieldAt blk 18 1} {fieldAt blk 20 1} {fieldAt blk 21 1} {fieldAt blk 0 8}"
+         | none => "ERR")
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match jpegHeader d.length d with
+      | .ok h => s!"0 {h.width} {h.height} {h.channels} {h.maxH} {h.maxV} {h.scanOffset}"
       | .error e => toString e
     s!"{c} | {spec}"
   | ["png_decode_raw", cts, bds, ws, hs, ils, rawh] =>

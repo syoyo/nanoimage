@@ -126,7 +126,7 @@ def jpegSOS (d : List UInt8) (size off : Nat) (st : JpegSt) : Except Nat JpegSt 
   if st.width = 0 ∨ st.height = 0 ∨ (st.channels ≠ 1 ∧ st.channels ≠ 3) then throw 4
   let nscan := byteAt d off2
   if nscan ≠ st.channels ∨ (nscan ≠ 1 ∧ nscan ≠ 3) then throw 5
-  if nscan + 1 + (nscan * 2) + 3 > segLen then throw 7
+  if 1 + nscan * 2 + 3 > segLen - 2 then throw 7
   let rec goC : Nat → Nat → JpegSt → Except Nat JpegSt
     | 0, _, st => .ok st
     | n + 1, c, st =>
@@ -145,7 +145,7 @@ def jpegSOS (d : List UInt8) (size off : Nat) (st : JpegSt) : Except Nat JpegSt 
   let sp := off2 + 1 + nscan * 2
   if byteAt d sp ≠ 0 ∨ byteAt d (sp + 1) ≠ 63 ∨ byteAt d (sp + 2) ≠ 0 then throw 9
   if st.haveRestart = true ∧ st.restart ≠ 0 then throw 10
-  let _st' ← goC (nscan + 1) 0 st
+  let _st' ← goC nscan 0 st
   pure { st with nscan := nscan, channels := nscan, scanOffset := off2 + (segLen - 2) }
 
 /-- Parse one non-SOS segment; returns (new state, next offset). -/

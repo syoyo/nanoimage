@@ -6,6 +6,7 @@
 #include "../../src/nanoimage_tga_core.c"
 #include "../../src/nanoimage_gif_core.c"
 #include "../../src/nanoimage_png_core.c"
+#include "../../src/nanoimage_jpeg_core.c"
 #include <stdlib.h>
 
 #include <stdio.h>
@@ -210,6 +211,22 @@ int main(void) {
                     free(d);
                 }
             }
+        } else if (strcmp(kind, "jpeg_header") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            ni_jpeg_info info;
+            int code;
+            memset(&info, 0, sizeof(info));
+            parsehex(rest, len, d);
+            code = ni_jpeg_header(d, len, &info);
+            if (code == NI_JPEG_OK) {
+                printf("0 %u %u %u %u %u %zu\n", (unsigned)info.width, (unsigned)info.height,
+                       (unsigned)info.channels, (unsigned)info.max_h, (unsigned)info.max_v,
+                       info.scan_offset);
+            } else {
+                printf("%d\n", code);
+            }
+            free(d);
         } else if (strcmp(kind, "png_decode_raw") == 0) {
             unsigned ct = 0, bd = 0, w = 0, h = 0, il = 0;
             char rawh[1 << 20];
