@@ -174,4 +174,27 @@ def gifPixels (d : List UInt8) (h : GifInfo) (idxs : List Nat) : List UInt8 :=
     (fun buf (di, idx) => write4 buf (di * 4) (gifPixel d h idx))
     (List.replicate h.outputSize 0)
 
+/-- A buffer shorter than the 13-byte header is a signature error. -/
+theorem gifHeader_short (size : Nat) (d : List UInt8) (h : size < 13) :
+    gifHeader size d = .error 1 := by
+  unfold gifHeader
+  have hc : (size < 13 ∨ !gifSigOK d) = true := by simp [h]
+  simp only [hc, ite_true]
+  rfl
+
+/-- Its C code. -/
+theorem gifHeaderCode_short (size : Nat) (d : List UInt8) (h : size < 13) :
+    gifHeaderCode size d = 1 := by
+  unfold gifHeaderCode
+  rw [gifHeader_short size d h]
+
+/-- A non-`GIF87a`/`GIF89a` signature is error 1 (for a full header length). -/
+theorem gifHeader_sig (size : Nat) (d : List UInt8) (h : 13 ≤ size) (hsig : gifSigOK d = false) :
+    gifHeader size d = .error 1 := by
+  unfold gifHeader
+  have hlt : ¬ size < 13 := by omega
+  have hc : (size < 13 ∨ !gifSigOK d) = true := by simp [hlt, hsig]
+  simp only [hc, ite_true]
+  rfl
+
 end NANO
