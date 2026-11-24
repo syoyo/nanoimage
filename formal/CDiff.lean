@@ -22,6 +22,7 @@ import NANO.Basic
 import NANO.Bmp
 import NANO.Tga
 import NANO.Gif
+import NANO.GifLzw
 import NANO.C.Gen
 
 open NANO NANO.C
@@ -294,6 +295,47 @@ def runLine (line : String) : String :=
       | .timeout => "TIMEOUT"
     let spec := match gifHeader d.length d with
       | .ok h => s!"0 {h.outputSize} {h.colorOffset} {h.colorEntries} {h.dataOffset} {h.width} {h.height} {h.minCodeSize} {h.transparentIndex} {h.hasTransparent} {h.interlaced}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["gif_decode", hex] =>
+    let d := parseHex hex
+    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate gifInfoSize 0) else none
+    let r0 := callFunc Gen.prog tgaFuel Gen.fid_ni_gif_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
+    let c := match r0 with
+      | .ok (some (.int _ 0), m1) =>
+        match m1 1 with
+        | some info =>
+          let outSize := fieldAt info 0 8
+          let doff := fieldAt info 24 8
+          let ccol := gifCollectSubblocks d.length d d.length doff
+          match ccol with
+          | .error e => toString e
+          | .ok (data, _) =>
+            let mem1 : Mem := fun b =>
+              if b = 2 then some data
+              else if b = 3 then some (List.replicate outSize 0)
+              else if b = 4 then some (List.replicate 8192 0)
+              else if b = 5 then some (List.replicate 4096 0)
+              else if b = 6 then some (List.replicate 4096 0)
+              else m1 b
+            match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_decode_into
+                [.ptr 0 0, .ptr 2 0, .int IntTy.u64 data.length, .ptr 1 0, .ptr 3 0,
+                 .int IntTy.u64 outSize, .ptr 4 0, .ptr 5 0, .ptr 6 0] mem1 with
+            | .ok (some (.int _ 0), m2) =>
+              match m2 3 with
+              | some out => s!"0 {toHex (out.take outSize)}"
+              | none => "ERR"
+            | .ok (some (.int _ code), _) => toString code
+            | .ok _ => "ERR"
+            | .ub => "UB"
+            | .timeout => "TIMEOUT"
+        | none => "ERR"
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match gifDecode d.length d with
+      | .ok (px, _) => s!"0 {toHex px}"
       | .error e => toString e
     s!"{c} | {spec}"
   | ["tga_header", hex] =>

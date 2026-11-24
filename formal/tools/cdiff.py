@@ -176,7 +176,12 @@ def gif_file(rng):
 
 
 def gif_cases(rng, n):
-    return ["gif_header " + gif_file(rng).hex() for _ in range(n)]
+    out = []
+    for _ in range(n):
+        d = gif_file(rng).hex()
+        out.append("gif_header " + d)
+        out.append("gif_decode " + d)
+    return out
 
 
 def cases(rng, n):

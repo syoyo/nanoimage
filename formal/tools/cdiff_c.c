@@ -149,6 +149,66 @@ int main(void) {
                 printf("%d\n", code);
             }
             free(d);
+        } else if (strcmp(kind, "gif_decode") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            ni_gif_info info;
+            int code;
+            memset(&info, 0, sizeof(info));
+            parsehex(rest, len, d);
+            code = ni_gif_header(d, len, &info);
+            if (code != 0) {
+                printf("%d\n", code);
+                free(d);
+            } else {
+                size_t off = info.data_offset;
+                uint8_t *data = NULL;
+                size_t total = 0;
+                int collect_ok = 0;
+                while (off < len) {
+                    uint8_t bl = d[off];
+                    off++;
+                    if (bl == 0) { collect_ok = 1; break; }
+                    if (off + (size_t)bl > len) { break; }
+                    {
+                        uint8_t *nd = (uint8_t *)realloc(data, total + bl);
+                        if (nd == NULL) { break; }
+                        data = nd;
+                    }
+                    memcpy(data + total, d + off, bl);
+                    total += bl;
+                    off += bl;
+                }
+                if (!collect_ok) {
+                    printf("%d\n", NI_GIF_ERR_TRUNCATED_STREAM);
+                    free(data);
+                    free(d);
+                } else {
+                    uint8_t *pixels = (uint8_t *)malloc(info.output_size ? info.output_size : 1);
+                    uint16_t *dp = (uint16_t *)calloc(4096, sizeof(uint16_t));
+                    uint8_t *ds = (uint8_t *)calloc(4096, 1);
+                    uint8_t *stk = (uint8_t *)calloc(4096, 1);
+                    if ((pixels == NULL) || (dp == NULL) || (ds == NULL) || (stk == NULL)) {
+                        printf("OOM\n");
+                    } else {
+                        code = ni_gif_decode_into(d, data, total, &info, pixels, info.output_size, dp, ds, stk);
+                        if (code == 0) {
+                            size_t i;
+                            printf("0 ");
+                            for (i = 0; i < info.output_size; i++) printf("%02x", (unsigned)pixels[i]);
+                            printf("\n");
+                        } else {
+                            printf("%d\n", code);
+                        }
+                    }
+                    free(pixels);
+                    free(dp);
+                    free(ds);
+                    free(stk);
+                    free(data);
+                    free(d);
+                }
+            }
         } else if (strcmp(kind, "gif_header") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);
