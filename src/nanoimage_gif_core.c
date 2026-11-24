@@ -33,8 +33,8 @@ int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info) {
   if (bytes[5] != 0x61u) {
     return NI_GIF_ERR_SIGNATURE;
   }
-  w = ni_read_u16le(&bytes[6u]);
-  hgt = ni_read_u16le(&bytes[8u]);
+  w = ni_read_u16le(&bytes[6]);
+  hgt = ni_read_u16le(&bytes[8]);
   packed = bytes[10];
   if ((w == 0u) || (hgt == 0u)) {
     return NI_GIF_ERR_DIMENSIONS;
