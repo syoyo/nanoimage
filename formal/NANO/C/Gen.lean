@@ -368,6 +368,30 @@ def ni_jpeg_header : Func where
   params := [0, 1, 2]
   body := (.seq (.set 4 (.const (.int ⟨32, true⟩ 0))) (.seq (.ite (.lor (.bin .eq none (.var 0) (.const .null)) (.bin .eq none (.var 2) (.const .null))) (.ret (some (.const (.int ⟨32, true⟩ 1)))) .skip) (.seq (.ite (.lor (.lor (.bin .lt (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 0)) 1))) (.const (.int ⟨32, false⟩ 255)))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 1)) 1))) (.const (.int ⟨32, false⟩ 216)))) (.ret (some (.const (.int ⟨32, true⟩ 1)))) .skip) (.seq (.set 3 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 2)))) (.seq ni_jpeg_header_loop10 (.ret (some (.const (.int ⟨32, true⟩ 32)))))))))
 
+/-- A loop of `ni_jpeg_br_fill`. -/
+def ni_jpeg_br_fill_loop0 : Stmt := (.loop (.ite (.bin .lt (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 28)) (.var 1)) (.seq (.ite (.bin .ge (some ⟨64, false⟩) (.load (.int ⟨64, false⟩) (.field (.var 0) 16)) (.load (.int ⟨64, false⟩) (.field (.var 0) 8))) (.ret (some (.const (.int ⟨32, true⟩ 0)))) .skip) (.seq (.set 2 (.load (.int ⟨8, false⟩) (.index (.load .ptr (.field (.var 0) 0)) (.load (.int ⟨64, false⟩) (.field (.var 0) 16)) 1))) (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 16) (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 16))) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))))) (.seq (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 2)) (.const (.int ⟨32, false⟩ 255))) (.seq (.ite (.bin .ge (some ⟨64, false⟩) (.load (.int ⟨64, false⟩) (.field (.var 0) 16)) (.load (.int ⟨64, false⟩) (.field (.var 0) 8))) (.seq (.store (.int ⟨32, true⟩) (.field (.var 0) 32) (.const (.int ⟨32, true⟩ 1))) (.ret (some (.const (.int ⟨32, true⟩ 0))))) .skip) (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.load .ptr (.field (.var 0) 0)) (.load (.int ⟨64, false⟩) (.field (.var 0) 16)) 1))) (.const (.int ⟨32, false⟩ 0))) (.store (.int ⟨64, false⟩) (.field (.var 0) 16) (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 16))) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))))) (.seq (.store (.int ⟨32, true⟩) (.field (.var 0) 32) (.const (.int ⟨32, true⟩ 1))) (.seq (.store (.int ⟨64, false⟩) (.field (.var 0) 16) (.cast ⟨64, false⟩ (.bin .sub (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.load (.int ⟨64, false⟩) (.field (.var 0) 16))) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))))) (.ret (some (.const (.int ⟨32, true⟩ 0)))))))) .skip) (.seq (.store (.int ⟨32, false⟩) (.field (.var 0) 24) (.bin .bor (some ⟨32, false⟩) (.bin .shl (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 24)) (.const (.int ⟨32, false⟩ 8))) (.cast ⟨32, false⟩ (.var 2)))) (.store (.int ⟨32, false⟩) (.field (.var 0) 28) (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 28))) (.cast ⟨32, false⟩ (.const (.int ⟨32, false⟩ 8))))))))))) .brk) .skip)
+
+/-- `ni_jpeg_br_fill` (function id 39). Locals: 0=br, 1=need, 2=b -/
+def fid_ni_jpeg_br_fill : Nat := 39
+def ni_jpeg_br_fill : Func where
+  params := [0, 1]
+  body := (.seq ni_jpeg_br_fill_loop0 (.ret (some (.const (.int ⟨32, true⟩ 1)))))
+
+/-- `ni_jpeg_br_get_bits` (function id 40). Locals: 0=br, 1=bits -/
+def fid_ni_jpeg_br_get_bits : Nat := 40
+def ni_jpeg_br_get_bits : Func where
+  params := [0, 1]
+  body := (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 0))) (.bin .gt (some ⟨32, false⟩) (.var 1) (.const (.int ⟨32, false⟩ 16)))) (.ret (some (.const (.int ⟨32, true⟩ 0)))) .skip) (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.call 39 [(.var 0), (.var 1)]) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 0)))) .skip) (.seq (.store (.int ⟨32, false⟩) (.field (.var 0) 36) (.bin .band (some ⟨32, false⟩) (.bin .shr (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 24)) (.bin .sub (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 28)) (.var 1))) (.bin .sub (some ⟨32, false⟩) (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 1)) (.const (.int ⟨32, false⟩ 1))))) (.seq (.store (.int ⟨32, false⟩) (.field (.var 0) 28) (.cast ⟨32, false⟩ (.bin .sub (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 28))) (.cast ⟨32, false⟩ (.var 1))))) (.seq (.ite (.bin .eq (some ⟨32, false⟩) (.load (.int ⟨32, false⟩) (.field (.var 0) 28)) (.const (.int ⟨32, false⟩ 0))) (.store (.int ⟨32, false⟩) (.field (.var 0) 24) (.const (.int ⟨32, false⟩ 0))) (.store (.int ⟨32, false⟩) (.field (.var 0) 24) (.cast ⟨32, false⟩ (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨32, false⟩) (.field (.var 0) 24))) (.cast ⟨32, false⟩ (.bin .sub (some ⟨32, false⟩) (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.load (.int ⟨32, false⟩) (.field (.var 0) 28))) (.const (.int ⟨32, false⟩ 1)))))))) (.ret (some (.const (.int ⟨32, true⟩ 1)))))))))
+
+/-- A loop of `ni_jpeg_decode_huffman`. -/
+def ni_jpeg_decode_huffman_loop0 : Stmt := (.loop (.ite (.bin .le (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 16))) (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.call 40 [(.var 0), (.const (.int ⟨32, false⟩ 1))]) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 0)))) .skip) (.seq (.set 5 (.load (.int ⟨32, false⟩) (.field (.var 0) 36))) (.seq (.set 3 (.bin .bor (some ⟨32, false⟩) (.bin .shl (some ⟨32, false⟩) (.var 3) (.const (.int ⟨32, false⟩ 1))) (.var 5))) (.seq (.ite (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨16, true⟩) (.index (.index (.field (.var 1) 3040) (.var 2) 34) (.var 4) 2))) (.const (.int ⟨32, true⟩ 0))) .cont .skip) (.ite (.land (.bin .ge (some ⟨32, false⟩) (.var 3) (.cast ⟨32, false⟩ (.load (.int ⟨16, false⟩) (.index (.index (.field (.var 1) 2480) (.var 2) 34) (.var 4) 2)))) (.bin .le (some ⟨32, false⟩) (.var 3) (.cast ⟨32, false⟩ (.load (.int ⟨16, false⟩) (.index (.index (.field (.var 1) 2752) (.var 2) 36) (.var 4) 2))))) (.seq (.set 6 (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨16, true⟩) (.index (.index (.field (.var 1) 3040) (.var 2) 34) (.var 4) 2))) (.cast ⟨32, true⟩ (.bin .sub (some ⟨32, false⟩) (.var 3) (.cast ⟨32, false⟩ (.load (.int ⟨16, false⟩) (.index (.index (.field (.var 1) 2480) (.var 2) 34) (.var 4) 2))))))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 0) 40) (.load (.int ⟨8, false⟩) (.index (.index (.field (.var 1) 431) (.var 2) 256) (.var 6) 1))) (.ret (some (.const (.int ⟨32, true⟩ 1)))))) .skip))))) .brk) (.set 4 (.cast ⟨32, true⟩ (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 4)) (.const (.int ⟨32, true⟩ 1))))))
+
+/-- `ni_jpeg_decode_huffman` (function id 41). Locals: 0=br, 1=info, 2=tbl_idx, 3=code, 4=i, 5=bit, 6=idx -/
+def fid_ni_jpeg_decode_huffman : Nat := 41
+def ni_jpeg_decode_huffman : Func where
+  params := [0, 1, 2]
+  body := (.seq (.set 3 (.const (.int ⟨32, false⟩ 0))) (.seq (.ite (.lor (.lor (.bin .lt (some ⟨32, true⟩) (.var 2) (.const (.int ⟨32, true⟩ 0))) (.bin .gt (some ⟨32, true⟩) (.var 2) (.const (.int ⟨32, true⟩ 7)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.field (.var 1) 295) (.var 2) 1))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 0)))) .skip) (.seq (.seq (.set 4 (.const (.int ⟨32, true⟩ 1))) ni_jpeg_decode_huffman_loop0) (.ret (some (.const (.int ⟨32, true⟩ 0)))))))
+
 /-- String literals referenced by the translated functions. -/
 def literals : List UInt8 := []
 
@@ -412,6 +436,9 @@ def prog : Prog := fun f =>
   | 36 => some ni_jpeg_idct_block
   | 37 => some ni_jpeg_extend
   | 38 => some ni_jpeg_header
+  | 39 => some ni_jpeg_br_fill
+  | 40 => some ni_jpeg_br_get_bits
+  | 41 => some ni_jpeg_decode_huffman
   | _ => none
 
 end NANO.C.Gen

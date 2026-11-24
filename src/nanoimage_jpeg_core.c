@@ -429,3 +429,75 @@ int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
   (void)saw_sof;
   return NI_JPEG_ERR_NO_SCAN;
 }
+
+/* Bit reader over the entropy-coded data (0xFF00 unstuffing), state in a
+ * caller-owned struct so helpers need no out-params. */
+int ni_jpeg_br_fill(ni_jpeg_bit_reader *br, unsigned need) {
+  while (br->bitcount < need) {
+    uint8_t b;
+    if (br->byte_pos >= br->size) {
+      return 0;
+    }
+    b = br->data[br->byte_pos];
+    br->byte_pos += 1u;
+    if (b == 0xFFu) {
+      if (br->byte_pos >= br->size) {
+        br->saw_marker = 1;
+        return 0;
+      }
+      if (br->data[br->byte_pos] == 0x00u) {
+        br->byte_pos += 1u;
+      } else {
+        br->saw_marker = 1;
+        br->byte_pos -= 1u;
+        return 0;
+      }
+    }
+    br->bitbuf = (br->bitbuf << 8u) | b;
+    br->bitcount += 8u;
+  }
+  return 1;
+}
+
+int ni_jpeg_br_get_bits(ni_jpeg_bit_reader *br, unsigned bits) {
+  if ((bits == 0u) || (bits > 16u)) {
+    return 0;
+  }
+  if (ni_jpeg_br_fill(br, bits) == 0) {
+    return 0;
+  }
+  br->value = (br->bitbuf >> (br->bitcount - bits)) & ((1u << bits) - 1u);
+  br->bitcount -= bits;
+  if (br->bitcount == 0u) {
+    br->bitbuf = 0u;
+  } else {
+    br->bitbuf &= (1u << br->bitcount) - 1u;
+  }
+  return 1;
+}
+
+int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int tbl_idx) {
+  uint32_t code = 0u;
+  int i;
+  if ((tbl_idx < 0) || (tbl_idx > 7) || (info->have_huff[tbl_idx] == 0u)) {
+    return 0;
+  }
+  for (i = 1; i <= 16; i++) {
+    uint32_t bit;
+    int idx;
+    if (ni_jpeg_br_get_bits(br, 1u) == 0) {
+      return 0;
+    }
+    bit = br->value;
+    code = (code << 1u) | bit;
+    if (info->huff_ptr[tbl_idx][i] < 0) {
+      continue;
+    }
+    if ((code >= info->huff_min[tbl_idx][i]) && (code <= info->huff_max[tbl_idx][i])) {
+      idx = (int)info->huff_ptr[tbl_idx][i] + (int)(code - info->huff_min[tbl_idx][i]);
+      br->sym = info->huff_vals[tbl_idx][idx];
+      return 1;
+    }
+  }
+  return 0;
+}

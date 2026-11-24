@@ -85,6 +85,9 @@ FUNCTIONS = [
     "ni_jpeg_idct_block",
     "ni_jpeg_extend",
     "ni_jpeg_header",
+    "ni_jpeg_br_fill",
+    "ni_jpeg_br_get_bits",
+    "ni_jpeg_decode_huffman",
 ]
 
 # String literals live in one read-only block at this index.

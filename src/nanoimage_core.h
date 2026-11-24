@@ -267,6 +267,20 @@ typedef struct ni_jpeg_info {
 #define NI_JPEG_ERR_ENCODING 31
 #define NI_JPEG_ERR_NO_SCAN 32
 
+typedef struct ni_jpeg_bit_reader {
+  const uint8_t *data;
+  size_t size;
+  size_t byte_pos;
+  uint32_t bitbuf;
+  unsigned bitcount;
+  int saw_marker;
+  uint32_t value;
+  uint8_t sym;
+} ni_jpeg_bit_reader;
+
+int ni_jpeg_br_fill(ni_jpeg_bit_reader *br, unsigned need);
+int ni_jpeg_br_get_bits(ni_jpeg_bit_reader *br, unsigned bits);
+int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int tbl_idx);
 void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
 int ni_jpeg_extend(uint32_t v, unsigned bits);
 int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info);
