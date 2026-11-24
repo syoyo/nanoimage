@@ -202,6 +202,70 @@ typedef struct ni_png_info {
 #define NI_PNG_ERR_PALETTE_INDEX 29
 #define NI_PNG_ERR_OUT_CAPACITY 30
 
+/* JPEG verified core (src/nanoimage_jpeg_core.c). Carries the parsed tables so
+ * the shell can stay allocation/varargs only. */
+typedef struct ni_jpeg_info {
+  size_t scan_offset;
+  uint32_t width;
+  uint32_t height;
+  uint16_t restart;
+  uint8_t channels;
+  uint8_t precision;
+  uint8_t max_h;
+  uint8_t max_v;
+  uint8_t ncomp;
+  uint8_t sof_id[3];
+  uint8_t sof_h[3];
+  uint8_t sof_v[3];
+  uint8_t sof_q[3];
+  uint8_t have_quant[4];
+  uint8_t quant[4][64];
+  uint8_t huff_bits[4][16];
+  uint8_t huff_vals[4][256];
+  uint16_t huff_min[4][17];
+  uint16_t huff_max[4][18];
+  int16_t huff_ptr[4][17];
+  uint8_t nscan;
+  uint8_t scan_comp[3];
+  uint8_t scan_dc[3];
+  uint8_t scan_ac[3];
+  uint8_t have_restart;
+} ni_jpeg_info;
+
+#define NI_JPEG_OK 0
+#define NI_JPEG_ERR_SOI 1
+#define NI_JPEG_ERR_TRUNCATED 2
+#define NI_JPEG_ERR_SEG_LENGTH 3
+#define NI_JPEG_ERR_SOF_LAYOUT 4
+#define NI_JPEG_ERR_SCAN_COUNT 5
+#define NI_JPEG_ERR_COMP_COUNT 6
+#define NI_JPEG_ERR_SOS_HEADER 7
+#define NI_JPEG_ERR_SELECTORS 8
+#define NI_JPEG_ERR_SPECTRAL 9
+#define NI_JPEG_ERR_RESTART 10
+#define NI_JPEG_ERR_PIXEL_OVERFLOW 11
+#define NI_JPEG_ERR_DC_SYMBOL 12
+#define NI_JPEG_ERR_DC_CATEGORY 13
+#define NI_JPEG_ERR_TRUNC_DC 14
+#define NI_JPEG_ERR_AC_SYMBOL 15
+#define NI_JPEG_ERR_AC_RUNSIZE 16
+#define NI_JPEG_ERR_TRUNC_AC 17
+#define NI_JPEG_ERR_TRUNC_DQT 18
+#define NI_JPEG_ERR_QUANT_PRECISION 19
+#define NI_JPEG_ERR_TRUNC_DQT_VALUES 20
+#define NI_JPEG_ERR_TRUNC_SOF 21
+#define NI_JPEG_ERR_SOF_PRECISION 22
+#define NI_JPEG_ERR_TRUNC_SOF_COMP 23
+#define NI_JPEG_ERR_SAMPLING 24
+#define NI_JPEG_ERR_TRUNC_DHT 25
+#define NI_JPEG_ERR_DHT_CLASS 26
+#define NI_JPEG_ERR_DHT_COUNT 27
+#define NI_JPEG_ERR_TRUNC_DHT_VALUES 28
+#define NI_JPEG_ERR_DHT_TABLE 29
+#define NI_JPEG_ERR_DRI_LENGTH 30
+#define NI_JPEG_ERR_ENCODING 31
+#define NI_JPEG_ERR_NO_SCAN 32
+
 void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
 int ni_jpeg_extend(uint32_t v, unsigned bits);
 uint32_t ni_png_crc32(const uint8_t *data, size_t n);
