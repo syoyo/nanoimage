@@ -501,3 +501,322 @@ int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int
   }
   return 0;
 }
+
+int ni_jpeg_zigzag(int k) {
+  switch (k) {
+    case 0:
+      return 0;
+    case 1:
+      return 1;
+    case 2:
+      return 8;
+    case 3:
+      return 16;
+    case 4:
+      return 9;
+    case 5:
+      return 2;
+    case 6:
+      return 3;
+    case 7:
+      return 10;
+    case 8:
+      return 17;
+    case 9:
+      return 24;
+    case 10:
+      return 32;
+    case 11:
+      return 25;
+    case 12:
+      return 18;
+    case 13:
+      return 11;
+    case 14:
+      return 4;
+    case 15:
+      return 5;
+    case 16:
+      return 12;
+    case 17:
+      return 19;
+    case 18:
+      return 26;
+    case 19:
+      return 33;
+    case 20:
+      return 40;
+    case 21:
+      return 48;
+    case 22:
+      return 41;
+    case 23:
+      return 34;
+    case 24:
+      return 27;
+    case 25:
+      return 20;
+    case 26:
+      return 13;
+    case 27:
+      return 6;
+    case 28:
+      return 7;
+    case 29:
+      return 14;
+    case 30:
+      return 21;
+    case 31:
+      return 28;
+    case 32:
+      return 35;
+    case 33:
+      return 42;
+    case 34:
+      return 49;
+    case 35:
+      return 56;
+    case 36:
+      return 57;
+    case 37:
+      return 50;
+    case 38:
+      return 43;
+    case 39:
+      return 36;
+    case 40:
+      return 29;
+    case 41:
+      return 22;
+    case 42:
+      return 15;
+    case 43:
+      return 23;
+    case 44:
+      return 30;
+    case 45:
+      return 37;
+    case 46:
+      return 44;
+    case 47:
+      return 51;
+    case 48:
+      return 58;
+    case 49:
+      return 59;
+    case 50:
+      return 52;
+    case 51:
+      return 45;
+    case 52:
+      return 38;
+    case 53:
+      return 31;
+    case 54:
+      return 39;
+    case 55:
+      return 46;
+    case 56:
+      return 53;
+    case 57:
+      return 60;
+    case 58:
+      return 61;
+    case 59:
+      return 54;
+    case 60:
+      return 47;
+    case 61:
+      return 55;
+    case 62:
+      return 62;
+    case 63:
+      return 63;
+    default:
+      return 0;
+  }
+}
+
+int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *info,
+                        uint8_t *out, size_t out_cap, int16_t *block,
+                        uint8_t *decoded, int64_t *idct_tmp, ni_jpeg_bit_reader *br) {
+  uint32_t width;
+  uint32_t height;
+  uint8_t channels;
+  size_t pixel_stride;
+  size_t max_h;
+  size_t max_v;
+  size_t mcu_w;
+  size_t mcu_h;
+  size_t mcu_x;
+  size_t mcu_y;
+  size_t bx;
+  size_t by;
+  uint8_t c;
+  int pd0 = 0;
+  int pd1 = 0;
+  int pd2 = 0;
+  int pdc;
+  unsigned k;
+  uint8_t bi;
+  uint8_t sym;
+  uint32_t bval;
+  int ext;
+
+  if ((bytes == NULL) || (info == NULL) || (out == NULL) || (block == NULL) ||
+      (decoded == NULL) || (idct_tmp == NULL) || (br == NULL)) {
+    return 11;
+  }
+  width = info->width;
+  height = info->height;
+  channels = info->channels;
+  pixel_stride = (size_t)width * (size_t)channels;
+  if (pixel_stride == 0u) {
+    return 11;
+  }
+  if ((size_t)height > (SIZE_MAX / pixel_stride)) {
+    return 11;
+  }
+  if (out_cap < pixel_stride * (size_t)height) {
+    return 11;
+  }
+  if ((info->have_restart != 0u) && (info->restart != 0u)) {
+    return 10;
+  }
+  max_h = (size_t)info->max_h;
+  max_v = (size_t)info->max_v;
+  mcu_w = max_h * 8u;
+  mcu_h = max_v * 8u;
+  mcu_x = ((size_t)width + mcu_w - 1u) / mcu_w;
+  mcu_y = ((size_t)height + mcu_h - 1u) / mcu_h;
+  br->data = &bytes[info->scan_offset];
+  br->size = size - info->scan_offset;
+  br->byte_pos = 0u;
+  br->bitbuf = 0u;
+  br->bitcount = 0u;
+  br->saw_marker = 0;
+
+  for (by = 0u; by < mcu_y; by++) {
+    for (bx = 0u; bx < mcu_x; bx++) {
+      for (c = 0u; c < info->nscan; c++) {
+        uint8_t sof_idx = info->scan_comp[c];
+        uint8_t qtbl = info->sof_q[sof_idx];
+        uint8_t comp_h = info->sof_h[sof_idx];
+        uint8_t comp_v = info->sof_v[sof_idx];
+        uint8_t block_count = (uint8_t)(comp_h * comp_v);
+        for (bi = 0u; bi < block_count; bi++) {
+          size_t base = ((size_t)c * 4u + (size_t)bi) * 64u;
+          for (k = 0u; k < 64u; k++) {
+            block[base + (size_t)k] = 0;
+          }
+          if (ni_jpeg_decode_huffman(br, info, (int)info->scan_dc[c]) == 0) {
+            return 12;
+          }
+          sym = br->sym;
+          if (sym > 11u) {
+            return 13;
+          }
+          if (sym != 0u) {
+            if (ni_jpeg_br_get_bits(br, sym) == 0) {
+              return 14;
+            }
+            bval = br->value;
+            ext = (int)ni_jpeg_extend(bval, sym);
+            if (c == 0u) {
+              pd0 += ext;
+            } else if (c == 1u) {
+              pd1 += ext;
+            } else {
+              pd2 += ext;
+            }
+          }
+          pdc = (c == 0u) ? pd0 : ((c == 1u) ? pd1 : pd2);
+          block[base] = (int16_t)(pdc * (int)info->quant[qtbl][0]);
+          k = 1u;
+          while (k < 64u) {
+            uint8_t run;
+            uint8_t sz;
+            if (ni_jpeg_decode_huffman(br, info, (int)(4u + info->scan_ac[c])) == 0) {
+              return 15;
+            }
+            sym = br->sym;
+            if (sym == 0x00u) {
+              break;
+            }
+            if (sym == 0xF0u) {
+              k += 16u;
+              continue;
+            }
+            run = (uint8_t)(sym >> 4u);
+            sz = (uint8_t)(sym & 0x0Fu);
+            k += run;
+            if ((k >= 64u) || (sz == 0u) || (sz > 10u)) {
+              return 16;
+            }
+            if (ni_jpeg_br_get_bits(br, sz) == 0) {
+              return 17;
+            }
+            bval = br->value;
+            ext = (int)ni_jpeg_extend(bval, sz);
+            block[base + (size_t)ni_jpeg_zigzag((int)k)] =
+                (int16_t)(ext * (int)info->quant[qtbl][k]);
+            k++;
+          }
+          ni_jpeg_idct_block(&block[base], &decoded[base], idct_tmp);
+        }
+      }
+
+      {
+        size_t yy;
+        for (yy = 0u; yy < mcu_h; yy++) {
+          size_t xx;
+          size_t py = by * mcu_h + yy;
+          if (py >= (size_t)height) {
+            break;
+          }
+          for (xx = 0u; xx < mcu_w; xx++) {
+            size_t px = bx * mcu_w + xx;
+            uint8_t s0 = 0u;
+            uint8_t s1 = 0u;
+            uint8_t s2 = 0u;
+            if (px >= (size_t)width) {
+              break;
+            }
+            for (c = 0u; c < info->nscan; c++) {
+              uint8_t sof_idx = info->scan_comp[c];
+              uint8_t comp_h = info->sof_h[sof_idx];
+              uint8_t comp_v = info->sof_v[sof_idx];
+              size_t sx = (xx * (size_t)comp_h) / max_h;
+              size_t sy = (yy * (size_t)comp_v) / max_v;
+              size_t block_i = (sy / 8u) * (size_t)comp_h + (sx / 8u);
+              size_t in_x = sx & 7u;
+              size_t in_y = sy & 7u;
+              uint8_t vv = decoded[((size_t)c * 4u + block_i) * 64u + in_y * 8u + in_x];
+              if (c == 0u) {
+                s0 = vv;
+              } else if (c == 1u) {
+                s1 = vv;
+              } else {
+                s2 = vv;
+              }
+            }
+            if (channels == 1u) {
+              out[py * pixel_stride + px] = s0;
+            } else {
+              int yv = (int)s0;
+              int cb = (int)s1 - 128;
+              int cr = (int)s2 - 128;
+              int rr = yv + ((91881 * cr) >> 16);
+              int gg = yv - ((22554 * cb + 46802 * cr) >> 16);
+              int bb = yv + ((116130 * cb) >> 16);
+              out[py * pixel_stride + px * 3u] = ni_clamp_u8(rr);
+              out[py * pixel_stride + px * 3u + 1u] = ni_clamp_u8(gg);
+              out[py * pixel_stride + px * 3u + 2u] = ni_clamp_u8(bb);
+            }
+          }
+        }
+      }
+    }
+  }
+  return 0;
+}

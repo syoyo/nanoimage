@@ -284,6 +284,10 @@ int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int
 void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
 int ni_jpeg_extend(uint32_t v, unsigned bits);
 int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info);
+int ni_jpeg_zigzag(int k);
+int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *info,
+                        uint8_t *out, size_t out_cap, int16_t *block,
+                        uint8_t *decoded, int64_t *idct_tmp, ni_jpeg_bit_reader *br);
 uint32_t ni_png_crc32(const uint8_t *data, size_t n);
 int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info);
 int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,
