@@ -12,6 +12,7 @@ import NANO.C.Lemmas
 import NANO.Spec
 import NANO.Jpeg
 import NANO.C.Proofs.Core
+import NANO.C.Hoare
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -409,5 +410,42 @@ theorem ni_jpeg_extend_exs (m : Mem) (ro : Bool) (v b : Nat)
         (ExS.ite (extend_cond_at_false m ro v b hbLt hcase) (truthy_boolVal false)
           (ExS.skip (p := Gen.prog) (s := jextS1 m ro v b)))
         (ExS.ret (jext_short_at m ro v b hv))))⟩
+
+/-! ## `ni_jpeg_zigzag` -/
+
+/-- The translated 64-way chain returns the zigzag table entry, for every
+    `k < 64` (the only inputs the decoder produces: `k` is a block index). -/
+theorem ni_jpeg_zigzag_exs (m : Mem) (ro : Bool) (k : Nat) (hk : k < 64) :
+    ∃ s', ExS Gen.prog ⟨frameLocals [0] [.int ⟨32, true⟩ k], m, ro⟩ Gen.ni_jpeg_zigzag.body
+      (.ret (some (.int ⟨32, true⟩ (jpegZigzagAt k)))) s' := by
+  have hk' : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 ∨
+             k = 8 ∨ k = 9 ∨ k = 10 ∨ k = 11 ∨ k = 12 ∨ k = 13 ∨ k = 14 ∨ k = 15 ∨
+             k = 16 ∨ k = 17 ∨ k = 18 ∨ k = 19 ∨ k = 20 ∨ k = 21 ∨ k = 22 ∨ k = 23 ∨
+             k = 24 ∨ k = 25 ∨ k = 26 ∨ k = 27 ∨ k = 28 ∨ k = 29 ∨ k = 30 ∨ k = 31 ∨
+             k = 32 ∨ k = 33 ∨ k = 34 ∨ k = 35 ∨ k = 36 ∨ k = 37 ∨ k = 38 ∨ k = 39 ∨
+             k = 40 ∨ k = 41 ∨ k = 42 ∨ k = 43 ∨ k = 44 ∨ k = 45 ∨ k = 46 ∨ k = 47 ∨
+             k = 48 ∨ k = 49 ∨ k = 50 ∨ k = 51 ∨ k = 52 ∨ k = 53 ∨ k = 54 ∨ k = 55 ∨
+             k = 56 ∨ k = 57 ∨ k = 58 ∨ k = 59 ∨ k = 60 ∨ k = 61 ∨ k = 62 ∨ k = 63 := by
+    omega
+  rcases hk' with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    exact ⟨_, ExS.of_eq 300 (fun n => rfl)⟩
+
+/-! ## `ni_jpeg_cos` -/
+
+/-- The translated 64-way cos table returns `jpegCos f p` for `f, p < 8`. -/
+theorem ni_jpeg_cos_exs (m : Mem) (ro : Bool) (f p : Nat) (hf : f < 8) (hp : p < 8) :
+    ExS Gen.prog ⟨frameLocals [0, 1] [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p], m, ro⟩
+      Gen.ni_jpeg_cos.body (.ret (some (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (jpegCos f p)))))
+      ⟨frameLocals [0, 1] [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p], m, ro⟩ := by
+  have hfp : f = 0 ∨ f = 1 ∨ f = 2 ∨ f = 3 ∨ f = 4 ∨ f = 5 ∨ f = 6 ∨ f = 7 := by omega
+  have hpp : p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 ∨ p = 7 := by omega
+  rcases hfp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    rcases hpp with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    refine ExS.of_eq 400 (fun n => ?_) <;>
+    rfl
 
 end NANO.C.Proofs
