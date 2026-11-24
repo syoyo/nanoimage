@@ -197,4 +197,20 @@ theorem gifHeader_sig (size : Nat) (d : List UInt8) (h : 13 ≤ size) (hsig : gi
   simp only [hc, ite_true]
   rfl
 
+/-- Full signature accepted but a zero logical-screen dimension is error 2. -/
+theorem gifHeader_dims (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
+    (hsig : gifSigOK d = true) (hzero : rd16le d 6 = 0 ∨ rd16le d 8 = 0) :
+    gifHeader size d = .error 2 := by
+  unfold gifHeader
+  have hlt : ¬ size < 13 := by omega
+  simp only [hlt, hsig, Bool.not_true, or_false, if_false, hzero, if_true]
+  rfl
+
+/-- Its C code. -/
+theorem gifHeaderCode_dims (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
+    (hsig : gifSigOK d = true) (hzero : rd16le d 6 = 0 ∨ rd16le d 8 = 0) :
+    gifHeaderCode size d = 2 := by
+  unfold gifHeaderCode
+  rw [gifHeader_dims size d h13 hsig hzero]
+
 end NANO
