@@ -227,4 +227,23 @@ theorem gifTableEntries_pos (p : Nat) (h : p &&& 0x80 ≠ 0) : 0 < gifTableEntri
   rw [gifTableEntries_val p h]
   exact Nat.pow_pos (by decide)
 
+/-- With `size = 13`, a valid header with no global colour table has no room
+    to walk any block, so `gifHeader` reports no image (20). -/
+theorem gifHeader_noimage (d : List UInt8) (hsig : gifSigOK d = true)
+    (hw : rd16le d 6 ≠ 0) (hh : rd16le d 8 ≠ 0)
+    (hlo : gifTableEntries (byteAt d 10) = 0) :
+    gifHeader 13 d = .error 20 := by
+  have h13 : ¬ (13 : Nat) < 13 := by decide
+  have hw0 : ¬ (rd16le d 6 = 0) := hw
+  have hh0 : ¬ (rd16le d 8 = 0) := hh
+  simp [gifHeader, h13, hsig, hw0, hh0, hlo, gifFindImage]
+
+/-- Its C code. -/
+theorem gifHeaderCode_noimage (d : List UInt8) (hsig : gifSigOK d = true)
+    (hw : rd16le d 6 ≠ 0) (hh : rd16le d 8 ≠ 0)
+    (hlo : gifTableEntries (byteAt d 10) = 0) :
+    gifHeaderCode 13 d = 20 := by
+  unfold gifHeaderCode
+  rw [gifHeader_noimage d hsig hw hh hlo]
+
 end NANO
