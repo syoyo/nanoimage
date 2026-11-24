@@ -267,4 +267,50 @@ def pngUnfilterRow (row prev : List UInt8) (rowbytes bpp filter : Nat) : Option 
           go fuel (i + 1) (acc ++ [v])
     some (go rowbytes 0 [])
 
+/-- Convert one reconstructed-row pixel (`x` within the pass) to output sample
+    bytes (colour types 0/2/3/4/6, 8/16-bit and sub-8-bit grey/indexed, palette
+    + tRNS alpha, CgBI byte shuffles). Mirrors the C inner conversion. -/
+def pngSample (d : List UInt8) (h : PngInfo) (row : List UInt8) (x : Nat) :
+    Option (List UInt8) :=
+  let ct := h.colorType
+  let bd := h.bitDepth
+  if ct = 0 then
+    (if bd < 8 then
+       (match scaleTo8 (packedBits row x bd) bd with
+        | some g => some [g.toUInt8]
+        | none => none)
+     else if bd = 8 then some [row.getD x 0]
+     else some [row.getD (x * 2) 0, row.getD (x * 2 + 1) 0])
+  else if ct = 2 then
+    (if bd = 8 then
+       let s0 := row.getD (x * 3) 0
+       let s1 := row.getD (x * 3 + 1) 0
+       let s2 := row.getD (x * 3 + 2) 0
+       if h.cgbi = 1 then some [s2, s1, s0] else some [s0, s1, s2]
+     else
+       let b : Nat → UInt8 := fun k => row.getD (x * 6 + k) 0
+       if h.cgbi = 1 then some [b 4, b 5, b 2, b 3, b 0, b 1]
+       else some [b 0, b 1, b 2, b 3, b 4, b 5])
+  else if ct = 3 then
+    let idx := if bd = 8 then (row.getD x 0).toNat else packedBits row x bd
+    (if idx ≥ h.paletteEntries then none
+     else
+       let p : Nat → UInt8 := fun k => (byteAt d (h.paletteOffset + idx * 3 + k)).toUInt8
+       if h.outChannels = 4 then
+         some [p 0, p 1, p 2,
+               (if idx < h.trnsEntries then (byteAt d (h.trnsOffset + idx)).toUInt8 else 255)]
+       else some [p 0, p 1, p 2])
+  else if ct = 4 then
+    (if bd = 8 then some [row.getD (x * 2) 0, row.getD (x * 2 + 1) 0]
+     else some [row.getD (x * 4) 0, row.getD (x * 4 + 1) 0, row.getD (x * 4 + 2) 0,
+                row.getD (x * 4 + 3) 0])
+  else
+    (if bd = 8 then
+       let b : Nat → UInt8 := fun k => row.getD (x * 4 + k) 0
+       if h.cgbi = 1 then some [b 2, b 1, b 0, b 3] else some [b 0, b 1, b 2, b 3]
+     else
+       let b : Nat → UInt8 := fun k => row.getD (x * 8 + k) 0
+       if h.cgbi = 1 then some [b 4, b 5, b 2, b 3, b 0, b 1, b 6, b 7]
+       else some [b 0, b 1, b 2, b 3, b 4, b 5, b 6, b 7])
+
 end NANO
