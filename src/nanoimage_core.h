@@ -149,6 +149,54 @@ int ni_gif_decode_into(const uint8_t *bytes, const uint8_t *data, size_t data_si
                        const ni_gif_info *info, uint8_t *out, size_t out_cap,
                        uint16_t *dict_prefix, uint8_t *dict_suffix, uint8_t *stack);
 
+/* PNG verified core (src/nanoimage_png_core.c). The struct has no padding and
+ * offsets are probed by the Lean translator. `inflate` stays in the shell. */
+typedef struct ni_png_info {
+  size_t output_size;
+  size_t row_bytes;
+  size_t raw_size;
+  size_t palette_offset;
+  size_t trns_offset;
+  uint32_t width;
+  uint32_t height;
+  uint32_t palette_entries;
+  uint32_t trns_entries;
+  uint8_t bit_depth;
+  uint8_t color_type;
+  uint8_t interlace;
+  uint8_t cgbi;
+  uint8_t out_channels;
+  uint8_t out_sample_bytes;
+  uint8_t bytes_per_pixel;
+} ni_png_info;
+
+#define NI_PNG_OK 0
+#define NI_PNG_ERR_SIGNATURE 1
+#define NI_PNG_ERR_TRUNCATED 2
+#define NI_PNG_ERR_CRC 3
+#define NI_PNG_ERR_IHDR 4
+#define NI_PNG_ERR_DIMENSIONS 5
+#define NI_PNG_ERR_METHOD 6
+#define NI_PNG_ERR_INTERLACE 7
+#define NI_PNG_ERR_PLTE 8
+#define NI_PNG_ERR_PLTE_TYPE 9
+#define NI_PNG_ERR_PLTE_SIZE 10
+#define NI_PNG_ERR_CGBI_ORDER 11
+#define NI_PNG_ERR_TRNS_ORDER 12
+#define NI_PNG_ERR_TRNS 13
+#define NI_PNG_ERR_IDAT_ORDER 14
+#define NI_PNG_ERR_IDAT_SIZE 15
+#define NI_PNG_ERR_IEND 16
+#define NI_PNG_ERR_MISSING 17
+#define NI_PNG_ERR_DEPTH 18
+#define NI_PNG_ERR_PIXEL_OVERFLOW 19
+#define NI_PNG_ERR_OUTPUT_OVERFLOW 20
+#define NI_PNG_ERR_FILTER 21
+#define NI_PNG_ERR_PALETTE_INDEX 22
+#define NI_PNG_ERR_OUT_CAPACITY 23
+
+uint32_t ni_png_crc32(const uint8_t *data, size_t n);
+
 #ifdef __cplusplus
 }
 #endif
