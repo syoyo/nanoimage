@@ -267,4 +267,27 @@ theorem gifSigOK_b5 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 5 = 0x61
   simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
   exact h.2.2.2.2.2
 
+/-- Global-colour-table overflow is error 3. -/
+theorem gifHeader_gct (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
+    (hsig : gifSigOK d = true) (hw : rd16le d 6 ≠ 0) (hh : rd16le d 8 ≠ 0)
+    (hmsb : byteAt d 10 &&& 0x80 ≠ 0)
+    (hsm : sizeMulOK (gifTableEntries (byteAt d 10)) 3 = true)
+    (hover : 13 + gifTableEntries (byteAt d 10) * 3 > size) :
+    gifHeader size d = .error 3 := by
+  have hlt : ¬ size < 13 := by omega
+  have hw0 : ¬ (rd16le d 6 = 0) := hw
+  have hh0 : ¬ (rd16le d 8 = 0) := hh
+  have hne : gifTableEntries (byteAt d 10) ≠ 0 := Nat.pos_iff_ne_zero.mp (gifTableEntries_pos _ hmsb)
+  simp [gifHeader, hlt, hsig, hw0, hh0, hne, hsm, hover] <;> rfl
+
+/-- Its C code. -/
+theorem gifHeaderCode_gct (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
+    (hsig : gifSigOK d = true) (hw : rd16le d 6 ≠ 0) (hh : rd16le d 8 ≠ 0)
+    (hmsb : byteAt d 10 &&& 0x80 ≠ 0)
+    (hsm : sizeMulOK (gifTableEntries (byteAt d 10)) 3 = true)
+    (hover : 13 + gifTableEntries (byteAt d 10) * 3 > size) :
+    gifHeaderCode size d = 3 := by
+  unfold gifHeaderCode
+  rw [gifHeader_gct size d h13 hsig hw hh hmsb hsm hover]
+
 end NANO
