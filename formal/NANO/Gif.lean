@@ -130,4 +130,48 @@ def gifPixel (d : List UInt8) (h : GifInfo) (idx : Nat) : List UInt8 :=
     (byteAt d (h.colorOffset + idx * 3 + 2)).toUInt8,
     (if h.hasTransparent = 1 ∧ idx = h.transparentIndex then (0 : Nat) else 255).toUInt8 ]
 
+/-- Collect the image data sub-block chain at `off` into a contiguous buffer.
+    Returns `(bytes, offset-after-terminator)` or error 12 on truncation. -/
+def gifCollectSubblocks : Nat → List UInt8 → Nat → Nat → Except Nat (List UInt8 × Nat)
+  | 0, _, _, _ => .error 12
+  | n + 1, d, size, off =>
+    if off < size then
+      if byteAt d off = 0 then .ok ([], off + 1)
+      else if off + 1 + byteAt d off ≤ size then
+        match gifCollectSubblocks n d size (off + 1 + byteAt d off) with
+        | .ok (rest, endoff) => .ok ((d.drop (off + 1)).take (byteAt d off) ++ rest, endoff)
+        | .error e => .error e
+      else .error 12
+    else .error 12
+
+/-- Rows visited by one interlace pass: `start, start+step, … < height`. -/
+def gifPassRows : Nat → Nat → Nat → Nat → List Nat
+  | 0, _, _, _ => []
+  | n + 1, start, step, height =>
+    if start < height then start :: gifPassRows n (start + step) step height else []
+
+/-- Interlaced row order (the four GIF passes 0/8, 4/8, 2/4, 1/2). -/
+def gifInterlaceRows (h : GifInfo) : List Nat :=
+  gifPassRows h.height 0 8 h.height ++ gifPassRows h.height 4 8 h.height ++
+  gifPassRows h.height 2 4 h.height ++ gifPassRows h.height 1 2 h.height
+
+/-- Destination pixel index (`y*width + x`) for each stream position. -/
+def gifScanOrder (h : GifInfo) : List Nat :=
+  (if h.interlaced = 1 then gifInterlaceRows h else List.range h.height).flatMap
+    (fun y => (List.range h.width).map (fun x => y * h.width + x))
+
+/-- Overwrite four bytes at `o`. -/
+def write4 (buf : List UInt8) (o : Nat) (px : List UInt8) : List UInt8 :=
+  let buf := buf.set o (px.getD 0 0)
+  let buf := buf.set (o + 1) (px.getD 1 0)
+  let buf := buf.set (o + 2) (px.getD 2 0)
+  buf.set (o + 3) (px.getD 3 0)
+
+/-- The RGBA output of size `outputSize`, placing each stream index at its
+    scan destination. -/
+def gifPixels (d : List UInt8) (h : GifInfo) (idxs : List Nat) : List UInt8 :=
+  (gifScanOrder h).zip idxs |>.foldl
+    (fun buf (di, idx) => write4 buf (di * 4) (gifPixel d h idx))
+    (List.replicate h.outputSize 0)
+
 end NANO

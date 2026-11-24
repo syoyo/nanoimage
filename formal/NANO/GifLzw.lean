@@ -114,4 +114,12 @@ def gifLzw (data : List UInt8) (mcs outSize : Nat) : Except Nat (List Nat) :=
         oldCode := 0, firstChar := 0, nextCode := endc + 1, haveOld := false,
         out := [] }
 
+/-- End-to-end spec decode: header, collect the sub-block stream, LZW, then
+    place the indices into the RGBA buffer. Returns `(pixels, outputSize)`. -/
+def gifDecode (size : Nat) (d : List UInt8) : Except Nat (List UInt8 × Nat) := do
+  let h ← gifHeader size d
+  let (data, _) ← gifCollectSubblocks size d size h.dataOffset
+  let idxs ← gifLzw data h.minCodeSize (h.width * h.height)
+  pure (gifPixels d h idxs, h.outputSize)
+
 end NANO
