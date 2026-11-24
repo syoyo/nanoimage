@@ -72,6 +72,7 @@ FUNCTIONS = [
     "ni_copy_bytes",
     "ni_row_add_u8_scalar",
     "ni_gif_header",
+    "ni_gif_decode_into",
 ]
 
 # String literals live in one read-only block at this index.

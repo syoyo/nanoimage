@@ -145,6 +145,9 @@ typedef struct ni_gif_info {
 #define NI_GIF_ERR_OUT_CAPACITY 21
 
 int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info);
+int ni_gif_decode_into(const uint8_t *bytes, const uint8_t *data, size_t data_size,
+                       const ni_gif_info *info, uint8_t *out, size_t out_cap,
+                       uint16_t *dict_prefix, uint8_t *dict_suffix, uint8_t *stack);
 
 #ifdef __cplusplus
 }
