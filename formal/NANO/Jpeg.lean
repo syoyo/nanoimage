@@ -62,7 +62,10 @@ structure JpegSt where
   maxH : Nat := 1
   maxV : Nat := 1
   haveQuant : List Bool := List.replicate 4 false
+  quant : List (List Nat) := List.replicate 4 (List.replicate 64 0)
   haveHuff : List Bool := List.replicate 8 false
+  huffBits : List (List Nat) := List.replicate 8 (List.replicate 16 0)
+  huffVals : List (List Nat) := List.replicate 8 (List.replicate 256 0)
   restart : Nat := 0
   haveRestart : Bool := false
   sofIds : List Nat := []
@@ -79,11 +82,11 @@ def jpegSkipFF : Nat → List UInt8 → Nat → Nat → Nat
   | n + 1, d, size, off =>
     if off < size ∧ byteAt d off = 0xFF then jpegSkipFF n d size (off + 1) else off
 
-/-- Parse one DQT segment; returns (haveQuant). -/
-def jpegDQT (d : List UInt8) (sdl off : Nat) (hq : List Bool) : Except Nat (List Bool) :=
-  let rec go : Nat → Nat → List Bool → Except Nat (List Bool)
-    | 0, _, hq => .ok hq
-    | n + 1, p, hq =>
+/-- Parse one DQT segment into the state (quant values + have flags). -/
+def jpegDQT (d : List UInt8) (sdl off : Nat) (st : JpegSt) : Except Nat JpegSt :=
+  let rec go : Nat → Nat → JpegSt → Except Nat JpegSt
+    | 0, _, st => .ok st
+    | n + 1, p, st =>
       if p < sdl then
         if p + 1 > sdl then .error 18
         else
@@ -92,15 +95,19 @@ def jpegDQT (d : List UInt8) (sdl off : Nat) (hq : List Bool) : Except Nat (List
           let tid := info % 16
           if tid > 3 ∨ prec ≠ 0 then .error 19
           else if p + 1 + 64 > sdl then .error 20
-          else go n (p + 1 + 64) (hq.set tid true)
-      else .ok hq
-  go (sdl + 1) 0 hq
+          else
+            let vals := (List.range 64).map (fun i => byteAt d (off + p + 1 + i))
+            let st := { st with quant := st.quant.set tid vals }
+            let st := { st with haveQuant := st.haveQuant.set tid true }
+            go n (p + 1 + 64) st
+      else .ok st
+  go (sdl + 1) 0 st
 
-/-- Parse one DHT segment; returns (haveHuff,sawError). -/
-def jpegDHT (d : List UInt8) (sdl off : Nat) (hh : List Bool) : Except Nat (List Bool) :=
-  let rec go : Nat → Nat → List Bool → Except Nat (List Bool)
-    | 0, _, hh => .ok hh
-    | n + 1, p, hh =>
+/-- Parse one DHT segment into the state (bits/values + have flags). -/
+def jpegDHT (d : List UInt8) (sdl off : Nat) (st : JpegSt) : Except Nat JpegSt :=
+  let rec go : Nat → Nat → JpegSt → Except Nat JpegSt
+    | 0, _, st => .ok st
+    | n + 1, p, st =>
       if p < sdl then
         if p + 17 > sdl then .error 25
         else
@@ -109,12 +116,19 @@ def jpegDHT (d : List UInt8) (sdl off : Nat) (hh : List Bool) : Except Nat (List
           let id := info % 16
           if id > 3 ∨ cls > 1 then .error 26
           else
-            let count := (List.range 16).foldl (fun acc i => acc + byteAt d (off + p + 1 + i)) 0
+            let bits := (List.range 16).map (fun i => byteAt d (off + p + 1 + i))
+            let count := bits.foldl (fun a b => a + b) 0
             if count = 0 ∨ count > 256 then .error 27
             else if p + 17 + count > sdl then .error 28
-            else go n (p + 17 + count) (hh.set (cls * 4 + id) true)
-      else .ok hh
-  go (sdl + 1) 0 hh
+            else
+              let vals := (List.range count).map (fun i => byteAt d (off + p + 17 + i))
+              let idx := cls * 4 + id
+              let st := { st with huffBits := st.huffBits.set idx bits }
+              let st := { st with huffVals := st.huffVals.set idx vals }
+              let st := { st with haveHuff := st.haveHuff.set idx true }
+              go n (p + 17 + count) st
+      else .ok st
+  go (sdl + 1) 0 st
 
 /-- Parse the SOS header; on success fills scan fields and scanOffset, then the
     caller returns OK. -/
@@ -157,8 +171,8 @@ def jpegSeg (d : List UInt8) (size marker off : Nat) (st : JpegSt) :
   if segLen < 2 ∨ dstart + segLen - 2 > size then throw 3
   let sdl := segLen - 2
   if marker = 0xDB then
-    let hq ← jpegDQT d sdl dstart st.haveQuant
-    pure ({ st with haveQuant := hq }, dstart + sdl)
+    let st ← jpegDQT d sdl dstart st
+    pure (st, dstart + sdl)
   else if marker = 0xC0 then
     if sdl < 6 then throw 21
     let prec := byteAt d dstart
@@ -188,8 +202,8 @@ def jpegSeg (d : List UInt8) (size marker off : Nat) (st : JpegSt) :
     let st := { st with maxV := mv }
     pure (st, dstart + sdl)
   else if marker = 0xC4 then
-    let hh ← jpegDHT d sdl dstart st.haveHuff
-    pure ({ st with haveHuff := hh }, dstart + sdl)
+    let st ← jpegDHT d sdl dstart st
+    pure (st, dstart + sdl)
   else if marker = 0xDD then
     if sdl ≠ 2 then throw 30
     pure ({ st with restart := rd16be d dstart, haveRestart := true }, dstart + sdl)
