@@ -65,4 +65,31 @@ def pngPassRows : Nat → Nat → Nat → Nat → List Nat
 /-- Columns visited by one Adam7 pass. -/
 def pngPassCols (start step width : Nat) : List Nat := pngPassRows width start step width
 
+/-- A PNG chunk: its 4-byte type, data offset (`off+8`) and data length. -/
+structure PngChunk where
+  kind : List UInt8
+  dataOff : Nat
+  clen : Nat
+  deriving Repr, DecidableEq
+
+/-- Walk and CRC-validate PNG chunks from `off` (stop after IEND). Returns the
+    chunks in order; error 2 on a truncated chunk, 3 on a CRC mismatch. -/
+def pngWalkChunks : Nat → List UInt8 → Nat → Nat → Except Nat (List PngChunk)
+  | 0, _, _, _ => .error 99
+  | n + 1, d, size, off =>
+    if off + 12 ≤ size then
+      let len := rd32be d off
+      let total := 8 + len + 4
+      if off + total > size then .error 2
+      else
+        if pngCrc32 ((d.drop (off + 4)).take (len + 4)) != rd32be d (off + 8 + len) then .error 3
+        else
+          let chunk := { kind := (d.drop (off + 4)).take 4, dataOff := off + 8, clen := len }
+          if chunk.kind = ([0x49, 0x45, 0x4e, 0x44] : List UInt8) then .ok [chunk]
+          else
+            match pngWalkChunks n d size (off + total) with
+            | .ok rest => .ok (chunk :: rest)
+            | .error e => .error e
+    else .ok []
+
 end NANO
