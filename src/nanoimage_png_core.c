@@ -244,3 +244,216 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
   info->bytes_per_pixel = (uint8_t)bpf;
   return NI_PNG_OK;
 }
+
+/* Reconstruct one filtered row in place in `raw` at `row_off` (data starts
+ * there; `prev_off` is the previous reconstructed row, used when has_prev). */
+int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,
+                        size_t rowbytes, size_t bpp, uint8_t filter) {
+  size_t i;
+  if (filter > 4u) {
+    return 0;
+  }
+  if (filter == 0u) {
+    return 1;
+  }
+  if (filter == 2u) {
+    if (has_prev != 0) {
+      for (i = 0u; i < rowbytes; i++) {
+        raw[row_off + i] = (uint8_t)(raw[row_off + i] + raw[prev_off + i]);
+      }
+    }
+    return 1;
+  }
+  for (i = 0u; i < rowbytes; i++) {
+    uint8_t src = raw[row_off + i];
+    uint8_t left = (i >= bpp) ? raw[row_off + i - bpp] : 0u;
+    uint8_t up = (has_prev != 0) ? raw[prev_off + i] : 0u;
+    uint8_t ul = ((has_prev != 0) && (i >= bpp)) ? raw[prev_off + i - bpp] : 0u;
+    if (filter == 1u) {
+      raw[row_off + i] = (uint8_t)(src + left);
+    } else if (filter == 3u) {
+      raw[row_off + i] = (uint8_t)(src + (uint8_t)(((uint16_t)left + (uint16_t)up) >> 1u));
+    } else {
+      raw[row_off + i] = (uint8_t)(src + ni_paeth(left, up, ul));
+    }
+  }
+  return 1;
+}
+
+/* Decode the (already-inflated) raw stream into `out`, unfiltering `raw` in
+ * place. Mirrors the C decode loop (Adam7 passes, per-type sample placement,
+ * palette + tRNS alpha, CgBI shuffles). `inflate` remains in the shell. */
+int ni_png_decode_raw_into(const uint8_t *bytes, uint8_t *raw, size_t raw_len,
+                           const ni_png_info *info, uint8_t *out, size_t out_cap) {
+  uint32_t width;
+  uint32_t height;
+  uint32_t ct;
+  uint32_t bd;
+  uint32_t interlace;
+  uint32_t cgbi;
+  uint32_t out_ch;
+  uint32_t osb;
+  size_t bpp_filter;
+  size_t pal_off;
+  uint32_t pal_entries;
+  size_t trns_off;
+  uint32_t trns_count;
+  uint32_t base_ch;
+  uint32_t bits_per_pixel;
+  size_t row_stride;
+  size_t raw_off = 0u;
+  uint32_t pass_count;
+  uint32_t pass;
+
+  if ((bytes == NULL) || (raw == NULL) || (info == NULL) || (out == NULL)) {
+    return 30;
+  }
+  if (out_cap < info->output_size) {
+    return 30;
+  }
+  width = info->width;
+  height = info->height;
+  ct = info->color_type;
+  bd = info->bit_depth;
+  interlace = info->interlace;
+  cgbi = info->cgbi;
+  out_ch = info->out_channels;
+  osb = info->out_sample_bytes;
+  bpp_filter = info->bytes_per_pixel;
+  pal_off = info->palette_offset;
+  pal_entries = info->palette_entries;
+  trns_off = info->trns_offset;
+  trns_count = info->trns_entries;
+  base_ch = (ct == 3u) ? 1u : out_ch;
+  bits_per_pixel = base_ch * bd;
+  row_stride = (size_t)out_ch * (size_t)osb;
+  pass_count = (interlace == 0u) ? 1u : 7u;
+
+  for (pass = 0u; pass < pass_count; pass++) {
+    uint32_t xs = 0u;
+    uint32_t ys = 0u;
+    uint32_t xst = 0u;
+    uint32_t yst = 0u;
+    uint32_t pw;
+    uint32_t ph;
+    size_t rowbytes;
+    uint32_t y;
+    if (interlace == 0u) {
+      xs = 0u; ys = 0u; xst = 1u; yst = 1u;
+    } else if (pass == 0u) {
+      xs = 0u; ys = 0u; xst = 8u; yst = 8u;
+    } else if (pass == 1u) {
+      xs = 4u; ys = 0u; xst = 8u; yst = 8u;
+    } else if (pass == 2u) {
+      xs = 0u; ys = 4u; xst = 4u; yst = 8u;
+    } else if (pass == 3u) {
+      xs = 2u; ys = 0u; xst = 4u; yst = 4u;
+    } else if (pass == 4u) {
+      xs = 0u; ys = 2u; xst = 2u; yst = 4u;
+    } else if (pass == 5u) {
+      xs = 1u; ys = 0u; xst = 2u; yst = 2u;
+    } else {
+      xs = 0u; ys = 1u; xst = 1u; yst = 2u;
+    }
+    pw = (interlace == 0u) ? width : ni_png_pass_size(width, xs, xst);
+    ph = (interlace == 0u) ? height : ni_png_pass_size(height, ys, yst);
+    if ((pw == 0u) || (ph == 0u)) {
+      continue;
+    }
+    rowbytes = (((size_t)pw * (size_t)bits_per_pixel) + 7u) >> 3u;
+    for (y = 0u; y < ph; y++) {
+      uint8_t filter = raw[raw_off];
+      size_t cur_off = raw_off + 1u;
+      size_t prev_off = (y == 0u) ? 0u : (raw_off - rowbytes);
+      int has_prev = (y == 0u) ? 0 : 1;
+      uint32_t dst_y = ys + y * yst;
+      uint32_t x;
+      if (!ni_png_unfilter_row(raw, cur_off, prev_off, has_prev, rowbytes, bpp_filter, filter)) {
+        return 28;
+      }
+      raw_off += 1u + rowbytes;
+      for (x = 0u; x < pw; x++) {
+        uint32_t dst_x = xs + x * xst;
+        size_t o;
+        if ((dst_x >= width) || (dst_y >= height)) {
+          continue;
+        }
+        o = (size_t)dst_y * (size_t)width * row_stride + (size_t)dst_x * row_stride;
+        if (ct == 0u) {
+          if (bd < 8u) {
+            if (!ni_scale_to_8bit(ni_read_packed_bits(&raw[cur_off], (size_t)x, (uint8_t)bd),
+                                  (uint8_t)bd, &out[o])) {
+              return 18;
+            }
+          } else if (bd == 8u) {
+            out[o] = raw[cur_off + x];
+          } else {
+            out[o] = raw[cur_off + (size_t)x * 2u];
+            out[o + 1u] = raw[cur_off + (size_t)x * 2u + 1u];
+          }
+        } else if (ct == 2u) {
+          if (bd == 8u) {
+            size_t s = cur_off + (size_t)x * 3u;
+            out[o] = (cgbi != 0u) ? raw[s + 2u] : raw[s];
+            out[o + 1u] = raw[s + 1u];
+            out[o + 2u] = (cgbi != 0u) ? raw[s] : raw[s + 2u];
+          } else {
+            size_t s = cur_off + (size_t)x * 6u;
+            if (cgbi != 0u) {
+              out[o] = raw[s + 4u]; out[o + 1u] = raw[s + 5u]; out[o + 2u] = raw[s + 2u];
+              out[o + 3u] = raw[s + 3u]; out[o + 4u] = raw[s]; out[o + 5u] = raw[s + 1u];
+            } else {
+              out[o] = raw[s]; out[o + 1u] = raw[s + 1u]; out[o + 2u] = raw[s + 2u];
+              out[o + 3u] = raw[s + 3u]; out[o + 4u] = raw[s + 4u]; out[o + 5u] = raw[s + 5u];
+            }
+          }
+        } else if (ct == 3u) {
+          uint32_t idx = (bd == 8u) ? (uint32_t)raw[cur_off + x]
+                                    : ni_read_packed_bits(&raw[cur_off], (size_t)x, (uint8_t)bd);
+          if (idx >= pal_entries) {
+            return 29;
+          }
+          out[o] = bytes[pal_off + (size_t)idx * 3u];
+          out[o + 1u] = bytes[pal_off + (size_t)idx * 3u + 1u];
+          out[o + 2u] = bytes[pal_off + (size_t)idx * 3u + 2u];
+          if (out_ch == 4u) {
+            out[o + 3u] = (idx < trns_count) ? bytes[trns_off + idx] : 255u;
+          }
+        } else if (ct == 4u) {
+          if (bd == 8u) {
+            size_t s = cur_off + (size_t)x * 2u;
+            out[o] = raw[s]; out[o + 1u] = raw[s + 1u];
+          } else {
+            size_t s = cur_off + (size_t)x * 4u;
+            out[o] = raw[s]; out[o + 1u] = raw[s + 1u]; out[o + 2u] = raw[s + 2u];
+            out[o + 3u] = raw[s + 3u];
+          }
+        } else {
+          if (bd == 8u) {
+            size_t s = cur_off + (size_t)x * 4u;
+            if (cgbi != 0u) {
+              out[o] = raw[s + 2u]; out[o + 1u] = raw[s + 1u]; out[o + 2u] = raw[s];
+              out[o + 3u] = raw[s + 3u];
+            } else {
+              out[o] = raw[s]; out[o + 1u] = raw[s + 1u]; out[o + 2u] = raw[s + 2u];
+              out[o + 3u] = raw[s + 3u];
+            }
+          } else {
+            size_t s = cur_off + (size_t)x * 8u;
+            if (cgbi != 0u) {
+              out[o] = raw[s + 4u]; out[o + 1u] = raw[s + 5u]; out[o + 2u] = raw[s + 2u];
+              out[o + 3u] = raw[s + 3u]; out[o + 4u] = raw[s]; out[o + 5u] = raw[s + 1u];
+              out[o + 6u] = raw[s + 6u]; out[o + 7u] = raw[s + 7u];
+            } else {
+              out[o] = raw[s]; out[o + 1u] = raw[s + 1u]; out[o + 2u] = raw[s + 2u];
+              out[o + 3u] = raw[s + 3u]; out[o + 4u] = raw[s + 4u]; out[o + 5u] = raw[s + 5u];
+              out[o + 6u] = raw[s + 6u]; out[o + 7u] = raw[s + 7u];
+            }
+          }
+        }
+      }
+    }
+  }
+  (void)raw_len;
+  return 0;
+}
