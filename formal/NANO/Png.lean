@@ -128,4 +128,122 @@ def pngRawSize (width height bpp interlace : Nat) : Nat :=
         let ph := pngPassSize height (pngAdam7YStart.getD pass 0) (pngAdam7YStep.getD pass 0)
         if pw = 0 ∨ ph = 0 then acc else acc + (pngRowBytes pw bpp + 1) * ph) 0
 
+/-- Chunk-type literals. -/
+def cIHDR : List UInt8 := [0x49, 0x48, 0x44, 0x52]
+def cPLTE : List UInt8 := [0x50, 0x4c, 0x54, 0x45]
+def cCgBI : List UInt8 := [0x43, 0x67, 0x42, 0x49]
+def ctRNS : List UInt8 := [0x74, 0x52, 0x4e, 0x53]
+def cIDAT : List UInt8 := [0x49, 0x44, 0x41, 0x54]
+def cIEND : List UInt8 := [0x49, 0x45, 0x4e, 0x44]
+
+/-- Accumulated header state while folding the chunk list. -/
+structure PngSt where
+  sawIhdr : Bool := false
+  sawPlte : Bool := false
+  sawTrns : Bool := false
+  sawIdat : Bool := false
+  sawIend : Bool := false
+  cgbi : Bool := false
+  width : Nat := 0
+  height : Nat := 0
+  bitDepth : Nat := 0
+  colorType : Nat := 0
+  interlace : Nat := 0
+  palOff : Nat := 0
+  palEntries : Nat := 0
+  trnsOff : Nat := 0
+  trnsCount : Nat := 0
+  idatSize : Nat := 0
+  deriving Repr
+
+def pngStInit : PngSt := {}
+
+/-- Process one chunk into the header state (mirrors the C chunk dispatch). -/
+def pngStep (d : List UInt8) (c : PngChunk) (st : PngSt) : Except Nat PngSt := do
+  if c.kind = cIHDR then do
+    if st.sawIhdr = true ∨ c.clen ≠ 13 then throw 4
+    let w := rd32be d c.dataOff
+    let ht := rd32be d (c.dataOff + 4)
+    let bd := byteAt d (c.dataOff + 8)
+    let ct := byteAt d (c.dataOff + 9)
+    if w = 0 ∨ ht = 0 then throw 5
+    if byteAt d (c.dataOff + 10) ≠ 0 ∨ byteAt d (c.dataOff + 11) ≠ 0 then throw 6
+    if byteAt d (c.dataOff + 12) ≠ 0 ∧ byteAt d (c.dataOff + 12) ≠ 1 then throw 7
+    let st := { st with sawIhdr := true }
+    let st := { st with width := w }
+    let st := { st with height := ht }
+    let st := { st with bitDepth := bd }
+    let st := { st with colorType := ct }
+    let st := { st with interlace := byteAt d (c.dataOff + 12) }
+    return st
+  else if c.kind = cPLTE then do
+    if st.sawIhdr = false ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ c.clen = 0 ∨ c.clen % 3 ≠ 0
+      then throw 8
+    if st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6 then throw 9
+    if c.clen / 3 > 256 then throw 10
+    return { st with sawPlte := true, palOff := c.dataOff, palEntries := c.clen / 3 }
+  else if c.kind = cCgBI then do
+    if st.sawIhdr = true ∨ st.cgbi = true then throw 11
+    return { st with cgbi := true }
+  else if c.kind = ctRNS then do
+    if st.sawIhdr = false ∨ st.sawTrns = true ∨ st.sawIdat = true then throw 12
+    if st.colorType = 3 ∧ (st.palEntries = 0 ∨ c.clen > st.palEntries) then throw 13
+    return { st with sawTrns := true, trnsOff := c.dataOff, trnsCount := c.clen }
+  else if c.kind = cIDAT then do
+    if st.sawIhdr = false then throw 14
+    return { st with sawIdat := true, idatSize := st.idatSize + c.clen }
+  else if c.kind = cIEND then do
+    if c.clen ≠ 0 then throw 16
+    return { st with sawIend := true }
+  else return st
+
+/-- Fold all chunks through `pngStep`. -/
+def pngFold : Nat → List UInt8 → List PngChunk → PngSt → Except Nat PngSt
+  | 0, _, _, _ => .error 99
+  | _ + 1, _, [], st => .ok st
+  | n + 1, d, c :: cs, st =>
+    match pngStep d c st with
+    | .ok st' => pngFold n d cs st'
+    | .error e => .error e
+
+/-- Colour-type/bit-depth matrix, yielding base pixel channels. -/
+def pngBaseChannels (colorType bitDepth palEntries : Nat) : Except Nat Nat :=
+  if colorType = 0 then
+    (if bitDepth = 1 ∨ bitDepth = 2 ∨ bitDepth = 4 ∨ bitDepth = 8 ∨ bitDepth = 16 then .ok 1
+     else .error 18)
+  else if colorType = 2 then
+    (if bitDepth = 8 ∨ bitDepth = 16 then .ok 3 else .error 19)
+  else if colorType = 3 then
+    (if bitDepth = 1 ∨ bitDepth = 2 ∨ bitDepth = 4 ∨ bitDepth = 8 then
+       (if palEntries = 0 then .error 21
+        else if palEntries > 2 ^ bitDepth then .error 22 else .ok 1)
+     else .error 20)
+  else if colorType = 4 then
+    (if bitDepth = 8 ∨ bitDepth = 16 then .ok 2 else .error 23)
+  else if colorType = 6 then
+    (if bitDepth = 8 ∨ bitDepth = 16 then .ok 4 else .error 24)
+  else .error 25
+
+/-- The header verdict: signature, CRC-validated chunk fold, required chunks,
+    colour-type matrix, and geometry. Mirrors the C header. -/
+def pngHeader (size : Nat) (d : List UInt8) : Except Nat PngInfo := do
+  if size < 8 ∨ pngSigOK d = false then throw 1
+  let chunks ← pngWalkChunks size d size 8
+  let st ← pngFold size d chunks pngStInit
+  if st.sawIhdr = false ∨ st.sawIend = false ∨ st.idatSize = 0 then throw 17
+  let baseChannels ← pngBaseChannels st.colorType st.bitDepth st.palEntries
+  let bpp := pngBitsPerPixel baseChannels st.bitDepth
+  let hasAlpha := if st.trnsCount > 0 then 1 else 0
+  pure { width := st.width, height := st.height, bitDepth := st.bitDepth,
+         colorType := st.colorType, interlace := st.interlace,
+         paletteOffset := st.palOff, paletteEntries := st.palEntries,
+         trnsOffset := st.trnsOff, trnsEntries := st.trnsCount,
+         cgbi := (if st.cgbi then 1 else 0),
+         outChannels := pngOutChannels st.colorType baseChannels hasAlpha,
+         outSampleBytes := pngOutSampleBytes st.bitDepth,
+         outputSize := pngOutputSize st.width st.height
+           (pngOutChannels st.colorType baseChannels hasAlpha) (pngOutSampleBytes st.bitDepth),
+         bytesPerPixel := pngBytesPerFilter bpp, rowBytes := pngRowBytes st.width bpp,
+         rawSize := pngRawSize st.width st.height bpp st.interlace }
+
 end NANO
