@@ -448,4 +448,25 @@ theorem ni_jpeg_cos_exs (m : Mem) (ro : Bool) (f p : Nat) (hf : f < 8) (hp : p <
     refine ExS.of_eq 400 (fun n => ?_) <;>
     rfl
 
+/-! ## Call-composition glue (used by the IDCT proof) -/
+
+/-- `ni_jpeg_c` as an expression call: `(%34)(f)`. -/
+theorem ev_jpeg_c (m : Mem) (ro : Bool) (f : Nat) (hf : f < 2147483648) :
+    EvE Gen.prog ⟨frameLocals [] [], m, ro⟩ (.call Gen.fid_ni_jpeg_c [.const (.int ⟨32, true⟩ f)])
+      (.int ⟨64, true⟩ (jpegC f).toNat) := by
+  refine EvE.call (vs := [.int ⟨32, true⟩ f])
+    (s' := ⟨frameLocals [0] [.int ⟨32, true⟩ f], m, true⟩) ?_ rfl rfl ?_
+  · exact EvArgs.cons (EvE.const _) EvArgs.nil
+  · simpa [Gen.ni_jpeg_c] using ni_jpeg_c_exs m true f hf
+
+/-- `ni_jpeg_cos` as an expression call: `(%35)(f, p)` (evaluated read-only). -/
+theorem ev_jpeg_cos (m : Mem) (ro : Bool) (f p : Nat) (hf : f < 8) (hp : p < 8) :
+    EvE Gen.prog ⟨frameLocals [] [], m, ro⟩
+      (.call Gen.fid_ni_jpeg_cos [.const (.int ⟨32, true⟩ f), .const (.int ⟨32, true⟩ p)])
+      (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (jpegCos f p))) := by
+  refine EvE.call (vs := [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p])
+    (s' := ⟨frameLocals [0, 1] [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p], m, true⟩) ?_ rfl rfl ?_
+  · exact EvArgs.cons (EvE.const _) (EvArgs.cons (EvE.const _) EvArgs.nil)
+  · simpa [Gen.ni_jpeg_cos] using ni_jpeg_cos_exs m true f p hf hp
+
 end NANO.C.Proofs
