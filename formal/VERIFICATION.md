@@ -66,10 +66,10 @@ No `native_decide`, no `bv_decide`.
 | 3 | TGA spec `NANO/Tga.lean` (`TgaInfo`, staged gates, sequential packet-stream `tgaPixels` with origin flip) | done |
 | 3 | TGA differential (C == MiniC == spec; RLE + raw, palettes rejected) | green — `make lean-diff` 4800 cases (600 TGA), 0 mismatches |
 | 3 | TGA refinement proofs (`ni_tga_header_exs`, `ni_tga_write_pixel_exs`, loop-packet refinements `ni_tga_loop1_rle`/`ni_tga_loop1_rne`, unified decode `ni_tga_decode_into_ok_exs`, composed load `ni_tga_load_exs`) | **proven** — axioms `[propext, Classical.choice, Quot.sound]` (write-pixel: `[propext, Quot.sound]`) |
-| 4 | GIF | not started |
-| 5 | PNG container (inflate is an oracle until phase 6) | not started |
-| 6 | Verified DEFLATE / zlib, default switch | not started |
-| 7 | JPEG (integer IDCT, verified pipeline) | not started |
+| 4 | GIF | foundation: core + spec + cdiff (`gif_header`, `gif_decode`); header refinement theorems proven; image-descriptor/LZW refinement deferred |
+| 5 | PNG container (inflate is an oracle until phase 6) | foundation done — `NANO/Png.lean` spec validated against fixture, core (`ni_png_crc32/header/unfilter_row/decode_raw_into`), cdiff (`png_header`, `png_decode_raw`), shell rewired; refinement deferred |
+| 6 | Verified DEFLATE / zlib, default switch | not started (inflate remains an oracle) |
+| 7 | JPEG (integer IDCT, verified pipeline) | foundation done — `NANO/Jpeg.lean` header + full `jpegDecode` spec, core (fids 34–43), cdiff (`jpeg_header` 6300/0, `jpeg_idct` 6600/0, `jpeg_decode` 7200/0), shell rewired; refinement deferred |
 | 8 | Composition theorems | not started |
 | 9 | Assurance docs / CI | partially (gates in Makefile; CI not yet) |
 
@@ -171,8 +171,14 @@ Kernel notes (no `unsafe`, no `native_decide`):
   composed load `ni_tga_load_exs` (`NiTgaLoadCompose.lean`).
   Decode precondition `TgaOkW` (fuel-indexed packet-stream well-formedness)
   replaces per-pixel success hypotheses for both rle=0 and rle≠0.
-* Phases 4-9 (GIF, PNG container/oracle, verified DEFLATE, JPEG integer IDCT,
-  composition/assurance/CI) are not started.
+* Phases 4-9 foundations for GIF, PNG container and JPEG are in place — each has
+  a translated core (fids appended in `Gen.lean`), a Lean spec validated against
+  the real fixtures, cdiff arms proving C == MiniC == spec (`gif_header`,
+  `gif_decode`, `png_header`, `png_decode_raw`, `jpeg_header`, `jpeg_idct`,
+  `jpeg_decode`), and a shell rewired to the core. Their refinement proofs are
+  deferred (TGA is the only format with full refinement). Verified DEFLATE /
+  zlib (phase 6) is not started — inflate remains an oracle — and the
+  composition/assurance/CI phases are not started.
 * `ni_bmp_header_exs` composition note: the final theorem was assembled only
   after factoring the whole post-reader pipeline into standalone lemmas,
   because the monolithic term deep-recursed the Lean kernel even at

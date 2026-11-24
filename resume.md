@@ -16,11 +16,22 @@ Status: `formal/VERIFICATION.md`. Method: `formal/README.md`.
   - Lean proofs: `ni_tga_header_exs`, `ni_tga_write_pixel_exs`, `ni_tga_loop1_rle`/`ni_tga_loop1_rne`, `ni_tga_decode_into_ok_exs`, `tgaHeaderBlock_load{8,16,20,24,25,26,27}`, `ni_tga_load_exs` — all axiom-clean
     (`[propext, Classical.choice, Quot.sound]`; write-pixel `[propext, Quot.sound]`).
 
+- **PNG/JPEG foundation complete (option 2)**:
+  - PNG: `NANO/Png.lean` fixture-validated spec (`pngHeader`, `pngDecode`), core
+    `ni_png_crc32/header/unfilter_row/decode_raw_into`, cdiff `png_header` +
+    `png_decode_raw`, shell rewired to the core.
+  - JPEG: `NANO/Jpeg.lean` header + full `jpegDecode` spec, core fids 34–43
+    (`ni_jpeg_header`, bit reader, canonical Huffman, integer IDCT,
+    `ni_jpeg_decode_into`), cdiff `jpeg_header` (6300/0), `jpeg_idct` (6600/0),
+    `jpeg_decode` (7200/0), shell rewired to the core.
+  - Refinement proofs for GIF/PNG/JPEG are deferred (TGA is the only fully
+    refined format). Inflate remains an oracle (phase 6 not started).
+
 ## Baseline gates (revalidated 2026-11-23)
 
 - `make test` — pass
 - `make lean-check` — pass (`lake build` + `c2lean.py --check`)
-- `make lean-diff` — pass, 4800 cases, 0 mismatches
+- `make lean-diff` — pass, 7200 cases, 0 mismatches
 
 ## Phase 3 TGA proof progress (as of head 986cd52)
 
