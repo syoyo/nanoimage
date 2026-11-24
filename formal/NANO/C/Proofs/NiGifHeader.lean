@@ -796,4 +796,14 @@ theorem ni_gif_header_dims_exs (m : Mem) (bd ob size : Nat) (d : List UInt8) (ro
                       (ExS.seq hw6
                         (ExS.seq hw8 (ExS.seq hSet10 (ExS.seq_ret hDims)))))))))))))
 
+/-- `1 << k` in the u64/u32 shape the GIF header uses for the colour-table
+    count (`1u << ((packed & 7) + 1)`). -/
+theorem gif_shl_one (k : Nat) (hk : k < 64) :
+    evalBin .shl (some ⟨64, false⟩) (.int ⟨64, false⟩ 1) (.int ⟨32, false⟩ k)
+      = .ok (.int ⟨64, false⟩ (2 ^ k)) := by
+  have h2 : 2 ^ k < 2 ^ 64 := Nat.pow_lt_pow_right (by decide : (1 : Nat) < 2) hk
+  have hk' : (k : Int) < 64 := by omega
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, C.guard, IntTy.toInt, IntTy.modulus,
+    Nat.mod_eq_of_lt h2, hk']
+
 end NANO.C.Proofs
