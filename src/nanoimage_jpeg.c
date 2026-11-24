@@ -32,7 +32,6 @@ static const uint8_t k_zigzag[64] = {
    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
-static const double k_pi = 3.14159265358979323846;
 
 static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_list args;
@@ -178,38 +177,177 @@ static int ni_extend(uint32_t v, unsigned bits) {
   return (int)v;
 }
 
-static void ni_idct_block(const int16_t in[64], uint8_t out[64]) {
+static int64_t ni_jpeg_c(int f) {
+  return (f == 0) ? 2896 : 4096;
+}
+
+static int64_t ni_jpeg_cos(int f, int p) {
+  switch (f * 8 + p) {
+    case 0:
+      return 4096;
+    case 1:
+      return 4096;
+    case 2:
+      return 4096;
+    case 3:
+      return 4096;
+    case 4:
+      return 4096;
+    case 5:
+      return 4096;
+    case 6:
+      return 4096;
+    case 7:
+      return 4096;
+    case 8:
+      return 4017;
+    case 9:
+      return 3406;
+    case 10:
+      return 2276;
+    case 11:
+      return 799;
+    case 12:
+      return -799;
+    case 13:
+      return -2276;
+    case 14:
+      return -3406;
+    case 15:
+      return -4017;
+    case 16:
+      return 3784;
+    case 17:
+      return 1567;
+    case 18:
+      return -1567;
+    case 19:
+      return -3784;
+    case 20:
+      return -3784;
+    case 21:
+      return -1567;
+    case 22:
+      return 1567;
+    case 23:
+      return 3784;
+    case 24:
+      return 3406;
+    case 25:
+      return -799;
+    case 26:
+      return -4017;
+    case 27:
+      return -2276;
+    case 28:
+      return 2276;
+    case 29:
+      return 4017;
+    case 30:
+      return 799;
+    case 31:
+      return -3406;
+    case 32:
+      return 2896;
+    case 33:
+      return -2896;
+    case 34:
+      return -2896;
+    case 35:
+      return 2896;
+    case 36:
+      return 2896;
+    case 37:
+      return -2896;
+    case 38:
+      return -2896;
+    case 39:
+      return 2896;
+    case 40:
+      return 2276;
+    case 41:
+      return -4017;
+    case 42:
+      return 799;
+    case 43:
+      return 3406;
+    case 44:
+      return -3406;
+    case 45:
+      return -799;
+    case 46:
+      return 4017;
+    case 47:
+      return -2276;
+    case 48:
+      return 1567;
+    case 49:
+      return -3784;
+    case 50:
+      return 3784;
+    case 51:
+      return -1567;
+    case 52:
+      return -1567;
+    case 53:
+      return 3784;
+    case 54:
+      return -3784;
+    case 55:
+      return 1567;
+    case 56:
+      return 799;
+    case 57:
+      return -2276;
+    case 58:
+      return 3406;
+    case 59:
+      return -4017;
+    case 60:
+      return 4017;
+    case 61:
+      return -3406;
+    case 62:
+      return 2276;
+    case 63:
+      return -799;
+    default:
+      return 4096;
+  }
+}
+
+static void ni_idct_block(const int16_t in[64], uint8_t out[64], int64_t *tmp) {
+  int u;
   int y;
-
-  for (y = 0; y < 8; y++) {
-    int x;
-    for (x = 0; x < 8; x++) {
-      double sum = 0.0;
-      int v;
+  int x;
+  int v;
+  for (u = 0; u < 8; u++) {
+    for (y = 0; y < 8; y++) {
+      int64_t s = 0;
       for (v = 0; v < 8; v++) {
-        int u;
-        for (u = 0; u < 8; u++) {
-          const double cu = (u == 0) ? (1.0 / sqrt(2.0)) : 1.0;
-          const double cv = (v == 0) ? (1.0 / sqrt(2.0)) : 1.0;
-          const double basis =
-              cos(((2.0 * x + 1.0) * (double)u * k_pi) / 16.0) *
-              cos(((2.0 * y + 1.0) * (double)v * k_pi) / 16.0);
-          sum += cu * cv * (double)in[v * 8 + u] * basis;
-        }
+        s += (int64_t)ni_jpeg_c(v) * (int64_t)in[v * 8 + u] * ni_jpeg_cos(v, y);
       }
-
-      {
-        int sample = (int)lrint(sum / 4.0) + 128;
-        if (sample < 0) {
-          sample = 0;
-        }
-        if (sample > 255) {
-          sample = 255;
-        }
-        out[y * 8 + x] = (uint8_t)sample;
-      }
+      tmp[u * 8 + y] = s >> 12;
     }
-
+  }
+  for (y = 0; y < 8; y++) {
+    for (x = 0; x < 8; x++) {
+      int64_t s = 0;
+      int64_t smp;
+      int sample;
+      for (u = 0; u < 8; u++) {
+        s += (int64_t)ni_jpeg_c(u) * tmp[u * 8 + y] * ni_jpeg_cos(u, x);
+      }
+      smp = (s + ((int64_t)1 << 37)) >> 38;
+      sample = (int)smp + 128;
+      if (sample < 0) {
+        sample = 0;
+      }
+      if (sample > 255) {
+        sample = 255;
+      }
+      out[y * 8 + x] = (uint8_t)sample;
+    }
   }
 }
 
@@ -395,6 +533,7 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
           for (bx = 0; bx < mcu_x; bx++) {
             int16_t block[3][4][64];
             uint8_t decoded[3][4][64];
+            int64_t idct_tmp[64];
             uint8_t c;
 
             for (c = 0u; c < scan_components; c++) {
@@ -461,7 +600,7 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                   k++;
                 }
 
-                ni_idct_block(block[c][bi], decoded[c][bi]);
+                ni_idct_block(block[c][bi], decoded[c][bi], idct_tmp);
               }
             }
 
