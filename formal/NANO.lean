@@ -30,6 +30,7 @@ import NANO.Tga
 import NANO.Gif
 import NANO.GifLzw
 import NANO.Png
+import NANO.Jpeg
 import NANO.TgaWrites
 import NANO.TgaSpec
 import NANO.TgaLoop1Rle
