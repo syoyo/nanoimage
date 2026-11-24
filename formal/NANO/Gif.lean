@@ -213,4 +213,18 @@ theorem gifHeaderCode_dims (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
   unfold gifHeaderCode
   rw [gifHeader_dims size d h13 hsig hzero]
 
+/-- No global colour table (MSB clear) => zero entries. -/
+theorem gifTableEntries_zero (p : Nat) (h : p &&& 0x80 = 0) : gifTableEntries p = 0 := by
+  simp [gifTableEntries, h]
+
+/-- MSB set => `2 ^ ((p &&& 7) + 1)` entries. -/
+theorem gifTableEntries_val (p : Nat) (h : p &&& 0x80 ≠ 0) :
+    gifTableEntries p = 2 ^ ((p &&& 0x07) + 1) := by
+  simp [gifTableEntries, h]
+
+/-- MSB set => a non-zero entry count. -/
+theorem gifTableEntries_pos (p : Nat) (h : p &&& 0x80 ≠ 0) : 0 < gifTableEntries p := by
+  rw [gifTableEntries_val p h]
+  exact Nat.pow_pos (by decide)
+
 end NANO
