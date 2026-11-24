@@ -286,6 +286,14 @@ def jpeg_cases(rng, n):
     return ["jpeg_header " + jpeg_file(rng).hex() for _ in range(n)]
 
 
+def jpeg_idct_cases(rng, n):
+    out = []
+    for _ in range(n):
+        bs = bytes(rng.randint(0, 255) for _ in range(128))
+        out.append("jpeg_idct " + bs.hex())
+    return out
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -327,7 +335,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_idct_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

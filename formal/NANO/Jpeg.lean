@@ -235,4 +235,42 @@ def jpegHeader (size : Nat) (d : List UInt8) : Except Nat JpegHdr := do
   pure { width := st.width, height := st.height, channels := st.channels,
          maxH := st.maxH, maxV := st.maxV, scanOffset := st.scanOffset }
 
+
+/-- Fixed-point cos table (scale 2^12), index `f*8+p`. -/
+def jpegCosTab : List Int :=
+  [4096, 4096, 4096, 4096, 4096, 4096, 4096, 4096,
+  4017, 3406, 2276, 799, -799, -2276, -3406, -4017,
+  3784, 1567, -1567, -3784, -3784, -1567, 1567, 3784,
+  3406, -799, -4017, -2276, 2276, 4017, 799, -3406,
+  2896, -2896, -2896, 2896, 2896, -2896, -2896, 2896,
+  2276, -4017, 799, 3406, -3406, -799, 4017, -2276,
+  1567, -3784, 3784, -1567, -1567, 3784, -3784, 1567,
+  799, -2276, 3406, -4017, 4017, -3406, 2276, -799]
+
+def jpegCos (f p : Nat) : Int := jpegCosTab.getD (f * 8 + p) 0
+
+def jpegC (f : Nat) : Int := if f = 0 then 2896 else 4096
+
+/-- Arithmetic right shift on Int (floor division by 2^n), matching C `>>`. -/
+def jpegAshr (x : Int) (n : Nat) : Int :=
+  let d : Int := (2 : Int) ^ n
+  if 0 ≤ x then x / d else -(((-x) + d - 1) / d)
+
+/-- Integer 8x8 IDCT mirroring `ni_jpeg_idct_block` (separable, two-pass). -/
+def jpegIdct (inp : List Int) : List UInt8 :=
+  let tmp : List Int :=
+    (List.range 64).map (fun uy =>
+      let u := uy / 8
+      let y := uy % 8
+      jpegAshr ((List.range 8).foldl
+        (fun acc v => acc + jpegC v * inp.getD (v * 8 + u) 0 * jpegCos v y) 0) 12)
+  (List.range 64).map (fun yx =>
+    let y := yx / 8
+    let x := yx % 8
+    let s := (List.range 8).foldl
+      (fun acc u => acc + jpegC u * tmp.getD (u * 8 + y) 0 * jpegCos u x) 0
+    let smp := jpegAshr (s + (2 : Int) ^ 37) 38
+    let sample := smp + 128
+    (Int.toNat (min 255 (max 0 sample))).toUInt8)
+
 end NANO

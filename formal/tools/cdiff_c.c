@@ -211,6 +211,23 @@ int main(void) {
                     free(d);
                 }
             }
+        } else if (strcmp(kind, "jpeg_idct") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            int16_t in[64];
+            int64_t tmp[64];
+            uint8_t out[64];
+            size_t i;
+            parsehex(rest, len, d);
+            for (i = 0; i < 64; i++) {
+                unsigned u = (unsigned)d[2 * i] | ((unsigned)d[2 * i + 1] << 8);
+                in[i] = (int16_t)u;
+            }
+            ni_jpeg_idct_block(in, out, tmp);
+            printf("0 ");
+            for (i = 0; i < 64; i++) printf("%02x", (unsigned)out[i]);
+            printf("\n");
+            free(d);
         } else if (strcmp(kind, "jpeg_header") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);

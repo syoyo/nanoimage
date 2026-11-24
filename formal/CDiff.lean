@@ -289,6 +289,21 @@ def runLine (line : String) : String :=
       | .ok px => s!"0 {toHex px}"
       | .error e => toString e
     s!"{c} | {spec}"
+  | ["jpeg_idct", hex] =>
+    let d := parseHex hex
+    let mem0 : Mem := fun b =>
+      if b = 0 then some d else if b = 1 then some (List.replicate 64 0)
+      else if b = 2 then some (List.replicate 512 0) else none
+    let r := callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_idct_block [.ptr 0 0, .ptr 1 0, .ptr 2 0] mem0
+    let c := match r with
+      | .ok (_, m) => (match m 1 with | some out => s!"0 {toHex (out.take 64)}" | none => "ERR")
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let ints := (List.range 64).map (fun i =>
+      let u := byteAt d (2 * i) + byteAt d (2 * i + 1) * 256
+      if u ≥ 32768 then (u : Int) - 65536 else (u : Int))
+    let spec := s!"0 {toHex (jpegIdct ints)}"
+    s!"{c} | {spec}"
   | ["jpeg_header", hex] =>
     let d := parseHex hex
     let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate jpegInfoSize 0) else none
