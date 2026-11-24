@@ -15,3 +15,232 @@ uint32_t ni_png_crc32(const uint8_t *data, size_t n) {
   }
   return crc ^ 0xffffffffu;
 }
+
+/* One Adam7 pass along an axis (matches ni_pass_size). */
+static uint32_t ni_png_pass_size(uint32_t dim, uint32_t start, uint32_t step) {
+  if (dim > start) {
+    return (dim - start + step - 1u) / step;
+  }
+  return 0u;
+}
+
+/* PNG header: signature, CRC-validated chunk walk into ni_png_info, colour
+ * type/depth matrix, and geometry incl. Adam7 raw size. Mirrors the shell's
+ * ni_load_png_from_memory header stage, but stores offsets into the input
+ * instead of allocating palette/tRNS copies. */
+int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
+  size_t off;
+  int saw_ihdr = 0;
+  int saw_plte = 0;
+  int saw_trns = 0;
+  int saw_idat = 0;
+  int saw_iend = 0;
+  int is_cgbi = 0;
+  uint32_t width = 0u;
+  uint32_t height = 0u;
+  uint32_t bit_depth = 0u;
+  uint32_t color_type = 0u;
+  uint32_t interlace = 0u;
+  size_t pal_off = 0u;
+  uint32_t pal_entries = 0u;
+  size_t trns_off = 0u;
+  uint32_t trns_count = 0u;
+  size_t idat_size = 0u;
+  uint32_t base_ch;
+  uint32_t bpp;
+  uint32_t bpf;
+  uint32_t out_ch;
+  uint32_t osb;
+  size_t output_size;
+  size_t row_bytes;
+  size_t raw_size;
+
+  if ((bytes == NULL) || (info == NULL)) {
+    return NI_PNG_ERR_SIGNATURE;
+  }
+  if ((size < 8u) || (bytes[0] != 0x89u) || (bytes[1] != 0x50u) ||
+      (bytes[2] != 0x4eu) || (bytes[3] != 0x47u) || (bytes[4] != 0x0du) ||
+      (bytes[5] != 0x0au) || (bytes[6] != 0x1au) || (bytes[7] != 0x0au)) {
+    return NI_PNG_ERR_SIGNATURE;
+  }
+  off = 8u;
+  while (off + 12u <= size) {
+    uint32_t clen = ni_read_u32be(&bytes[off]);
+    size_t total = 8u + (size_t)clen + 4u;
+    if (off + total > size) {
+      return NI_PNG_ERR_TRUNCATED;
+    }
+    if (ni_png_crc32(&bytes[off + 4u], (size_t)clen + 4u) !=
+        ni_read_u32be(&bytes[off + 8u + (size_t)clen])) {
+      return NI_PNG_ERR_CRC;
+    }
+    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x48u) &&
+        (bytes[off + 6u] == 0x44u) && (bytes[off + 7u] == 0x52u)) {
+      if (saw_ihdr || (clen != 13u)) {
+        return NI_PNG_ERR_IHDR;
+      }
+      width = ni_read_u32be(&bytes[off + 8u]);
+      height = ni_read_u32be(&bytes[off + 12u]);
+      bit_depth = bytes[off + 16u];
+      color_type = bytes[off + 17u];
+      if ((width == 0u) || (height == 0u)) {
+        return NI_PNG_ERR_DIMENSIONS;
+      }
+      if ((bytes[off + 18u] != 0u) || (bytes[off + 19u] != 0u)) {
+        return NI_PNG_ERR_METHOD;
+      }
+      if ((bytes[off + 20u] != 0u) && (bytes[off + 20u] != 1u)) {
+        return NI_PNG_ERR_INTERLACE;
+      }
+      interlace = bytes[off + 20u];
+      saw_ihdr = 1;
+    } else if ((bytes[off + 4u] == 0x50u) && (bytes[off + 5u] == 0x4cu) &&
+               (bytes[off + 6u] == 0x54u) && (bytes[off + 7u] == 0x45u)) {
+      if ((saw_ihdr == 0) || saw_plte || saw_idat || (clen == 0u) ||
+          ((clen % 3u) != 0u)) {
+        return NI_PNG_ERR_PLTE;
+      }
+      if ((color_type != 2u) && (color_type != 3u) && (color_type != 6u)) {
+        return NI_PNG_ERR_PLTE_TYPE;
+      }
+      if ((clen / 3u) > 256u) {
+        return NI_PNG_ERR_PLTE_SIZE;
+      }
+      pal_off = off + 8u;
+      pal_entries = clen / 3u;
+      saw_plte = 1;
+    } else if ((bytes[off + 4u] == 0x43u) && (bytes[off + 5u] == 0x67u) &&
+               (bytes[off + 6u] == 0x42u) && (bytes[off + 7u] == 0x49u)) {
+      if (saw_ihdr || is_cgbi) {
+        return NI_PNG_ERR_CGBI_ORDER;
+      }
+      is_cgbi = 1;
+    } else if ((bytes[off + 4u] == 0x74u) && (bytes[off + 5u] == 0x52u) &&
+               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x53u)) {
+      if ((saw_ihdr == 0) || saw_trns || saw_idat) {
+        return NI_PNG_ERR_TRNS_ORDER;
+      }
+      if ((color_type == 3u) && ((pal_entries == 0u) || (clen > pal_entries))) {
+        return NI_PNG_ERR_TRNS;
+      }
+      trns_off = off + 8u;
+      trns_count = clen;
+      saw_trns = 1;
+    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
+               (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
+      if (saw_ihdr == 0) {
+        return NI_PNG_ERR_IDAT_ORDER;
+      }
+      idat_size += (size_t)clen;
+      saw_idat = 1;
+    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
+               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
+      if (clen != 0u) {
+        return NI_PNG_ERR_IEND;
+      }
+      saw_iend = 1;
+      break;
+    }
+    off += total;
+  }
+
+  if ((saw_ihdr == 0) || (saw_iend == 0) || (idat_size == 0u)) {
+    return NI_PNG_ERR_MISSING;
+  }
+  if (color_type == 0u) {
+    base_ch = 1u;
+    if (!((bit_depth == 1u) || (bit_depth == 2u) || (bit_depth == 4u) ||
+          (bit_depth == 8u) || (bit_depth == 16u))) {
+      return NI_PNG_ERR_DEPTH;
+    }
+  } else if (color_type == 2u) {
+    base_ch = 3u;
+    if (!((bit_depth == 8u) || (bit_depth == 16u))) {
+      return NI_PNG_ERR_DEPTH;
+    }
+  } else if (color_type == 3u) {
+    base_ch = 1u;
+    if (!((bit_depth == 1u) || (bit_depth == 2u) || (bit_depth == 4u) ||
+          (bit_depth == 8u))) {
+      return NI_PNG_ERR_DEPTH;
+    }
+    if (pal_entries == 0u) {
+      return NI_PNG_ERR_DEPTH;
+    }
+    if (pal_entries > (1u << bit_depth)) {
+      return NI_PNG_ERR_DEPTH;
+    }
+  } else if (color_type == 4u) {
+    base_ch = 2u;
+    if (!((bit_depth == 8u) || (bit_depth == 16u))) {
+      return NI_PNG_ERR_DEPTH;
+    }
+  } else if (color_type == 6u) {
+    base_ch = 4u;
+    if (!((bit_depth == 8u) || (bit_depth == 16u))) {
+      return NI_PNG_ERR_DEPTH;
+    }
+  } else {
+    return NI_PNG_ERR_PIXEL_OVERFLOW;
+  }
+
+  bpp = base_ch * bit_depth;
+  bpf = (bpp + 7u) >> 3u;
+  if (bpf == 0u) {
+    bpf = 1u;
+  }
+  if (color_type == 3u) {
+    out_ch = (trns_count > 0u) ? 4u : 3u;
+    osb = 1u;
+  } else {
+    out_ch = base_ch;
+    osb = (bit_depth == 16u) ? 2u : 1u;
+  }
+  output_size = (size_t)width * (size_t)out_ch * (size_t)osb * (size_t)height;
+  row_bytes = ((size_t)width * (size_t)bpp + 7u) >> 3u;
+  if (interlace == 0u) {
+    raw_size = (row_bytes + 1u) * (size_t)height;
+  } else {
+    uint32_t pass;
+    raw_size = 0u;
+    for (pass = 0u; pass < 7u; pass++) {
+      uint32_t xs = 0u;
+      uint32_t ys = 0u;
+      uint32_t xst = 0u;
+      uint32_t yst = 0u;
+      uint32_t pw;
+      uint32_t ph;
+      if (pass == 0u) { xs = 0u; ys = 0u; xst = 8u; yst = 8u; }
+      else if (pass == 1u) { xs = 4u; ys = 0u; xst = 8u; yst = 8u; }
+      else if (pass == 2u) { xs = 0u; ys = 4u; xst = 4u; yst = 8u; }
+      else if (pass == 3u) { xs = 2u; ys = 0u; xst = 4u; yst = 4u; }
+      else if (pass == 4u) { xs = 0u; ys = 2u; xst = 2u; yst = 4u; }
+      else if (pass == 5u) { xs = 1u; ys = 0u; xst = 2u; yst = 2u; }
+      else { xs = 0u; ys = 1u; xst = 1u; yst = 2u; }
+      pw = ni_png_pass_size(width, xs, xst);
+      ph = ni_png_pass_size(height, ys, yst);
+      if ((pw != 0u) && (ph != 0u)) {
+        size_t rb = ((size_t)pw * (size_t)bpp + 7u) >> 3u;
+        raw_size += (rb + 1u) * (size_t)ph;
+      }
+    }
+  }
+
+  info->output_size = output_size;
+  info->row_bytes = row_bytes;
+  info->raw_size = raw_size;
+  info->palette_offset = pal_off;
+  info->trns_offset = trns_off;
+  info->width = width;
+  info->height = height;
+  info->palette_entries = pal_entries;
+  info->trns_entries = trns_count;
+  info->bit_depth = (uint8_t)bit_depth;
+  info->color_type = (uint8_t)color_type;
+  info->interlace = (uint8_t)interlace;
+  info->cgbi = (uint8_t)is_cgbi;
+  info->out_channels = (uint8_t)out_ch;
+  info->out_sample_bytes = (uint8_t)osb;
+  info->bytes_per_pixel = (uint8_t)bpf;
+  return NI_PNG_OK;
+}

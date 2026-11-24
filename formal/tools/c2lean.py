@@ -75,6 +75,8 @@ FUNCTIONS = [
     "ni_gif_header",
     "ni_gif_decode_into",
     "ni_png_crc32",
+    "ni_png_pass_size",
+    "ni_png_header",
 ]
 
 # String literals live in one read-only block at this index.
