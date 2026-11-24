@@ -460,10 +460,12 @@ int ni_jpeg_br_fill(ni_jpeg_bit_reader *br, unsigned need) {
 }
 
 int ni_jpeg_br_get_bits(ni_jpeg_bit_reader *br, unsigned bits) {
+  int ok;
   if ((bits == 0u) || (bits > 16u)) {
     return 0;
   }
-  if (ni_jpeg_br_fill(br, bits) == 0) {
+  ok = ni_jpeg_br_fill(br, bits);
+  if (ok == 0) {
     return 0;
   }
   br->value = (br->bitbuf >> (br->bitcount - bits)) & ((1u << bits) - 1u);
@@ -479,13 +481,15 @@ int ni_jpeg_br_get_bits(ni_jpeg_bit_reader *br, unsigned bits) {
 int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int tbl_idx) {
   uint32_t code = 0u;
   int i;
+  int gok;
   if ((tbl_idx < 0) || (tbl_idx > 7) || (info->have_huff[tbl_idx] == 0u)) {
     return 0;
   }
   for (i = 1; i <= 16; i++) {
     uint32_t bit;
     int idx;
-    if (ni_jpeg_br_get_bits(br, 1u) == 0) {
+    gok = ni_jpeg_br_get_bits(br, 1u);
+    if (gok == 0) {
       return 0;
     }
     bit = br->value;
@@ -662,6 +666,7 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
   uint8_t sym;
   uint32_t bval;
   int ext;
+  int ok;
 
   if ((bytes == NULL) || (info == NULL) || (out == NULL) || (block == NULL) ||
       (decoded == NULL) || (idct_tmp == NULL) || (br == NULL)) {
@@ -709,7 +714,8 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
           for (k = 0u; k < 64u; k++) {
             block[base + (size_t)k] = 0;
           }
-          if (ni_jpeg_decode_huffman(br, info, (int)info->scan_dc[c]) == 0) {
+          ok = ni_jpeg_decode_huffman(br, info, (int)info->scan_dc[c]);
+          if (ok == 0) {
             return 12;
           }
           sym = br->sym;
@@ -717,7 +723,8 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
             return 13;
           }
           if (sym != 0u) {
-            if (ni_jpeg_br_get_bits(br, sym) == 0) {
+            ok = ni_jpeg_br_get_bits(br, sym);
+            if (ok == 0) {
               return 14;
             }
             bval = br->value;
@@ -736,7 +743,8 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
           while (k < 64u) {
             uint8_t run;
             uint8_t sz;
-            if (ni_jpeg_decode_huffman(br, info, (int)(4u + info->scan_ac[c])) == 0) {
+            ok = ni_jpeg_decode_huffman(br, info, (int)(4u + info->scan_ac[c]));
+            if (ok == 0) {
               return 15;
             }
             sym = br->sym;
@@ -753,7 +761,8 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
             if ((k >= 64u) || (sz == 0u) || (sz > 10u)) {
               return 16;
             }
-            if (ni_jpeg_br_get_bits(br, sz) == 0) {
+            ok = ni_jpeg_br_get_bits(br, sz);
+            if (ok == 0) {
               return 17;
             }
             bval = br->value;

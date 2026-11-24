@@ -294,6 +294,51 @@ def jpeg_idct_cases(rng, n):
     return out
 
 
+def _jpeg_fixtures():
+    """Extract the JPEG byte arrays from the C test file."""
+    import os, re
+    path = os.path.join(os.path.dirname(__file__), "..", "..", "tests", "test_nanoimage.c")
+    src = open(path, "r", encoding="utf-8").read()
+    out = []
+    for name in ("test_jpeg_grayscale", "test_jpeg_color_420", "test_jpeg_rejects_oversized_dht"):
+        i = src.find(name)
+        a = src.find("{", src.find("unsigned char jpeg[]", i))
+        b = src.find("};", a)
+        body = src[a:b]
+        vals = [int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", body)]
+        out.append(bytes(vals))
+    return out
+
+
+def _mutate_jpeg(rng, base):
+    data = base
+    if rng.random() < 0.35 and len(data) > 0:
+        data = data[: rng.randint(0, len(data))]
+    if rng.random() < 0.30 and len(data) > 0:
+        b = bytearray(data)
+        b[rng.randrange(len(b))] ^= 1 << rng.randrange(8)
+        data = bytes(b)
+    return data
+
+
+def jpeg_decode_cases(rng, n):
+    fx = _jpeg_fixtures()
+    out = []
+    for _ in range(n):
+        base = fx[rng.randrange(len(fx))]
+        out.append("jpeg_decode " + _mutate_jpeg(rng, base).hex())
+    return out
+
+
+def jpeg_fixture_header_cases(rng, n):
+    fx = _jpeg_fixtures()
+    out = []
+    for _ in range(n):
+        base = fx[rng.randrange(len(fx))]
+        out.append("jpeg_header " + _mutate_jpeg(rng, base).hex())
+    return out
+
+
 def cases(rng, n):
     out = []
     # Big-endian readers: exact reads + trailing bytes.
@@ -335,7 +380,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_idct_cases(rng, n)
+    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

@@ -211,6 +211,38 @@ int main(void) {
                     free(d);
                 }
             }
+        } else if (strcmp(kind, "jpeg_decode") == 0) {
+            size_t len = strlen(rest) / 2;
+            uint8_t *d = (uint8_t *)malloc(len ? len : 1);
+            ni_jpeg_info *info = (ni_jpeg_info *)malloc(sizeof(ni_jpeg_info));
+            int code;
+            parsehex(rest, len, d);
+            memset(info, 0, sizeof(*info));
+            code = ni_jpeg_header(d, len, info);
+            if (code != NI_JPEG_OK) {
+                printf("%d\n", code);
+            } else {
+                size_t stride = (size_t)info->width * (size_t)info->channels;
+                size_t need = stride * (size_t)info->height;
+                size_t nblk = (size_t)info->nscan * 4u * 64u;
+                uint8_t *out = (uint8_t *)malloc(4096);
+                int16_t *block = (int16_t *)malloc(nblk * sizeof(int16_t));
+                uint8_t *dec = (uint8_t *)malloc(nblk);
+                int64_t *tmp = (int64_t *)malloc(64 * sizeof(int64_t));
+                ni_jpeg_bit_reader *br = (ni_jpeg_bit_reader *)malloc(sizeof(*br));
+                size_t i;
+                memset(out, 0, 4096);
+                code = ni_jpeg_decode_into(d, len, info, out, 4096, block, dec, tmp, br);
+                if (code != NI_JPEG_OK) {
+                    printf("%d\n", code);
+                } else {
+                    printf("0 ");
+                    for (i = 0; i < need; i++) printf("%02x", (unsigned)out[i]);
+                    printf("\n");
+                }
+                free(out); free(block); free(dec); free(tmp); free(br);
+            }
+            free(info); free(d);
         } else if (strcmp(kind, "jpeg_idct") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);

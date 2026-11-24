@@ -289,6 +289,36 @@ def runLine (line : String) : String :=
       | .ok px => s!"0 {toHex px}"
       | .error e => toString e
     s!"{c} | {spec}"
+  | ["jpeg_decode", hex] =>
+    let d := parseHex hex
+    let mem0 : Mem := fun b =>
+      if b = 0 then some d else if b = 1 then some (List.replicate jpegInfoSize 0)
+      else if b = 2 then some (List.replicate 4096 0) else if b = 3 then some (List.replicate 1536 0)
+      else if b = 4 then some (List.replicate 768 0) else if b = 5 then some (List.replicate 512 0)
+      else if b = 6 then some (List.replicate 48 0) else none
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0 with
+      | .ok (some (.int _ 0), m1) =>
+        (match m1 1 with
+         | some info =>
+           let need := fieldAt info 8 4 * fieldAt info 18 1 * fieldAt info 12 4
+           (match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_decode_into
+              [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 4096,
+               .ptr 3 0, .ptr 4 0, .ptr 5 0, .ptr 6 0] m1 with
+            | .ok (some (.int _ 0), m2) =>
+              (match m2 2 with | some out => s!"0 {toHex (out.take need)}" | none => "ERR")
+            | .ok (some (.int _ code), _) => toString code
+            | .ok _ => "ERR"
+            | .ub => "UB"
+            | .timeout => "TIMEOUT")
+         | none => "ERR")
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match jpegDecode d.length d 4096 with
+      | .ok px => s!"0 {toHex px}"
+      | .error e => toString e
+    s!"{c} | {spec}"
   | ["jpeg_idct", hex] =>
     let d := parseHex hex
     let mem0 : Mem := fun b =>
