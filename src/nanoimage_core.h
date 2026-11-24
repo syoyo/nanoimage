@@ -220,11 +220,12 @@ typedef struct ni_jpeg_info {
   uint8_t sof_q[3];
   uint8_t have_quant[4];
   uint8_t quant[4][64];
-  uint8_t huff_bits[4][16];
-  uint8_t huff_vals[4][256];
-  uint16_t huff_min[4][17];
-  uint16_t huff_max[4][18];
-  int16_t huff_ptr[4][17];
+  uint8_t have_huff[8];
+  uint8_t huff_bits[8][16];
+  uint8_t huff_vals[8][256];
+  uint16_t huff_min[8][17];
+  uint16_t huff_max[8][18];
+  int16_t huff_ptr[8][17];
   uint8_t nscan;
   uint8_t scan_comp[3];
   uint8_t scan_dc[3];
@@ -268,6 +269,7 @@ typedef struct ni_jpeg_info {
 
 void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
 int ni_jpeg_extend(uint32_t v, unsigned bits);
+int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info);
 uint32_t ni_png_crc32(const uint8_t *data, size_t n);
 int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info);
 int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,
