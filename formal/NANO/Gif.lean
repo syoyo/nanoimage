@@ -246,4 +246,25 @@ theorem gifHeaderCode_noimage (d : List UInt8) (hsig : gifSigOK d = true)
   unfold gifHeaderCode
   rw [gifHeader_noimage d hsig hw hh hlo]
 
+/-- Signature projections: a `gifSigOK` hypothesis yields each byte fact. -/
+theorem gifSigOK_b0 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 0 = 0x47 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.1
+theorem gifSigOK_b1 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 1 = 0x49 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.2.1
+theorem gifSigOK_b2 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 2 = 0x46 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.2.2.1
+theorem gifSigOK_b3 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 3 = 0x38 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.2.2.2.1
+theorem gifSigOK_b4 (d : List UInt8) (h : gifSigOK d = true) :
+    byteAt d 4 = 0x37 ∨ byteAt d 4 = 0x39 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.2.2.2.2.1
+theorem gifSigOK_b5 (d : List UInt8) (h : gifSigOK d = true) : byteAt d 5 = 0x61 := by
+  simp only [gifSigOK, Bool.or_eq_true, decide_eq_true_eq] at h
+  exact h.2.2.2.2.2
+
 end NANO
