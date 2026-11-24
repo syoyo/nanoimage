@@ -313,4 +313,77 @@ def pngSample (d : List UInt8) (h : PngInfo) (row : List UInt8) (x : Nat) :
        if h.cgbi = 1 then some [b 4, b 5, b 2, b 3, b 0, b 1, b 6, b 7]
        else some [b 0, b 1, b 2, b 3, b 4, b 5, b 6, b 7])
 
+/-- Set bytes starting at `o`. -/
+def pngSetBytes : List UInt8 → Nat → List UInt8 → List UInt8
+  | buf, _, [] => buf
+  | buf, o, b :: bs => pngSetBytes (buf.set o b) (o + 1) bs
+
+/-- Decode the inflated raw stream into the output pixel buffer, threading the
+    in-place unfiltered raw buffer and the output buffer through Adam7 passes /
+    rows / columns (mirrors the C decode loop). `inflate` itself is the oracle;
+    this takes `raw` as given. -/
+def pngDecodeRaw (d : List UInt8) (h : PngInfo) (raw : List UInt8) : Except Nat (List UInt8) :=
+  let inter := h.interlace
+  let passCount := if inter = 0 then 1 else 7
+  let baseCh := if h.colorType = 3 then 1 else h.outChannels
+  let bitsPerPixel := baseCh * h.bitDepth
+  let bppFilter := h.bytesPerPixel
+  let rowStride := h.outChannels * h.outSampleBytes
+  let lw := h.width
+  let lh := h.height
+  let rec colLoop (fuel pw x xStart xStep dstY : Nat) (curRow : List UInt8)
+      (ob : List UInt8) : Except Nat (List UInt8) :=
+    if fuel = 0 then .ok ob
+    else if x ≥ pw then .ok ob
+    else
+      let dstX := xStart + x * xStep
+      if dstX ≥ lw ∨ dstY ≥ lh then colLoop (fuel - 1) pw (x + 1) xStart xStep dstY curRow ob
+      else
+        match pngSample d h curRow x with
+        | none => .error 32
+        | some smp =>
+          let o := dstY * (lw * rowStride) + dstX * rowStride
+          colLoop (fuel - 1) pw (x + 1) xStart xStep dstY curRow (pngSetBytes ob o smp)
+  let rec rowLoop (fuel ph y rawOff rowbytes pw xStart yStart xStep yStep : Nat)
+      (rb ob : List UInt8) : Except Nat (List UInt8 × Nat × List UInt8) :=
+    if fuel = 0 then .ok (ob, rawOff, rb)
+    else if y ≥ ph then .ok (ob, rawOff, rb)
+    else
+      let filter := (rb.getD rawOff 0).toNat
+      let filtered := (rb.drop (rawOff + 1)).take rowbytes
+      let prev := if y = 0 then [] else (rb.drop (rawOff - rowbytes)).take rowbytes
+      match pngUnfilterRow filtered prev rowbytes bppFilter filter with
+      | none => .error 28
+      | some recon =>
+        let rb' := pngSetBytes rb (rawOff + 1) recon
+        match colLoop (pw + 1) pw 0 xStart xStep (yStart + y * yStep) recon ob with
+        | .error e => .error e
+        | .ok ob' =>
+          rowLoop (fuel - 1) ph (y + 1) (rawOff + 1 + rowbytes) rowbytes pw xStart yStart
+            xStep yStep rb' ob'
+  let rec passLoop (fuel p rawOff : Nat) (rb ob : List UInt8) : Except Nat (List UInt8) :=
+    if fuel = 0 then .ok ob
+    else if p ≥ passCount then .ok ob
+    else
+      let xStart := if inter = 0 then 0 else pngAdam7XStart.getD p 0
+      let yStart := if inter = 0 then 0 else pngAdam7YStart.getD p 0
+      let xStep := if inter = 0 then 1 else pngAdam7XStep.getD p 0
+      let yStep := if inter = 0 then 1 else pngAdam7YStep.getD p 0
+      let pw := if inter = 0 then lw else pngPassSize lw xStart xStep
+      let ph := if inter = 0 then lh else pngPassSize lh yStart yStep
+      if pw = 0 ∨ ph = 0 then passLoop (fuel - 1) (p + 1) rawOff rb ob
+      else
+        let rowbytes := pngRowBytes pw bitsPerPixel
+        match rowLoop (ph + 1) ph 0 rawOff rowbytes pw xStart yStart xStep yStep rb ob with
+        | .error e => .error e
+        | .ok (ob', rawOff', rb') => passLoop (fuel - 1) (p + 1) rawOff' rb' ob'
+  passLoop (passCount + 1) 0 0 raw (List.replicate h.outputSize 0)
+
+/-- End-to-end spec decode given the inflated raw stream (inflate as premise):
+    header, then the raw→pixels decode. Returns `(pixels, outputSize)`. -/
+def pngDecode (size : Nat) (d : List UInt8) (raw : List UInt8) : Except Nat (List UInt8 × Nat) := do
+  let h ← pngHeader size d
+  let px ← pngDecodeRaw d h raw
+  pure (px, h.outputSize)
+
 end NANO
