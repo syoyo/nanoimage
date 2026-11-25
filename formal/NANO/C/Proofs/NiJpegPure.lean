@@ -770,4 +770,59 @@ theorem idct_acc_core {s : State} {eC eL eCos : Expr} {v y D srep : Nat}
   exact hfin
 
 
+def idctSt (m : Mem) (inb inoff u y v srep : Nat) : State :=
+  ⟨frameLocals [0, 3, 4, 6, 7]
+    [.ptr inb inoff, .int ⟨32,true⟩ u, .int ⟨32,true⟩ y, .int ⟨32,true⟩ v, .int ⟨64,true⟩ srep], m, false⟩
+
+theorem idct_acc_step {m : Mem} {inb inoff u y v srep : Nat} {blk : List UInt8}
+    (hm : m inb = some blk) (hv : v < 8) (hu : u < 8) (hy : y < 8)
+    (hsrep : srep < 18446744073709551616)
+    (hslo : -1099511627776 ≤ IntTy.toInt ⟨64,true⟩ srep)
+    (hshi : IntTy.toInt ⟨64,true⟩ srep ≤ 1099511627776)
+    (hb : inoff + (v*8+u)*2 + 2 ≤ blk.length) :
+    ExS Gen.prog (idctSt m inb inoff u y v srep)
+      (.set 7 (.cast ⟨64,true⟩ (.bin .add (some ⟨64,true⟩)
+        (.cast ⟨64,true⟩ (.var 7))
+        (.cast ⟨64,true⟩ (.bin .mul (some ⟨64,true⟩)
+          (.bin .mul (some ⟨64,true⟩) (.call Gen.fid_ni_jpeg_c [(.var 6)])
+            (.cast ⟨64,true⟩ (.load (.int ⟨16,true⟩) (.index (.var 0)
+              (.bin .add (some ⟨32,true⟩) (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.var 3)) 2))))
+          (.call Gen.fid_ni_jpeg_cos [(.var 6), (.var 4)]))))))
+      .normal
+      { idctSt m inb inoff u y v srep with locals := (idctSt m inb inoff u y v srep).locals.upd 7 (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (IntTy.toInt ⟨64,true⟩ srep + (jpegC v * IntTy.toInt ⟨16,true⟩ (decodeLE ((blk.drop (inoff + (v*8+u)*2)).take 2)) * jpegCos v y)))) } := by
+  have hv6 : EvE Gen.prog (idctSt m inb inoff u y v srep) (.var 6) (.int ⟨32,true⟩ v) := EvE.var rfl
+  have hv4 : EvE Gen.prog (idctSt m inb inoff u y v srep) (.var 4) (.int ⟨32,true⟩ y) := EvE.var rfl
+  have hv3 : EvE Gen.prog (idctSt m inb inoff u y v srep) (.var 3) (.int ⟨32,true⟩ u) := EvE.var rfl
+  have hv0 : EvE Gen.prog (idctSt m inb inoff u y v srep) (.var 0) (.ptr inb inoff) := EvE.var rfl
+  have h7 : EvE Gen.prog (idctSt m inb inoff u y v srep) (.var 7) (.int ⟨64,true⟩ srep) := EvE.var rfl
+  have hxi : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.int ⟨32,true⟩ (v*8)) :=
+    ev_mul_i32_small hv6 (EvE.const _) (by omega) (by omega) (by omega)
+  have hidx : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.bin .add (some ⟨32,true⟩) (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.var 3))
+      (.int ⟨32,true⟩ (v*8+u)) :=
+    ev_add_i32_small hxi hv3 (by omega) (by omega) (by omega)
+  have hptr : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.index (.var 0) (.bin .add (some ⟨32,true⟩) (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.var 3)) 2)
+      (.ptr inb (inoff + (v*8+u)*2)) :=
+    ev_index_ptr2 hv0 hidx hm (by omega) (by omega)
+  have hload : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.load (.int ⟨16,true⟩) (.index (.var 0) (.bin .add (some ⟨32,true⟩) (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.var 3)) 2))
+      (.int ⟨16,true⟩ (decodeLE ((blk.drop (inoff + (v*8+u)*2)).take 2))) :=
+    ev_load_i16_at hptr hm (by omega)
+  have hL : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.cast ⟨64,true⟩ (.load (.int ⟨16,true⟩) (.index (.var 0) (.bin .add (some ⟨32,true⟩) (.bin .mul (some ⟨32,true⟩) (.var 6) (.const (.int ⟨32,true⟩ 8))) (.var 3)) 2)))
+      (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (IntTy.toInt ⟨16,true⟩ (decodeLE ((blk.drop (inoff + (v*8+u)*2)).take 2))))) :=
+    EvE.cast hload (cast_i16_i64 _)
+  have hC : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.call Gen.fid_ni_jpeg_c [(.var 6)]) (.int ⟨64,true⟩ (jpegC v).toNat) :=
+    ev_jpeg_c_var hv6 (by omega)
+  have hCos : EvE Gen.prog (idctSt m inb inoff u y v srep)
+      (.call Gen.fid_ni_jpeg_cos [(.var 6), (.var 4)]) (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegCos v y))) :=
+    ev_jpeg_cos_var hv6 hv4 (by omega) (by omega)
+  have hD : decodeLE ((blk.drop (inoff + (v*8+u)*2)).take 2) < 65536 :=
+    decodeLE_le2_lt _ (by rw [List.length_take]; omega)
+  exact ExS.set (idct_acc_core h7 hC hL hCos hD hsrep hslo hshi)
+
+
 end NANO.C.Proofs
