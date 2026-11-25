@@ -647,4 +647,37 @@ theorem toInt_i64_ofNat (z : Int) (h0 : 0 ≤ z) (h2 : z < 9223372036854775808) 
   rw [hn64, hn63, Int.toNat_of_nonneg h0]
   rw [if_neg (by omega)]
 
+/-- A 1- or 2-byte little-endian decode is a valid int16 word range. -/
+theorem decodeLE_le2_lt (bs : List UInt8) (h : bs.length ≤ 2) : decodeLE bs < 65536 := by
+  match bs with
+  | [] => simp [decodeLE]
+  | [a] => simp [decodeLE]; have := a.toNat_lt; omega
+  | [a, b] => simp [decodeLE]; have := a.toNat_lt; have := b.toNat_lt; omega
+
+theorem bin_i32_mul (n k : Nat) :
+    evalBin .mul (some ⟨32, true⟩) (.int ⟨32, true⟩ n) (.int ⟨32, true⟩ k)
+      = arith ⟨32, true⟩ (IntTy.toInt ⟨32, true⟩ n * IntTy.toInt ⟨32, true⟩ k) := rfl
+
+/-- int32 multiply of two small non-negative words, result as a plain Nat. -/
+theorem ev_mul_i32_small {s : State} {a b : Expr} {n k : Nat}
+    (ha : EvE Gen.prog s a (.int ⟨32, true⟩ n)) (hb : EvE Gen.prog s b (.int ⟨32, true⟩ k))
+    (hn : n < 2147483648) (hk : k < 2147483648) (hp : n * k < 2147483648) :
+    EvE Gen.prog s (.bin .mul (some ⟨32, true⟩) a b) (.int ⟨32, true⟩ (n * k)) := by
+  refine EvE.bin ha hb ?_
+  rw [bin_i32_mul, toInt_i32_small hn, toInt_i32_small hk,
+    arith_i32_rng (by omega) (by omega)]
+  rw [show IntTy.wrap ⟨32, true⟩ ((n : Int) * k) = n * k from
+    wrap_u32_small (by omega)]
+
+/-- int32 add of two small words, result as a plain Nat. -/
+theorem ev_add_i32_small {s : State} {a b : Expr} {n k : Nat}
+    (ha : EvE Gen.prog s a (.int ⟨32, true⟩ n)) (hb : EvE Gen.prog s b (.int ⟨32, true⟩ k))
+    (hn : n < 2147483648) (hk : k < 2147483648) (hp : n + k < 2147483648) :
+    EvE Gen.prog s (.bin .add (some ⟨32, true⟩) a b) (.int ⟨32, true⟩ (n + k)) := by
+  refine EvE.bin ha hb ?_
+  rw [bin_i32_add, toInt_i32_small hn, toInt_i32_small hk,
+    arith_i32_rng (by omega) (by omega)]
+  rw [show IntTy.wrap ⟨32, true⟩ ((n : Int) + k) = n + k from
+    wrap_u32_small (by omega)]
+
 end NANO.C.Proofs
