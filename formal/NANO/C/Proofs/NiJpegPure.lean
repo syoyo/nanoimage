@@ -469,4 +469,66 @@ theorem ev_jpeg_cos (m : Mem) (ro : Bool) (f p : Nat) (hf : f < 8) (hp : p < 8) 
   · exact EvArgs.cons (EvE.const _) (EvArgs.cons (EvE.const _) EvArgs.nil)
   · simpa [Gen.ni_jpeg_cos] using ni_jpeg_cos_exs m true f p hf hp
 
+/-! ## IDCT memory/arithmetic primitives -/
+
+/-- A signed `int16` load from `blk` at byte offset `o`. -/
+theorem ev_load_i16 {s : State} {b o : Nat} {blk : List UInt8}
+    (hm : s.mem b = some blk) (ho : o + 2 ≤ blk.length) :
+    EvE Gen.prog s (.load (.int ⟨16, true⟩) (.const (.ptr b o)))
+      (.int ⟨16, true⟩ (decodeLE ((blk.drop o).take 2))) := by
+  refine EvE.load (EvE.const _) ?_
+  have h2 : (16 : Nat) / 8 = 2 := by decide
+  simp only [load, readBytes, Ty.size, IntTy.bytes, IntTy.width, h2, hm]
+  rw [if_pos ho]; rfl
+
+/-- Casting a signed `int16` word to signed `int64`. -/
+theorem cast_i16_i64 (n : Nat) :
+    evalCast ⟨64, true⟩ (.int ⟨16, true⟩ n) = .ok (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (IntTy.toInt ⟨16, true⟩ n))) :=
+  rfl
+
+/-- A signed `int16` load through an arbitrary address expression. -/
+theorem ev_load_i16_at {s : State} {addr : Expr} {b o : Nat} {blk : List UInt8}
+    (ha : EvE Gen.prog s addr (.ptr b o)) (hm : s.mem b = some blk) (ho : o + 2 ≤ blk.length) :
+    EvE Gen.prog s (.load (.int ⟨16, true⟩) addr)
+      (.int ⟨16, true⟩ (decodeLE ((blk.drop o).take 2))) := by
+  refine EvE.load ha ?_
+  have h2 : (16 : Nat) / 8 = 2 := by decide
+  simp only [load, readBytes, Ty.size, IntTy.bytes, h2, hm]
+  rw [if_pos ho]; rfl
+
+/-- `base[idx]` for a signed `int32` index, `elem = 2`: a pointer at `o + idx*2`. -/
+theorem ev_index_ptr2 {s : State} {base idxe : Expr} {b o i : Nat} {blk : List UInt8}
+    (hb : EvE Gen.prog s base (.ptr b o)) (hi : EvE Gen.prog s idxe (.int ⟨32, true⟩ i))
+    (hm : s.mem b = some blk) (hlt : i < 2147483648)
+    (hlo : o + i * 2 ≤ blk.length) :
+    EvE Gen.prog s (.index base idxe 2) (.ptr b (o + i * 2)) := by
+  refine EvE.index hb hi ?_
+  have hi' : IntTy.toInt ⟨32, true⟩ i = (i : Int) := toInt_i32_small hlt
+  rw [show (⟨32, true⟩ : IntTy).signed = true from rfl, if_pos rfl, hi']
+  simp only [ptrAdd, hm]
+  rw [if_pos (by omega)]
+  have hcast : ((↑o : Int) + ↑i * (↑(2 : Nat) : Int)) = ((o + i * 2 : Nat) : Int) := by
+    push_cast; rfl
+  rw [hcast, Int.toNat_natCast]
+
+/-- `%34(arg)` for a variable argument. -/
+theorem ev_jpeg_c_var {s : State} {arg : Expr} {f : Nat}
+    (ha : EvE Gen.prog s arg (.int ⟨32, true⟩ f)) (hf : f < 2147483648) :
+    EvE Gen.prog s (.call Gen.fid_ni_jpeg_c [arg]) (.int ⟨64, true⟩ (jpegC f).toNat) := by
+  refine EvE.call (vs := [.int ⟨32, true⟩ f])
+    (s' := ⟨frameLocals [0] [.int ⟨32, true⟩ f], s.mem, true⟩) ?_ rfl rfl ?_
+  · exact EvArgs.cons ha EvArgs.nil
+  · simpa [Gen.ni_jpeg_c] using ni_jpeg_c_exs s.mem true f hf
+
+/-- `%35(farg, parg)` for variable arguments. -/
+theorem ev_jpeg_cos_var {s : State} {farg parg : Expr} {f p : Nat}
+    (hf' : EvE Gen.prog s farg (.int ⟨32, true⟩ f))
+    (hp' : EvE Gen.prog s parg (.int ⟨32, true⟩ p)) (hf : f < 8) (hp : p < 8) :
+    EvE Gen.prog s (.call Gen.fid_ni_jpeg_cos [farg, parg])
+      (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (jpegCos f p))) := by
+  refine EvE.call (vs := [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p])
+    (s' := ⟨frameLocals [0, 1] [.int ⟨32, true⟩ f, .int ⟨32, true⟩ p], s.mem, true⟩) ?_ rfl rfl ?_
+  · exact EvArgs.cons hf' (EvArgs.cons hp' EvArgs.nil)
+  · simpa [Gen.ni_jpeg_cos] using ni_jpeg_cos_exs s.mem true f p hf hp
+
 end NANO.C.Proofs
