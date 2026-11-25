@@ -558,4 +558,54 @@ theorem i16_toInt_bound (n : Nat) (hn : n < 65536) :
   rw [h15]
   split <;> omega
 
+/-! ## int64 arithmetic lemmas (for the IDCT) -/
+
+theorem inRange_i64_rng {z : Int} (h1 : -9223372036854775808 ≤ z) (h2 : z ≤ 9223372036854775807) :
+    IntTy.inRange ⟨64, true⟩ z = true := by
+  rw [show IntTy.inRange ⟨64, true⟩ z =
+    (decide (-9223372036854775808 ≤ z) && decide (z ≤ 9223372036854775807)) from rfl]
+  simp only [Bool.and_eq_true, decide_eq_true_eq]
+  omega
+
+theorem arith_i64_rng {z : Int} (h1 : -9223372036854775808 ≤ z) (h2 : z ≤ 9223372036854775807) :
+    arith ⟨64, true⟩ z = .ok (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ z)) := by
+  unfold arith
+  rw [if_pos rfl, if_pos (inRange_i64_rng h1 h2)]
+
+theorem toInt_wrap_i64 {z : Int} (h1 : -9223372036854775808 ≤ z) (h2 : z ≤ 9223372036854775807) :
+    IntTy.toInt ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ z) = z := by
+  have hm : (⟨64, true⟩ : IntTy).modulus = 18446744073709551616 := rfl
+  have hw : (⟨64, true⟩ : IntTy).width = 64 := rfl
+  have h63 : (2 : Nat) ^ (64 - 1) = 9223372036854775808 := by rfl
+  unfold IntTy.toInt IntTy.wrap
+  rw [hm, hw, show (⟨64, true⟩ : IntTy).signed = true from rfl]
+  simp only [true_and]
+  split <;> omega
+
+theorem bin_i64_add (n k : Nat) :
+    evalBin .add (some ⟨64, true⟩) (.int ⟨64, true⟩ n) (.int ⟨64, true⟩ k)
+      = arith ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ n + IntTy.toInt ⟨64, true⟩ k) := rfl
+
+theorem bin_i64_mul (n k : Nat) :
+    evalBin .mul (some ⟨64, true⟩) (.int ⟨64, true⟩ n) (.int ⟨64, true⟩ k)
+      = arith ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ n * IntTy.toInt ⟨64, true⟩ k) := rfl
+
+/-- int64 multiply as an expression, given its result is in range. -/
+theorem ev_mul_i64 {s : State} {a b : Expr} {na nb : Nat}
+    (ha : EvE Gen.prog s a (.int ⟨64, true⟩ na)) (hb : EvE Gen.prog s b (.int ⟨64, true⟩ nb))
+    (h1 : -9223372036854775808 ≤ IntTy.toInt ⟨64, true⟩ na * IntTy.toInt ⟨64, true⟩ nb)
+    (h2 : IntTy.toInt ⟨64, true⟩ na * IntTy.toInt ⟨64, true⟩ nb ≤ 9223372036854775807) :
+    EvE Gen.prog s (.bin .mul (some ⟨64, true⟩) a b)
+      (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ na * IntTy.toInt ⟨64, true⟩ nb))) :=
+  EvE.bin ha hb (by rw [bin_i64_mul, arith_i64_rng h1 h2])
+
+/-- int64 add as an expression, given its result is in range. -/
+theorem ev_add_i64 {s : State} {a b : Expr} {na nb : Nat}
+    (ha : EvE Gen.prog s a (.int ⟨64, true⟩ na)) (hb : EvE Gen.prog s b (.int ⟨64, true⟩ nb))
+    (h1 : -9223372036854775808 ≤ IntTy.toInt ⟨64, true⟩ na + IntTy.toInt ⟨64, true⟩ nb)
+    (h2 : IntTy.toInt ⟨64, true⟩ na + IntTy.toInt ⟨64, true⟩ nb ≤ 9223372036854775807) :
+    EvE Gen.prog s (.bin .add (some ⟨64, true⟩) a b)
+      (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ na + IntTy.toInt ⟨64, true⟩ nb))) :=
+  EvE.bin ha hb (by rw [bin_i64_add, arith_i64_rng h1 h2])
+
 end NANO.C.Proofs
