@@ -639,13 +639,13 @@ theorem sos_err5_exs (m : Mem) (bd infoPtr size off segLen nscan width height ch
   have hl02b : s2b.locals 0 = some (.ptr bd 0) := by rw [hlocs2b, hlocs2a]; exact hl02
   have hl32b : s2b.locals 3 = some (.int sosU64 (off + 2)) := by rw [hlocs2b]; exact hl32a
   have hl22b : s2b.locals 2 = some (.ptr infoPtr 0) := by rw [hlocs2b]; exact hl22a
-  have hmem2bD : s2b.mem bd = some d := by rw [hmem2b, hmem2a, hmem2]
+  have hmem2bD : s2b.mem bd = some d := by rw [hmem2b, hmem2a, hmem2, hm]
   have hidx2 : EvE Gen.prog s2b (.index (.var 0) (.var 3) 1) (.ptr bd (off + 2)) := by
     refine EvE.index (EvE.var hl02b) (EvE.var hl32b) ?_
     simp [ptrAddN, hmem2bD]
     omega
   have hnsE : EvE Gen.prog s2b (.load (.int sosU8) (.index (.var 0) (.var 3) 1))
-      (.int sosU8 nscan) := sos_load_u8_at hidx2 hmem2bD hnsslice (by omega) hns8
+      (.int sosU8 nscan) := EvE.load hidx2 (jhLoadU8 hmem2bD hnsslice (by omega) hns8)
   let s3 : State := { s2b with locals := s2b.locals.upd 5 (.int sosU8 nscan) }
   have hset5 : ExS Gen.prog s2b sosSetNscan .normal s3 := by
     dsimp [sosSetNscan]
@@ -665,11 +665,366 @@ theorem sos_err5_exs (m : Mem) (bd infoPtr size off segLen nscan width height ch
       (ExS.seq hg4 (ExS.seq hset5 (ExS.seq_ret hg5))))))
   · refine ⟨?_, ?_, ?_⟩
     · rw [hmem4, hmem3I]
-      rfl
-    · rw [hro4, show s4.ro = s3.ro from rfl]
+    · rw [hro4]
+      change s3.ro = false
       rw [show s3.ro = s2b.ro from rfl, hro2b, hro2a, hro2]
     · intro j hj
-      rw [hmem4, show s4.mem = s3.mem from rfl, show s3.mem = s2b.mem from rfl,
-        hmem2b, hmem2a, hmem2]
+      rw [hmem4, show s3.mem = s2b.mem from rfl, hmem2b, hmem2a, hmem2]
+
+/-! ### Spectral-selection gate (error 9) -/
+
+theorem sos_gate9_true_exs (s : State) (bd sp : Nat) (d : List UInt8)
+    (b0 b1 b2 : Nat)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl8 : s.locals 8 = some (.int sosU64 sp))
+    (hmem : s.mem bd = some d) (hsp64 : sp + 2 < 18446744073709551616)
+    (hlenD : sp + 3 ≤ d.length)
+    (hsl0 : (d.drop sp).take 1 = [b0.toUInt8]) (hb08 : b0 < 256)
+    (hsl1 : (d.drop (sp + 1)).take 1 = [b1.toUInt8]) (hb18 : b1 < 256)
+    (hsl2 : (d.drop (sp + 2)).take 1 = [b2.toUInt8]) (hb28 : b2 < 256)
+    (hbad : b0 ≠ 0 ∨ b1 ≠ 63 ∨ b2 ≠ 0) :
+    ∃ s', ExS Gen.prog s sosGate9 (.ret (some (.int sosI32 9))) s' ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro ∧ s'.locals = s.locals := by
+  have hptr0 : EvE Gen.prog s (.index (.var 0) (.var 8) 1) (.ptr bd sp) := by
+    refine EvE.index (EvE.var hl0) (EvE.var hl8) ?_
+    simp [ptrAddN, hmem]
+    omega
+  have hptr1 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 1)))) 1) (.ptr bd (sp + 1)) := by
+    have hc1 : EvE Gen.prog s (.cast sosU64 (.const (.int sosU32 1))) (.int sosU64 1) :=
+      EvE.cast (EvE.const _) (sos_cast_u32_u64 1 (by omega))
+    have haddr : EvE Gen.prog s
+        (.bin .add (some sosU64) (.var 8) (.cast sosU64 (.const (.int sosU32 1))))
+        (.int sosU64 (sp + 1)) := by
+      exact EvE.bin (EvE.var hl8) hc1 (by rw [bin_u64_add sp 1]; omega)
+    refine EvE.index (EvE.var hl0) haddr ?_
+    simp [ptrAddN, hmem]
+    omega
+  have hptr2 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 2)))) 1) (.ptr bd (sp + 2)) := by
+    have hc2 : EvE Gen.prog s (.cast sosU64 (.const (.int sosU32 2))) (.int sosU64 2) :=
+      EvE.cast (EvE.const _) (sos_cast_u32_u64 2 (by omega))
+    have haddr : EvE Gen.prog s
+        (.bin .add (some sosU64) (.var 8) (.cast sosU64 (.const (.int sosU32 2))))
+        (.int sosU64 (sp + 2)) := by
+      exact EvE.bin (EvE.var hl8) hc2 (by rw [bin_u64_add sp 2]; omega)
+    refine EvE.index (EvE.var hl0) haddr ?_
+    simp [ptrAddN, hmem]
+    omega
+  have hb0E : EvE Gen.prog s (.load (.int sosU8) (.index (.var 0) (.var 8) 1))
+      (.int sosU8 b0) := EvE.load hptr0 (jhLoadU8 hmem hsl0 (by omega) hb08)
+  have hb1E : EvE Gen.prog s (.load (.int sosU8)
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 1)))) 1)) (.int sosU8 b1) :=
+    EvE.load hptr1 (jhLoadU8 hmem hsl1 (by omega) hb18)
+  have hb2E : EvE Gen.prog s (.load (.int sosU8)
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 2)))) 1)) (.int sosU8 b2) :=
+    EvE.load hptr2 (jhLoadU8 hmem hsl2 (by omega) hb28)
+  have hne0 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.index (.var 0) (.var 8) 1)))
+        (.const (.int sosU32 0))) (boolVal (decide (b0 ≠ 0))) := by
+    exact EvE.bin (EvE.cast hb0E (sos_cast_u8_u32 b0 hb08)) (EvE.const _) (by rw [bin_u32_ne])
+  have hne1 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+        (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+          (.cast sosU64 (.const (.int sosU32 1)))) 1))) (.const (.int sosU32 63)))
+      (boolVal (decide (b1 ≠ 63))) := by
+    exact EvE.bin (EvE.cast hb1E (sos_cast_u8_u32 b1 hb18)) (EvE.const _) (by rw [bin_u32_ne])
+  have hne2 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+        (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+          (.cast sosU64 (.const (.int sosU32 2)))) 1))) (.const (.int sosU32 0)))
+      (boolVal (decide (b2 ≠ 0))) := by
+    exact EvE.bin (EvE.cast hb2E (sos_cast_u8_u32 b2 hb28)) (EvE.const _) (by rw [bin_u32_ne])
+  -- assemble the nested `lor`
+  have hg : EvE Gen.prog s
+      (.lor (.lor
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.index (.var 0) (.var 8) 1)))
+          (.const (.int sosU32 0)))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+          (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+            (.cast sosU64 (.const (.int sosU32 1)))) 1))) (.const (.int sosU32 63))))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+          (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+            (.cast sosU64 (.const (.int sosU32 2)))) 1))) (.const (.int sosU32 0))))
+      (boolVal true) := by
+    by_cases hb0 : b0 = 0
+    · by_cases hb1 : b1 = 63
+      · have hb2ne : b2 ≠ 0 := by
+          rcases hbad with h0 | hrest
+          · omega
+          · rcases hrest with h1 | h2
+            · omega
+            · exact h2
+        have hinner : EvE Gen.prog s
+            (.lor
+              (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.index (.var 0) (.var 8) 1)))
+                (.const (.int sosU32 0)))
+              (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+                (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+                  (.cast sosU64 (.const (.int sosU32 1)))) 1))) (.const (.int sosU32 63))))
+            (boolVal false) :=
+          EvE.lor_false hne0 (sos_truthy_decide_not (b0 ≠ 0) (by omega)) hne1
+            (sos_truthy_decide_not (b1 ≠ 63) (by omega))
+        exact EvE.lor_false hinner (truthy_boolVal false) hne2
+          (sos_truthy_decide (b2 ≠ 0) hb2ne)
+      · have hb1ne : b1 ≠ 63 := hb1
+        have hinner' := EvE.lor_false hne0 (sos_truthy_decide_not (b0 ≠ 0) (by omega))
+          hne1 (sos_truthy_decide (b1 ≠ 63) hb1ne)
+        exact EvE.lor_true hinner' (truthy_boolVal true)
+    · exact EvE.lor_true (EvE.lor_true hne0 (sos_truthy_decide (b0 ≠ 0) hb0)) (truthy_boolVal true)
+  refine ⟨s, ?_, rfl, rfl, rfl⟩
+  dsimp [sosGate9]
+  exact ExS.ite hg (truthy_boolVal true) (ExS.ret (EvE.const _))
+
+/-! ### Restart gate (error 10) -/
+
+theorem sos_gate10_true_exs (s : State) (infoPtr : Nat) (blk : List UInt8)
+    (restart : Nat) (haveRestart : Bool)
+    (hl2 : s.locals 2 = some (.ptr infoPtr 0))
+    (hmem : s.mem infoPtr = some blk) (hlen : blk.length = 3328)
+    (hrSlice : (blk.drop 16).take 2 = encodeLE 2 restart) (hr16 : restart < 65536)
+    (hhrSlice : (blk.drop 3322).take 1 = [((if haveRestart then 1 else 0 : Nat)).toUInt8])
+    (hbad : haveRestart = true ∧ restart ≠ 0) :
+    ∃ s', ExS Gen.prog s sosGate10 (.ret (some (.int sosI32 10))) s' ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro ∧ s'.locals = s.locals := by
+  have hhrE : EvE Gen.prog s (.load (.int sosU8) (.field (.var 2) 3322))
+      (.int sosU8 (if haveRestart then 1 else 0)) :=
+    EvE.load (sos_field s infoPtr 3322 blk hl2 hmem (by omega))
+      (jhLoadU8 hmem hhrSlice (by omega)
+        (by by_cases h : haveRestart <;> simp [h]))
+  have hrE : EvE Gen.prog s (.load (.int sosU16) (.field (.var 2) 16))
+      (.int sosU16 restart) :=
+    EvE.load (sos_field s infoPtr 16 blk hl2 hmem (by omega))
+      (jhLoadU16 hmem hrSlice (by omega) hr16)
+  have hneHr : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.field (.var 2) 3322)))
+        (.const (.int sosU32 0))) (boolVal true) := by
+    have hc : EvE Gen.prog s (.cast sosU32 (.load (.int sosU8) (.field (.var 2) 3322)))
+        (.int sosU32 (if haveRestart then 1 else 0)) :=
+      EvE.cast hhrE (sos_cast_u8_u32 (if haveRestart then 1 else 0)
+        (by by_cases h : haveRestart <;> simp [h]))
+    exact EvE.bin hc (EvE.const _) (by rw [bin_u32_ne]; simp [hbad.1])
+  have hneR : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU16) (.field (.var 2) 16)))
+        (.const (.int sosU32 0))) (boolVal true) := by
+    have hc : EvE Gen.prog s (.cast sosU32 (.load (.int sosU16) (.field (.var 2) 16)))
+        (.int sosU32 restart) := EvE.cast hrE (sos_cast_u16_u32 restart hr16)
+    exact EvE.bin hc (EvE.const _) (by rw [bin_u32_ne]; simp [hbad.2])
+  have hg : EvE Gen.prog s
+      (.land
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.field (.var 2) 3322)))
+          (.const (.int sosU32 0)))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU16) (.field (.var 2) 16)))
+          (.const (.int sosU32 0)))) (boolVal true) :=
+    EvE.land_true hneHr (truthy_boolVal true) hneR (truthy_boolVal true)
+  refine ⟨s, ?_, rfl, rfl, rfl⟩
+  dsimp [sosGate10]
+  exact ExS.ite hg (truthy_boolVal true) (ExS.ret (EvE.const _))
+
+/-! ### SOS-header budget gate (continuing past error 7) -/
+
+theorem sos_budget_exs (s : State) (segLen nscan : Nat)
+    (hl4 : s.locals 4 = some (.int sosU16 segLen))
+    (hl5 : s.locals 5 = some (.int sosU8 nscan))
+    (hseg_lt : segLen < 65536) (hns8 : nscan < 256)
+    (hgood : 1 + nscan * 2 + 3 ≤ segLen - 2) :
+    ∃ s', ExS Gen.prog s (.seq sosSetNeed sosGate7) .normal s' ∧
+      s'.locals 6 = some (.int sosU64 (1 + nscan * 2 + 3)) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro ∧
+      (∀ j, j ≠ 6 → s'.locals j = s.locals j) := by
+  let needed := 1 + nscan * 2 + 3
+  have hneed64 : needed < 18446744073709551616 := by dsimp [needed]; omega
+  have hc1 : EvE Gen.prog s (.cast sosU64 (.const (.int sosU32 1))) (.int sosU64 1) :=
+    EvE.cast (EvE.const _) (sos_cast_u32_u64 1 (by omega))
+  have hc2 : EvE Gen.prog s (.cast sosU64 (.const (.int sosU32 2))) (.int sosU64 2) :=
+    EvE.cast (EvE.const _) (sos_cast_u32_u64 2 (by omega))
+  have hc3 : EvE Gen.prog s (.cast sosU64 (.const (.int sosU32 3))) (.int sosU64 3) :=
+    EvE.cast (EvE.const _) (sos_cast_u32_u64 3 (by omega))
+  have hc5 : EvE Gen.prog s (.cast sosU64 (.var 5)) (.int sosU64 nscan) :=
+    EvE.cast (EvE.var hl5) (by
+      simp [evalCast, IntTy.modulus,
+        Nat.mod_eq_of_lt (by omega : nscan < 18446744073709551616)])
+  have hmul : EvE Gen.prog s
+      (.bin .mul (some sosU64) (.cast sosU64 (.var 5))
+        (.cast sosU64 (.const (.int sosU32 2)))) (.int sosU64 (nscan * 2)) :=
+    EvE.bin hc5 hc2 (by rw [bin_u64_mul nscan 2 (by omega)])
+  have hadd1 : EvE Gen.prog s
+      (.bin .add (some sosU64) (.cast sosU64 (.const (.int sosU32 1)))
+        (.bin .mul (some sosU64) (.cast sosU64 (.var 5))
+          (.cast sosU64 (.const (.int sosU32 2))))) (.int sosU64 (1 + nscan * 2)) :=
+    EvE.bin hc1 hmul (by rw [bin_u64_add 1 (nscan * 2)]; omega)
+  have hadd2 : EvE Gen.prog s
+      (.bin .add (some sosU64)
+        (.bin .add (some sosU64) (.cast sosU64 (.const (.int sosU32 1)))
+          (.bin .mul (some sosU64) (.cast sosU64 (.var 5))
+            (.cast sosU64 (.const (.int sosU32 2)))))
+        (.cast sosU64 (.const (.int sosU32 3)))) (.int sosU64 needed) := by
+    dsimp [needed]
+    exact EvE.bin hadd1 hc3 (by rw [bin_u64_add (1 + nscan * 2) 3]; omega)
+  let s1 : State := { s with locals := s.locals.upd 6 (.int sosU64 needed) }
+  have hset : ExS Gen.prog s sosSetNeed .normal s1 := by
+    dsimp [sosSetNeed]
+    exact ExS.set hadd2
+  have hl6 : s1.locals 6 = some (.int sosU64 needed) := by simp [s1, Locals.upd]
+  have hc4u64 : EvE Gen.prog s1 (.cast sosU64 (.var 4)) (.int sosU64 segLen) :=
+    EvE.cast (EvE.var hl4) (u16_u64_cast segLen hseg_lt)
+  have hc2' : EvE Gen.prog s1 (.cast sosU64 (.const (.int sosU32 2))) (.int sosU64 2) :=
+    EvE.cast (EvE.const _) (sos_cast_u32_u64 2 (by omega))
+  have hsub : EvE Gen.prog s1
+      (.bin .sub (some sosU64) (.cast sosU64 (.var 4))
+        (.cast sosU64 (.const (.int sosU32 2)))) (.int sosU64 (segLen - 2)) :=
+    EvE.bin hc4u64 hc2' (by rw [bin_u64_sub segLen 2 (by omega)])
+  have hlt : EvE Gen.prog s1
+      (.bin .lt (some sosU64)
+        (.bin .sub (some sosU64) (.cast sosU64 (.var 4))
+          (.cast sosU64 (.const (.int sosU32 2)))) (.var 6)) (boolVal false) := by
+    have h := EvE.bin hsub (EvE.var hl6) (by rw [bin_u64_lt])
+    rw [show decide (segLen - 2 < needed) = false from
+      decide_eq_false (by dsimp [needed] at hgood ⊢; omega)] at h
+    exact h
+  have hg7 : ExS Gen.prog s1 sosGate7 .normal s1 := by
+    dsimp [sosGate7]
+    exact ExS.ite hlt (truthy_boolVal false) ExS.skip
+  refine ⟨s1, ExS.seq hset hg7, hl6, rfl, rfl, ?_⟩
+  intro j hj
+  simp [s1, Locals.upd, hj]
+
+/-! ### Spectral gate, continuing past error 9 -/
+
+theorem sos_gate9_false_exs (s : State) (bd sp : Nat) (d : List UInt8)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl8 : s.locals 8 = some (.int sosU64 sp))
+    (hmem : s.mem bd = some d) (hsp64 : sp + 2 < 18446744073709551616)
+    (hlenD : sp + 3 ≤ d.length)
+    (hsl0 : (d.drop sp).take 1 = [(0 : Nat).toUInt8])
+    (hsl1 : (d.drop (sp + 1)).take 1 = [(63 : Nat).toUInt8])
+    (hsl2 : (d.drop (sp + 2)).take 1 = [(0 : Nat).toUInt8]) :
+    ∃ s', ExS Gen.prog s sosGate9 .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
+      s'.locals = s.locals := by
+  have hptr0 : EvE Gen.prog s (.index (.var 0) (.var 8) 1) (.ptr bd sp) := by
+    refine EvE.index (EvE.var hl0) (EvE.var hl8) ?_
+    simp [ptrAddN, hmem]
+    omega
+  have haddr1 : EvE Gen.prog s
+      (.bin .add (some sosU64) (.var 8) (.cast sosU64 (.const (.int sosU32 1))))
+      (.int sosU64 (sp + 1)) := by
+    exact EvE.bin (EvE.var hl8) (EvE.cast (EvE.const _) (sos_cast_u32_u64 1 (by omega)))
+      (by rw [bin_u64_add sp 1]; omega)
+  have hptr1 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 1)))) 1) (.ptr bd (sp + 1)) := by
+    refine EvE.index (EvE.var hl0) haddr1 ?_
+    simp [ptrAddN, hmem]
+    omega
+  have haddr2 : EvE Gen.prog s
+      (.bin .add (some sosU64) (.var 8) (.cast sosU64 (.const (.int sosU32 2))))
+      (.int sosU64 (sp + 2)) := by
+    exact EvE.bin (EvE.var hl8) (EvE.cast (EvE.const _) (sos_cast_u32_u64 2 (by omega)))
+      (by rw [bin_u64_add sp 2]; omega)
+  have hptr2 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 2)))) 1) (.ptr bd (sp + 2)) := by
+    refine EvE.index (EvE.var hl0) haddr2 ?_
+    simp [ptrAddN, hmem]
+    omega
+  have hb0E : EvE Gen.prog s (.load (.int sosU8) (.index (.var 0) (.var 8) 1))
+      (.int sosU8 0) := EvE.load hptr0 (jhLoadU8 hmem hsl0 (by omega) (by omega))
+  have hb1E : EvE Gen.prog s (.load (.int sosU8)
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 1)))) 1)) (.int sosU8 63) :=
+    EvE.load hptr1 (jhLoadU8 hmem hsl1 (by omega) (by omega))
+  have hb2E : EvE Gen.prog s (.load (.int sosU8)
+      (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+        (.cast sosU64 (.const (.int sosU32 2)))) 1)) (.int sosU8 0) :=
+    EvE.load hptr2 (jhLoadU8 hmem hsl2 (by omega) (by omega))
+  have hne0 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.index (.var 0) (.var 8) 1)))
+        (.const (.int sosU32 0))) (boolVal false) := by
+    exact EvE.bin (EvE.cast hb0E (sos_cast_u8_u32 0 (by omega))) (EvE.const _) (by
+      rw [bin_u32_ne]; simp)
+  have hne1 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+        (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+          (.cast sosU64 (.const (.int sosU32 1)))) 1))) (.const (.int sosU32 63)))
+      (boolVal false) := by
+    exact EvE.bin (EvE.cast hb1E (sos_cast_u8_u32 63 (by omega))) (EvE.const _) (by
+      rw [bin_u32_ne]; simp)
+  have hne2 : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+        (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+          (.cast sosU64 (.const (.int sosU32 2)))) 1))) (.const (.int sosU32 0)))
+      (boolVal false) := by
+    exact EvE.bin (EvE.cast hb2E (sos_cast_u8_u32 0 (by omega))) (EvE.const _) (by
+      rw [bin_u32_ne]; simp)
+  have hg : EvE Gen.prog s
+      (.lor (.lor
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.index (.var 0) (.var 8) 1)))
+          (.const (.int sosU32 0)))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+          (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+            (.cast sosU64 (.const (.int sosU32 1)))) 1))) (.const (.int sosU32 63))))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8)
+          (.index (.var 0) (.bin .add (some sosU64) (.var 8)
+            (.cast sosU64 (.const (.int sosU32 2)))) 1))) (.const (.int sosU32 0))))
+      (boolVal false) := by
+    exact EvE.lor_false
+      (EvE.lor_false hne0 (truthy_boolVal false) hne1 (truthy_boolVal false))
+      (truthy_boolVal false) hne2 (truthy_boolVal false)
+  refine ⟨s, ?_, rfl, rfl, rfl⟩
+  dsimp [sosGate9]
+  exact ExS.ite hg (truthy_boolVal false) ExS.skip
+
+/-! ### Restart gate, continuing past error 10 -/
+
+theorem sos_gate10_false_exs (s : State) (infoPtr : Nat) (blk : List UInt8)
+    (restart : Nat) (haveRestart : Bool)
+    (hl2 : s.locals 2 = some (.ptr infoPtr 0))
+    (hmem : s.mem infoPtr = some blk) (hlen : blk.length = 3328)
+    (hrSlice : (blk.drop 16).take 2 = encodeLE 2 restart) (hr16 : restart < 65536)
+    (hhrSlice : (blk.drop 3322).take 1 = [((if haveRestart then 1 else 0 : Nat)).toUInt8])
+    (hbad : haveRestart = false ∨ restart = 0) :
+    ∃ s', ExS Gen.prog s sosGate10 .normal s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro ∧
+      s'.locals = s.locals := by
+  have hhrE : EvE Gen.prog s (.load (.int sosU8) (.field (.var 2) 3322))
+      (.int sosU8 (if haveRestart then 1 else 0)) :=
+    EvE.load (sos_field s infoPtr 3322 blk hl2 hmem (by omega))
+      (jhLoadU8 hmem hhrSlice (by omega) (by by_cases h : haveRestart <;> simp [h]))
+  have hrE : EvE Gen.prog s (.load (.int sosU16) (.field (.var 2) 16))
+      (.int sosU16 restart) :=
+    EvE.load (sos_field s infoPtr 16 blk hl2 hmem (by omega))
+      (jhLoadU16 hmem hrSlice (by omega) hr16)
+  have hr8 : (if haveRestart then 1 else 0 : Nat) < 256 := by
+    by_cases h : haveRestart <;> simp [h]
+  have hneHr : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.field (.var 2) 3322)))
+        (.const (.int sosU32 0))) (boolVal (decide ((if haveRestart then 1 else 0 : Nat) ≠ 0))) := by
+    exact EvE.bin (EvE.cast hhrE (sos_cast_u8_u32 (if haveRestart then 1 else 0) hr8))
+      (EvE.const _) (by rw [bin_u32_ne])
+  have hneR : EvE Gen.prog s
+      (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU16) (.field (.var 2) 16)))
+        (.const (.int sosU32 0))) (boolVal (decide (restart ≠ 0))) := by
+    exact EvE.bin (EvE.cast hrE (sos_cast_u16_u32 restart hr16)) (EvE.const _)
+      (by rw [bin_u32_ne])
+  have hg : EvE Gen.prog s
+      (.land
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU8) (.field (.var 2) 3322)))
+          (.const (.int sosU32 0)))
+        (.bin .ne (some sosU32) (.cast sosU32 (.load (.int sosU16) (.field (.var 2) 16)))
+          (.const (.int sosU32 0)))) (boolVal false) := by
+    by_cases hhr : haveRestart = false
+    · exact EvE.land_false hneHr (by simp [truthy, boolVal, hhr])
+    · have hr : restart = 0 := by
+        rcases hbad with hhr' | hr'
+        · contradiction
+        · exact hr'
+      exact EvE.land_true hneHr (by simp [truthy, boolVal, hhr]) hneR
+        (by simp [truthy, boolVal, hr])
+  refine ⟨s, ?_, rfl, rfl, rfl⟩
+  dsimp [sosGate10]
+  exact ExS.ite hg (truthy_boolVal false) ExS.skip
 
 end NANO.C.Proofs
