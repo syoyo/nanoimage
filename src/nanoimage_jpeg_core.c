@@ -206,19 +206,208 @@ int ni_jpeg_extend(uint32_t v, unsigned bits) {
   return (int)v;
 }
 
-/* Parse JPEG markers up to the SOS header, filling ni_jpeg_info (DQT/SOF0/DHT/
- * DRI/reject non-baseline), and record scan_offset = entropy data start. The
- * entropy decode (Huffman/IDCT/MCU) is a separate core function. */
-int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
-  size_t off;
-  int saw_sof = 0;
+/* JPEG marker parsers.  Split out of `ni_jpeg_header` so each segment has its
+ * own small translated function (the proof then composes small refinements). */
+static int ni_jpeg_header_dqt(const uint8_t *bytes, ni_jpeg_info *info,
+                              size_t off, size_t sdl) {
+  size_t p = 0u;
+  while (p < sdl) {
+    uint8_t info_byte;
+    uint8_t precision;
+    uint8_t table_id;
+    size_t i;
+    if ((p + 1u) > sdl) {
+      return NI_JPEG_ERR_TRUNC_DQT;
+    }
+    info_byte = bytes[off + p];
+    p++;
+    precision = (uint8_t)(info_byte >> 4u);
+    table_id = (uint8_t)(info_byte & 0x0Fu);
+    if ((table_id > 3u) || (precision != 0u)) {
+      return NI_JPEG_ERR_QUANT_PRECISION;
+    }
+    if ((p + 64u) > sdl) {
+      return NI_JPEG_ERR_TRUNC_DQT_VALUES;
+    }
+    for (i = 0u; i < 64u; i++) {
+      info->quant[table_id][i] = bytes[off + p + i];
+    }
+    info->have_quant[table_id] = 1;
+    p += 64u;
+  }
+  return NI_JPEG_OK;
+}
 
-  if ((bytes == NULL) || (info == NULL)) {
-    return NI_JPEG_ERR_SOI;
+static int ni_jpeg_header_sof(const uint8_t *bytes, ni_jpeg_info *info,
+                              size_t off, size_t sdl) {
+  uint8_t i;
+  uint8_t mh = 1u;
+  uint8_t mv = 1u;
+  if (sdl < 6u) {
+    return NI_JPEG_ERR_TRUNC_SOF;
   }
-  if ((size < 4u) || (bytes[0] != 0xFFu) || (bytes[1] != 0xD8u)) {
-    return NI_JPEG_ERR_SOI;
+  info->precision = bytes[off];
+  info->height = ni_read_u16be(&bytes[off + 1u]);
+  info->width = ni_read_u16be(&bytes[off + 3u]);
+  info->ncomp = bytes[off + 5u];
+  if ((info->precision != 8u) || (info->width == 0u) || (info->height == 0u)) {
+    return NI_JPEG_ERR_SOF_PRECISION;
   }
+  if ((info->ncomp != 1u) && (info->ncomp != 3u)) {
+    return NI_JPEG_ERR_COMP_COUNT;
+  }
+  if (sdl < (size_t)(6u + 3u * info->ncomp)) {
+    return NI_JPEG_ERR_TRUNC_SOF_COMP;
+  }
+  for (i = 0u; i < info->ncomp; i++) {
+    info->sof_id[i] = bytes[off + 6u + i * 3u];
+    info->sof_h[i] = (uint8_t)(bytes[off + 7u + i * 3u] >> 4u);
+    info->sof_v[i] = (uint8_t)(bytes[off + 7u + i * 3u] & 0x0Fu);
+    info->sof_q[i] = bytes[off + 8u + i * 3u];
+    if ((info->sof_q[i] > 3u) || (info->sof_h[i] == 0u) || (info->sof_v[i] == 0u) ||
+        (info->sof_h[i] > 2u) || (info->sof_v[i] > 2u)) {
+      return NI_JPEG_ERR_SAMPLING;
+    }
+    if (info->sof_h[i] > mh) {
+      mh = info->sof_h[i];
+    }
+    if (info->sof_v[i] > mv) {
+      mv = info->sof_v[i];
+    }
+  }
+  info->max_h = mh;
+  info->max_v = mv;
+  if (info->channels == 0u) {
+    info->channels = info->ncomp;
+  }
+  return NI_JPEG_OK;
+}
+
+static int ni_jpeg_header_dht(const uint8_t *bytes, ni_jpeg_info *info,
+                              size_t off, size_t sdl) {
+  size_t p = 0u;
+  while (p < sdl) {
+    uint8_t hinfo;
+    uint8_t cls;
+    uint8_t id;
+    unsigned count = 0u;
+    int i;
+    uint8_t idx;
+    int code = 0;
+    unsigned k = 0u;
+    if ((p + 17u) > sdl) {
+      return NI_JPEG_ERR_TRUNC_DHT;
+    }
+    hinfo = bytes[off + p];
+    p++;
+    cls = (uint8_t)(hinfo >> 4u);
+    id = (uint8_t)(hinfo & 0x0Fu);
+    if ((id > 3u) || (cls > 1u)) {
+      return NI_JPEG_ERR_DHT_CLASS;
+    }
+    idx = (uint8_t)(cls * 4u + id);
+    for (i = 0; i < 16; i++) {
+      info->huff_bits[idx][i] = bytes[off + p + (size_t)i];
+      count += (unsigned)info->huff_bits[idx][i];
+    }
+    p += 16u;
+    if ((count == 0u) || (count > 256u)) {
+      return NI_JPEG_ERR_DHT_COUNT;
+    }
+    if ((p + (size_t)count) > sdl) {
+      return NI_JPEG_ERR_TRUNC_DHT_VALUES;
+    }
+    for (i = 0; i < (int)count; i++) {
+      info->huff_vals[idx][i] = bytes[off + p + (size_t)i];
+    }
+    p += (size_t)count;
+    for (i = 1; i <= 16; i++) {
+      if (info->huff_bits[idx][i - 1] == 0u) {
+        info->huff_min[idx][i] = 0u;
+        info->huff_max[idx][i] = 0xFFFFu;
+        info->huff_ptr[idx][i] = -1;
+      } else {
+        info->huff_ptr[idx][i] = (int16_t)k;
+        info->huff_min[idx][i] = (uint16_t)code;
+        code += (int)info->huff_bits[idx][i - 1] - 1;
+        info->huff_max[idx][i] = (uint16_t)code;
+        code++;
+        k += (unsigned)info->huff_bits[idx][i - 1];
+      }
+      code <<= 1;
+    }
+    info->huff_max[idx][17] = 0xFFFFu;
+    info->have_huff[idx] = 1;
+  }
+  return NI_JPEG_OK;
+}
+
+static int ni_jpeg_header_sos(const uint8_t *bytes, size_t size,
+                              ni_jpeg_info *info, size_t off) {
+  uint16_t seg_len;
+  uint8_t nscan;
+  size_t sos_needed;
+  uint8_t c;
+  size_t spectral_off;
+  if ((off + 2u) > size) {
+    return NI_JPEG_ERR_TRUNCATED;
+  }
+  seg_len = ni_read_u16be(&bytes[off]);
+  off += 2u;
+  if ((seg_len < 6u) || ((off + (size_t)seg_len - 2u) > size)) {
+    return NI_JPEG_ERR_SEG_LENGTH;
+  }
+  if ((info->width == 0u) || (info->height == 0u) ||
+      !((info->channels == 1u) || (info->channels == 3u))) {
+    return NI_JPEG_ERR_SOF_LAYOUT;
+  }
+  nscan = bytes[off];
+  if ((nscan != info->channels) || ((nscan != 1u) && (nscan != 3u))) {
+    return NI_JPEG_ERR_SCAN_COUNT;
+  }
+  sos_needed = 1u + (size_t)nscan * 2u + 3u;
+  if (((size_t)seg_len - 2u) < sos_needed) {
+    return NI_JPEG_ERR_SOS_HEADER;
+  }
+  for (c = 0u; c < nscan; c++) {
+    uint8_t comp_id = bytes[off + 1u + (size_t)c * 2u];
+    uint8_t selector = bytes[off + 2u + (size_t)c * 2u];
+    uint8_t td = (uint8_t)(selector >> 4u);
+    uint8_t ta = (uint8_t)(selector & 0x0Fu);
+    uint8_t sof_idx = 255u;
+    uint8_t i;
+    for (i = 0u; i < info->ncomp; i++) {
+      if (info->sof_id[i] == comp_id) {
+        sof_idx = i;
+        break;
+      }
+    }
+    if ((sof_idx == 255u) || (td > 3u) || (ta > 3u) || (info->have_huff[td] == 0u) ||
+        (info->have_huff[4u + ta] == 0u) || (info->have_quant[info->sof_q[sof_idx]] == 0u)) {
+      return NI_JPEG_ERR_SELECTORS;
+    }
+    info->scan_comp[c] = sof_idx;
+    info->scan_dc[c] = td;
+    info->scan_ac[c] = ta;
+  }
+  spectral_off = off + 1u + (size_t)nscan * 2u;
+  if ((bytes[spectral_off] != 0u) || (bytes[spectral_off + 1u] != 63u) ||
+      (bytes[spectral_off + 2u] != 0u)) {
+    return NI_JPEG_ERR_SPECTRAL;
+  }
+  off += (size_t)seg_len - 2u;
+  if ((info->have_restart != 0u) && (info->restart != 0u)) {
+    return NI_JPEG_ERR_RESTART;
+  }
+  info->nscan = nscan;
+  info->channels = nscan;
+  info->scan_offset = off;
+  return NI_JPEG_OK;
+}
+
+/* Walk markers up to the SOS header, filling the info struct. */
+static int ni_jpeg_header_walk(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
+  size_t off;
   off = 2u;
   while ((off + 1u) < size) {
     uint8_t marker;
@@ -234,73 +423,17 @@ int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
       break;
     }
     if (marker == 0xDAu) {
-      uint16_t seg_len;
-      uint8_t nscan;
-      size_t sos_needed;
-      uint8_t c;
-      size_t spectral_off;
-      if ((off + 2u) > size) {
-        return NI_JPEG_ERR_TRUNCATED;
-      }
-      seg_len = ni_read_u16be(&bytes[off]);
-      off += 2u;
-      if ((seg_len < 6u) || ((off + (size_t)seg_len - 2u) > size)) {
-        return NI_JPEG_ERR_SEG_LENGTH;
-      }
-      if ((info->width == 0u) || (info->height == 0u) ||
-          !((info->channels == 1u) || (info->channels == 3u))) {
-        return NI_JPEG_ERR_SOF_LAYOUT;
-      }
-      nscan = bytes[off];
-      if ((nscan != info->channels) || ((nscan != 1u) && (nscan != 3u))) {
-        return NI_JPEG_ERR_SCAN_COUNT;
-      }
-      sos_needed = 1u + (size_t)nscan * 2u + 3u;
-      if (((size_t)seg_len - 2u) < sos_needed) {
-        return NI_JPEG_ERR_SOS_HEADER;
-      }
-      for (c = 0u; c < nscan; c++) {
-        uint8_t comp_id = bytes[off + 1u + (size_t)c * 2u];
-        uint8_t selector = bytes[off + 2u + (size_t)c * 2u];
-        uint8_t td = (uint8_t)(selector >> 4u);
-        uint8_t ta = (uint8_t)(selector & 0x0Fu);
-        uint8_t sof_idx = 255u;
-        uint8_t i;
-        for (i = 0u; i < info->ncomp; i++) {
-          if (info->sof_id[i] == comp_id) {
-            sof_idx = i;
-            break;
-          }
-        }
-        if ((sof_idx == 255u) || (td > 3u) || (ta > 3u) || (info->have_huff[td] == 0u) ||
-            (info->have_huff[4u + ta] == 0u) || (info->have_quant[info->sof_q[sof_idx]] == 0u)) {
-          return NI_JPEG_ERR_SELECTORS;
-        }
-        info->scan_comp[c] = sof_idx;
-        info->scan_dc[c] = td;
-        info->scan_ac[c] = ta;
-      }
-      spectral_off = off + 1u + (size_t)nscan * 2u;
-      if ((bytes[spectral_off] != 0u) || (bytes[spectral_off + 1u] != 63u) ||
-          (bytes[spectral_off + 2u] != 0u)) {
-        return NI_JPEG_ERR_SPECTRAL;
-      }
-      off += (size_t)seg_len - 2u;
-      if ((info->have_restart != 0u) && (info->restart != 0u)) {
-        return NI_JPEG_ERR_RESTART;
-      }
-      info->nscan = nscan;
-      info->channels = nscan;
-      info->scan_offset = off;
-      return NI_JPEG_OK;
+      int sos_rc;
+      sos_rc = ni_jpeg_header_sos(bytes, size, info, off);
+      return sos_rc;
     }
-
     if ((off + 2u) > size) {
       return NI_JPEG_ERR_TRUNCATED;
     }
     {
       uint16_t seg_len = ni_read_u16be(&bytes[off]);
       size_t sdl;
+      int rc;
       off += 2u;
       if ((seg_len < 2u) || ((off + (size_t)seg_len - 2u) > size)) {
         return NI_JPEG_ERR_SEG_LENGTH;
@@ -308,127 +441,19 @@ int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
       sdl = (size_t)seg_len - 2u;
 
       if (marker == 0xDBu) {
-        size_t p = 0u;
-        while (p < sdl) {
-          uint8_t info_byte;
-          uint8_t precision;
-          uint8_t table_id;
-          size_t i;
-          if ((p + 1u) > sdl) {
-            return NI_JPEG_ERR_TRUNC_DQT;
-          }
-          info_byte = bytes[off + p];
-          p++;
-          precision = (uint8_t)(info_byte >> 4u);
-          table_id = (uint8_t)(info_byte & 0x0Fu);
-          if ((table_id > 3u) || (precision != 0u)) {
-            return NI_JPEG_ERR_QUANT_PRECISION;
-          }
-          if ((p + 64u) > sdl) {
-            return NI_JPEG_ERR_TRUNC_DQT_VALUES;
-          }
-          for (i = 0u; i < 64u; i++) {
-            info->quant[table_id][i] = bytes[off + p + i];
-          }
-          info->have_quant[table_id] = 1;
-          p += 64u;
+        rc = ni_jpeg_header_dqt(bytes, info, off, sdl);
+        if (rc != 0) {
+          return rc;
         }
       } else if (marker == 0xC0u) {
-        uint8_t i;
-        uint8_t mh = 1u;
-        uint8_t mv = 1u;
-        if (sdl < 6u) {
-          return NI_JPEG_ERR_TRUNC_SOF;
+        rc = ni_jpeg_header_sof(bytes, info, off, sdl);
+        if (rc != 0) {
+          return rc;
         }
-        info->precision = bytes[off];
-        info->height = ni_read_u16be(&bytes[off + 1u]);
-        info->width = ni_read_u16be(&bytes[off + 3u]);
-        info->ncomp = bytes[off + 5u];
-        if ((info->precision != 8u) || (info->width == 0u) || (info->height == 0u)) {
-          return NI_JPEG_ERR_SOF_PRECISION;
-        }
-        if ((info->ncomp != 1u) && (info->ncomp != 3u)) {
-          return NI_JPEG_ERR_COMP_COUNT;
-        }
-        if (sdl < (size_t)(6u + 3u * info->ncomp)) {
-          return NI_JPEG_ERR_TRUNC_SOF_COMP;
-        }
-        for (i = 0u; i < info->ncomp; i++) {
-          info->sof_id[i] = bytes[off + 6u + i * 3u];
-          info->sof_h[i] = (uint8_t)(bytes[off + 7u + i * 3u] >> 4u);
-          info->sof_v[i] = (uint8_t)(bytes[off + 7u + i * 3u] & 0x0Fu);
-          info->sof_q[i] = bytes[off + 8u + i * 3u];
-          if ((info->sof_q[i] > 3u) || (info->sof_h[i] == 0u) || (info->sof_v[i] == 0u) ||
-              (info->sof_h[i] > 2u) || (info->sof_v[i] > 2u)) {
-            return NI_JPEG_ERR_SAMPLING;
-          }
-          if (info->sof_h[i] > mh) {
-            mh = info->sof_h[i];
-          }
-          if (info->sof_v[i] > mv) {
-            mv = info->sof_v[i];
-          }
-        }
-        info->max_h = mh;
-        info->max_v = mv;
-        if (info->channels == 0u) {
-          info->channels = info->ncomp;
-        }
-        saw_sof = 1;
       } else if (marker == 0xC4u) {
-        size_t p = 0u;
-        while (p < sdl) {
-          uint8_t hinfo;
-          uint8_t cls;
-          uint8_t id;
-          unsigned count = 0u;
-          int i;
-          uint8_t idx;
-          int code = 0;
-          unsigned k = 0u;
-          if ((p + 17u) > sdl) {
-            return NI_JPEG_ERR_TRUNC_DHT;
-          }
-          hinfo = bytes[off + p];
-          p++;
-          cls = (uint8_t)(hinfo >> 4u);
-          id = (uint8_t)(hinfo & 0x0Fu);
-          if ((id > 3u) || (cls > 1u)) {
-            return NI_JPEG_ERR_DHT_CLASS;
-          }
-          idx = (uint8_t)(cls * 4u + id);
-          for (i = 0; i < 16; i++) {
-            info->huff_bits[idx][i] = bytes[off + p + (size_t)i];
-            count += (unsigned)info->huff_bits[idx][i];
-          }
-          p += 16u;
-          if ((count == 0u) || (count > 256u)) {
-            return NI_JPEG_ERR_DHT_COUNT;
-          }
-          if ((p + (size_t)count) > sdl) {
-            return NI_JPEG_ERR_TRUNC_DHT_VALUES;
-          }
-          for (i = 0; i < (int)count; i++) {
-            info->huff_vals[idx][i] = bytes[off + p + (size_t)i];
-          }
-          p += (size_t)count;
-          for (i = 1; i <= 16; i++) {
-            if (info->huff_bits[idx][i - 1] == 0u) {
-              info->huff_min[idx][i] = 0u;
-              info->huff_max[idx][i] = 0xFFFFu;
-              info->huff_ptr[idx][i] = -1;
-            } else {
-              info->huff_ptr[idx][i] = (int16_t)k;
-              info->huff_min[idx][i] = (uint16_t)code;
-              code += (int)info->huff_bits[idx][i - 1] - 1;
-              info->huff_max[idx][i] = (uint16_t)code;
-              code++;
-              k += (unsigned)info->huff_bits[idx][i - 1];
-            }
-            code <<= 1;
-          }
-          info->huff_max[idx][17] = 0xFFFFu;
-          info->have_huff[idx] = 1;
+        rc = ni_jpeg_header_dht(bytes, info, off, sdl);
+        if (rc != 0) {
+          return rc;
         }
       } else if (marker == 0xDDu) {
         if (sdl != 2u) {
@@ -443,8 +468,24 @@ int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
       off += sdl;
     }
   }
-  (void)saw_sof;
   return NI_JPEG_ERR_NO_SCAN;
+}
+
+/* Parse JPEG markers up to the SOS header, filling ni_jpeg_info (DQT/SOF0/DHT/
+ * DRI/reject non-baseline), and record scan_offset = entropy data start. The
+ * entropy decode (Huffman/IDCT/MCU) is a separate core function. */
+int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
+  if ((bytes == NULL) || (info == NULL)) {
+    return NI_JPEG_ERR_SOI;
+  }
+  if ((size < 4u) || (bytes[0] != 0xFFu) || (bytes[1] != 0xD8u)) {
+    return NI_JPEG_ERR_SOI;
+  }
+  {
+    int rc;
+    rc = ni_jpeg_header_walk(bytes, size, info);
+    return rc;
+  }
 }
 
 /* Bit reader over the entropy-coded data (0xFF00 unstuffing), state in a

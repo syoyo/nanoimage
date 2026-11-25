@@ -96,6 +96,12 @@ FUNCTIONS = [
     "ni_jpeg_idct_finish",
     "ni_jpeg_idct_pass1",
     "ni_jpeg_idct_pass2",
+    # JPEG header segment helpers are appended to keep every existing fid stable.
+    "ni_jpeg_header_dqt",
+    "ni_jpeg_header_sof",
+    "ni_jpeg_header_dht",
+    "ni_jpeg_header_sos",
+    "ni_jpeg_header_walk",
 ]
 
 # String literals live in one read-only block at this index.

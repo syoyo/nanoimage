@@ -116,9 +116,20 @@ then `make lean-check`, then `make lean-diff`.
 
 ### B. `ni_jpeg_decode_into` / header / load refinement (after IDCT)
 
-- `ni_jpeg_br_fill` is proven; next primitives are `ni_jpeg_br_get_bits` and
-  `ni_jpeg_decode_huffman`, which build on the `jbrBlock` materialization and
-  one-step lemmas in `NiJpegBrFill.lean`.
+- Proven: `ni_jpeg_br_fill`, `ni_jpeg_br_get_bits`, full `ni_jpeg_decode_huffman`
+  (`NiJpegHuffmanTop.lean`), full `ni_jpeg_header_dqt`, DHT count/value/minmax/
+  final-store stages, SOS prologue/lookup/scan/final-store stages, the
+  `ni_jpeg_header_of_walk_exs` lift, and the decode prologue/DC/AC/block/MCU/
+  generic-loop/loops 8–7–6–5 stack plus `NiJpegColor.lean` arithmetic helpers.
+- Still deferred: full SOF component loop, DHT segment outer gate tree, SOS full
+  top composition, marker-walk induction, decode loop 4 and a concrete
+  `ni_jpeg_decode_into_exs` (current top theorem still has `hprefixEq`/`hRest`),
+  and the composed load theorem.
+- The header monolith was split into helpers fids 49–53 (`dqt/sof/dht/sos/walk`).
+  Two initializer calls had to become separate declaration + assignment
+  statements in C; otherwise MiniC runs those helpers under `ro=true` and every
+  info-store becomes `UB` (633 cdiff mismatches). After the fix `make lean-diff`
+  is back to 7200 cases, 0 mismatches.
 - `ni_jpeg_decode_into`: MCU loops (per-MCU `decode_huffman`, `br_get_bits`,
   dequant, `ni_jpeg_zigzag`, `idct_block`, upsample, YCbCr) → `jpegDecode`.
 - `ni_jpeg_header`: SOI/marker walk/DQT/SOF0/DHT/DRI/SOS → `jpegHeader`/

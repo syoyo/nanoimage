@@ -21,6 +21,9 @@ Status and the list of proven theorems: [VERIFICATION.md](VERIFICATION.md).
 | `NANO/C/Proofs/NiJpegIdct*.lean` | JPEG integer-IDCT arithmetic, bounds, accumulator loops, helper refinements, both passes, and the composed block |
 | `NANO/C/Proofs/NiPngPassSize.lean`, `NiPngCrc.lean`, `NiPngUnfilter.lean` | PNG Adam7 pass-size, CRC-32 (inner 8-round + byte loops), and in-place row unfiltering (filters 0–4) refinements |
 | `NANO/C/Proofs/NiJpegBrFill.lean` | JPEG bit-reader fill refinement: struct block materialization, one-step byte/marker evaluation, and full loop induction |
+| `NANO/C/Proofs/NiJpegBrGetBits.lean`, `NiJpegHuffman*.lean` | JPEG bit extraction and full Huffman decode refinements |
+| `NANO/C/Proofs/NiJpegDecode*.lean`, `NiJpegColor.lean` | JPEG decode prologue, DC/AC steps and loops, block/MCU composition, generic u64 loop induction, concrete loops 5–8, and YCbCr arithmetic helpers |
+| `NANO/C/Proofs/NiJpegHeader*.lean` | JPEG header SOI/EOI gates, DQT/DHT/SOS segment and loop refinements, info-block load/store helpers, top-level walk lift |
 | `CDiff.lean`, `tools/cdiff_c.c`, `tools/cdiff.py` | three-way differential driver |
 | `tools/c2lean.py` | clang-AST → MiniC translator (rejects anything outside the subset) |
 
