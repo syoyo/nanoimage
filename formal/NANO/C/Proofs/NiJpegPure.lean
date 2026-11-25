@@ -531,4 +531,31 @@ theorem ev_jpeg_cos_var {s : State} {farg parg : Expr} {f p : Nat}
   · exact EvArgs.cons hf' (EvArgs.cons hp' EvArgs.nil)
   · simpa [Gen.ni_jpeg_cos] using ni_jpeg_cos_exs s.mem true f p hf hp
 
+/-! ## IDCT value bounds (int64 range side-conditions) -/
+
+theorem jpegC_bound (f : Nat) : -4096 ≤ jpegC f ∧ jpegC f ≤ 4096 := by
+  unfold jpegC; split <;> omega
+
+theorem jpegCosTab_bounded :
+    jpegCosTab.all (fun x => decide (-4096 ≤ x ∧ x ≤ 4096)) = true := by decide
+
+theorem jpegCos_bound (f p : Nat) : -4096 ≤ jpegCos f p ∧ jpegCos f p ≤ 4096 := by
+  have hall := jpegCosTab_bounded
+  have hP : ∀ x ∈ jpegCosTab, -4096 ≤ x ∧ x ≤ 4096 := by
+    intro x hx
+    exact of_decide_eq_true (List.all_eq_true.mp hall x hx)
+  unfold jpegCos
+  rw [List.getD_eq_getElem?_getD]
+  cases h : jpegCosTab[f * 8 + p]? with
+  | none => simp
+  | some y => exact hP y (List.mem_of_getElem? h)
+
+theorem i16_toInt_bound (n : Nat) (hn : n < 65536) :
+    -32768 ≤ IntTy.toInt ⟨16, true⟩ n ∧ IntTy.toInt ⟨16, true⟩ n ≤ 32767 := by
+  unfold IntTy.toInt
+  simp only [IntTy.width, IntTy.signed, IntTy.modulus, true_and]
+  have h15 : (2 : Nat) ^ (16 - 1) = 32768 := by rfl
+  rw [h15]
+  split <;> omega
+
 end NANO.C.Proofs
