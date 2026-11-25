@@ -680,4 +680,12 @@ theorem ev_add_i32_small {s : State} {a b : Expr} {n k : Nat}
   rw [show IntTy.wrap ⟨32, true⟩ ((n : Int) + k) = n + k from
     wrap_u32_small (by omega)]
 
+/-- int64 wraps are always valid words. -/
+theorem wrap_i64_lt (z : Int) : IntTy.wrap ⟨64, true⟩ z < 18446744073709551616 := by
+  unfold IntTy.wrap
+  rw [show ((⟨64, true⟩ : IntTy).modulus : Int) = 18446744073709551616 from rfl]
+  have h0 : 0 ≤ z % 18446744073709551616 := Int.emod_nonneg _ (by omega)
+  have hlt : z % 18446744073709551616 < 18446744073709551616 := Int.emod_lt_of_pos _ (by omega)
+  omega
+
 end NANO.C.Proofs
