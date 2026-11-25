@@ -504,4 +504,89 @@ def dhtSegLoop : Stmt := .loop (.ite dhtOuterCond dhtSegBody .brk) .skip
 theorem dhtSegLoop_eq : dhtSegLoop = Gen.ni_jpeg_header_dht_loop3 := by
   rfl
 
+theorem dht_gate25_skip_exs (s : State) (p sdl : Nat)
+    (hl3 : s.locals 3 = some (.int dhtU64 sdl))
+    (hl4 : s.locals 4 = some (.int dhtU64 p))
+    (hpbound : p + 17 < 18446744073709551616) (hnot : ¬ p + 17 > sdl) : ExS Gen.prog s dhtGate25 .normal s := by
+  have h17 : EvE Gen.prog s (.cast dhtU64 (.const (.int dhtU32 17))) (.int dhtU64 17) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 17 (by omega))
+  have hadd : EvE Gen.prog s
+      (.bin .add (some dhtU64) (.var 4) (.cast dhtU64 (.const (.int dhtU32 17))))
+      (.int dhtU64 (p + 17)) :=
+    EvE.bin (EvE.var hl4) h17 (by rw [bin_u64_add]; omega)
+  have hc : EvE Gen.prog s dhtCond25 (boolVal false) :=
+    EvE.bin hadd (EvE.var hl3) (by rw [bin_u64_gt]; simp [hnot])
+  dsimp [dhtGate25]
+  exact ExS.ite hc (truthy_boolVal false) ExS.skip
+
+theorem dht_gate26_skip_exs (s : State) (cls id : Nat)
+    (hl6 : s.locals 6 = some (.int dhtU8 cls))
+    (hl7 : s.locals 7 = some (.int dhtU8 id))
+    (hcls : cls < 256) (hid : id < 256) (hnot : ¬ (id > 3 ∨ cls > 1)) :
+    ExS Gen.prog s dhtGate26 .normal s := by
+  have hclsE : EvE Gen.prog s (.cast dhtU32 (.var 6)) (.int dhtU32 cls) :=
+    EvE.cast (EvE.var hl6) (dht_seg_cast_u8_u32 hcls)
+  have hidE : EvE Gen.prog s (.cast dhtU32 (.var 7)) (.int dhtU32 id) :=
+    EvE.cast (EvE.var hl7) (dht_seg_cast_u8_u32 hid)
+  have h1 : EvE Gen.prog s
+      (.bin .gt (some dhtU32) (.cast dhtU32 (.var 7)) (.const (.int dhtU32 3)))
+      (boolVal (decide (id > 3))) :=
+    EvE.bin hidE (EvE.const _) (by rw [bin_u32_gt])
+  have h2 : EvE Gen.prog s
+      (.bin .gt (some dhtU32) (.cast dhtU32 (.var 6)) (.const (.int dhtU32 1)))
+      (boolVal (decide (cls > 1))) :=
+    EvE.bin hclsE (EvE.const _) (by rw [bin_u32_gt])
+  have hc : EvE Gen.prog s dhtCond26 (boolVal false) :=
+    EvE.lor_false h1 (dht_truthy_false (by omega)) h2 (dht_truthy_false (by omega))
+  dsimp [dhtGate26]
+  exact ExS.ite hc (truthy_boolVal false) ExS.skip
+
+theorem dht_gate27_skip_exs (s : State) (count : Nat)
+    (hl8 : s.locals 8 = some (.int dhtU32 count))
+    (hnot : ¬ (count = 0 ∨ count > 256)) :
+    ExS Gen.prog s dhtGate27 .normal s := by
+  have h1 : EvE Gen.prog s
+      (.bin .eq (some dhtU32) (.var 8) (.const (.int dhtU32 0)))
+      (boolVal (decide (count = 0))) :=
+    EvE.bin (EvE.var hl8) (EvE.const _) (by rw [bin_u32_eq])
+  have h2 : EvE Gen.prog s
+      (.bin .gt (some dhtU32) (.var 8) (.const (.int dhtU32 256)))
+      (boolVal (decide (count > 256))) :=
+    EvE.bin (EvE.var hl8) (EvE.const _) (by rw [bin_u32_gt])
+  have hc : EvE Gen.prog s dhtCond27 (boolVal false) :=
+    EvE.lor_false h1 (dht_truthy_false (by omega)) h2 (dht_truthy_false (by omega))
+  dsimp [dhtGate27]
+  exact ExS.ite hc (truthy_boolVal false) ExS.skip
+
+theorem dht_gate28_skip_exs (s : State) (p sdl count : Nat)
+    (hl3 : s.locals 3 = some (.int dhtU64 sdl))
+    (hl4 : s.locals 4 = some (.int dhtU64 p))
+    (hl8 : s.locals 8 = some (.int dhtU32 count))
+    (hcount32 : count < 4294967296)
+    (hpbound : p + count < 18446744073709551616)
+    (hnot : ¬ p + count > sdl) : ExS Gen.prog s dhtGate28 .normal s := by
+  have hc8 : EvE Gen.prog s (.cast dhtU64 (.var 8)) (.int dhtU64 count) :=
+    EvE.cast (EvE.var hl8) (u32_u64_cast count hcount32)
+  have hadd : EvE Gen.prog s
+      (.bin .add (some dhtU64) (.var 4) (.cast dhtU64 (.var 8))) (.int dhtU64 (p + count)) :=
+    EvE.bin (EvE.var hl4) hc8 (by rw [bin_u64_add]; omega)
+  have hc : EvE Gen.prog s dhtCond28 (boolVal false) :=
+    EvE.bin hadd (EvE.var hl3) (by rw [bin_u64_gt]; simp [hnot])
+  dsimp [dhtGate28]
+  exact ExS.ite hc (truthy_boolVal false) ExS.skip
+
+
+/-- The outer loop's break case: with `sdl ≤ p`, no memory is touched and the
+    loop terminates normally. -/
+theorem dht_outer_break_exs (s : State) (p sdl : Nat)
+    (hl3 : s.locals 3 = some (.int dhtU64 sdl))
+    (hl4 : s.locals 4 = some (.int dhtU64 p)) (hge : ¬ p < sdl) :
+    ExS Gen.prog s dhtSegLoop .normal s := by
+  have hc : EvE Gen.prog s dhtOuterCond (boolVal (decide (p < sdl))) :=
+    EvE.bin (EvE.var hl4) (EvE.var hl3) (by rw [bin_u64_lt])
+  have hbody : ExS Gen.prog s (.ite dhtOuterCond dhtSegBody .brk) .brk s :=
+    ExS.ite hc (dht_truthy_false hge) ExS.brk
+  rw [dhtSegLoop_eq]
+  exact ExS.loop_brk hbody
+
 end NANO.C.Proofs
