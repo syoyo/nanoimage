@@ -608,4 +608,33 @@ theorem ev_add_i64 {s : State} {a b : Expr} {na nb : Nat}
       (.int ⟨64, true⟩ (IntTy.wrap ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ na + IntTy.toInt ⟨64, true⟩ nb))) :=
   EvE.bin ha hb (by rw [bin_i64_add, arith_i64_rng h1 h2])
 
+/-- Every int64 word is the wrap of its own interpretation. -/
+theorem wrap_i64_toInt (n : Nat) (hn : n < 18446744073709551616) :
+    IntTy.wrap ⟨64, true⟩ (IntTy.toInt ⟨64, true⟩ n) = n := by
+  unfold IntTy.wrap IntTy.toInt
+  simp only [IntTy.modulus, IntTy.width, IntTy.signed, true_and]
+  have hn64 : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
+  have hn63 : (2 : Nat) ^ (64 - 1) = 9223372036854775808 := by decide
+  rw [hn64, hn63]
+  by_cases h : 9223372036854775808 ≤ n
+  · rw [if_pos h]
+    have hthis : ((n : Int) - ((18446744073709551616 : Nat) : Int)) %
+        ((18446744073709551616 : Nat) : Int) = (n : Int) := by omega
+    rw [hthis, Int.toNat_natCast]
+  · rw [if_neg h]
+    rw [Int.emod_eq_of_lt (by omega) (by omega)]
+    exact Int.toNat_natCast n
+
+/-- int64→int64 casts are the identity on representations. -/
+theorem cast_i64_id (n : Nat) (hn : n < 18446744073709551616) :
+    evalCast ⟨64, true⟩ (.int ⟨64, true⟩ n) = .ok (.int ⟨64, true⟩ n) := by
+  simp only [evalCast, IntTy.signed, ↓reduceIte]
+  rw [wrap_i64_toInt n hn]
+
+/-- int64→int64 cast as an expression. -/
+theorem ev_cast_i64_id {s : State} {a : Expr} {n : Nat}
+    (ha : EvE Gen.prog s a (.int ⟨64, true⟩ n)) (hn : n < 18446744073709551616) :
+    EvE Gen.prog s (.cast ⟨64, true⟩ a) (.int ⟨64, true⟩ n) :=
+  EvE.cast ha (cast_i64_id n hn)
+
 end NANO.C.Proofs
