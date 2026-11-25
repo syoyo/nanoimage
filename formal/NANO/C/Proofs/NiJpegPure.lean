@@ -637,4 +637,14 @@ theorem ev_cast_i64_id {s : State} {a : Expr} {n : Nat}
     EvE Gen.prog s (.cast ⟨64, true⟩ a) (.int ⟨64, true⟩ n) :=
   EvE.cast ha (cast_i64_id n hn)
 
+/-- Interpreting a non-negative int64 word yields the original integer. -/
+theorem toInt_i64_ofNat (z : Int) (h0 : 0 ≤ z) (h2 : z < 9223372036854775808) :
+    IntTy.toInt ⟨64, true⟩ z.toNat = z := by
+  unfold IntTy.toInt
+  simp only [IntTy.modulus, IntTy.width, IntTy.signed, true_and]
+  have hn64 : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
+  have hn63 : (2 : Nat) ^ (64 - 1) = 9223372036854775808 := by decide
+  rw [hn64, hn63, Int.toNat_of_nonneg h0]
+  rw [if_neg (by omega)]
+
 end NANO.C.Proofs
