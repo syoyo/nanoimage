@@ -1,180 +1,170 @@
 # nanoimage Lean verification: resumption prompt
 
-Repository: `~/work/nanoimage`. Phase 3 (TGA) fully proven; see `git log`.
-Active continuation plan: `~/.commandcode/plans/nanoimage-formalization-status-and-plan.md`.
-Status: `formal/VERIFICATION.md`. Method: `formal/README.md`.
+Repository: `~/work/nanoimage` (branch `main`). This file is the standing
+hand-off: current state, remaining work, and how to resume.
 
-## Current state
+- Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
+- HEAD: `4c98620` (JPEG IDCT accumulate step). Everything below is committed,
+  `make test` green, `make lean-check` green, `c2lean --check` fresh.
 
-- **Phase 0/1 complete**: MiniC infra, translator/cdiff, shared core helper proofs in `formal/NANO/C/Proofs/Core.lean`.
-- **Phase 2 BMP complete**: `ni_bmp_header_exs`, `ni_bmp_decode_into_ok_exs` (all-pixels-OK), `ni_bmp_load_exs` proven, axioms `[propext, Classical.choice, Quot.sound]`.
-- **Phase 3 TGA complete (M1–M4)**:
-  - C: `src/nanoimage_tga_core.c`, shell `src/nanoimage_tga.c`, `ni_tga_info`/`NI_TGA_ERR_*` in `src/nanoimage_core.h`.
-  - Spec: `formal/NANO/Tga.lean` (+ `formal/NANO/TgaSpec.lean`) (`tgaHeader`, `tgaWritesAux` fuel=pixel count, `tgaMaterialize` by `List.set`, `tgaPixels/tgaDecode`, `TgaOkW`).
-  - Translation: Gen fids 21-23; write_pixel is statement-call in decode (avoid expr-call `ro=true` UB).
-  - Diff: cdiff arms in `formal/CDiff.lean`, `formal/tools/{cdiff_c.c,cdiff.py}`; 4800 cases / 0 mismatches total (600 TGA).
-  - Lean proofs: `ni_tga_header_exs`, `ni_tga_write_pixel_exs`, `ni_tga_loop1_rle`/`ni_tga_loop1_rne`, `ni_tga_decode_into_ok_exs`, `tgaHeaderBlock_load{8,16,20,24,25,26,27}`, `ni_tga_load_exs` — all axiom-clean
-    (`[propext, Classical.choice, Quot.sound]`; write-pixel `[propext, Quot.sound]`).
+## ⚠ Mathlib setup (required for the JPEG IDCT proofs)
 
-- **PNG/JPEG foundation complete (option 2)**:
-  - PNG: `NANO/Png.lean` fixture-validated spec (`pngHeader`, `pngDecode`), core
-    `ni_png_crc32/header/unfilter_row/decode_raw_into`, cdiff `png_header` +
-    `png_decode_raw`, shell rewired to the core.
-  - JPEG: `NANO/Jpeg.lean` header + full `jpegDecode` spec, core fids 34–43
-    (`ni_jpeg_header`, bit reader, canonical Huffman, integer IDCT,
-    `ni_jpeg_decode_into`), cdiff `jpeg_header` (6300/0), `jpeg_idct` (6600/0),
-    `jpeg_decode` (7200/0), shell rewired to the core.
-  - Refinement proofs for GIF/PNG/JPEG are deferred (TGA is the only fully
-    refined format). Inflate remains an oracle (phase 6 not started).
+The JPEG IDCT refinement needs nonlinear integer arithmetic, which core Lean
+lacks. Mathlib v4.35.0 is now a dependency of `formal/` (matching
+`lean-toolchain`), but the **root disk `/` is ~99% full**, so Mathlib lives off-root:
 
-## Baseline gates (revalidated 2026-11-23)
+- `formal/lakefile.lean` has `require mathlib … @ "v4.35.0"`; `lake-manifest.json`
+  is committed.
+- Packages dir is a **symlink**: `formal/.lake/packages -> /mnt/data/nanoimage-formal-packages`
+  (Mathlib source + built oleans, ~7 GB). `/mnt/data` has ~40 GB free.
+- Mathlib olean cache: `/mnt/data/mathlib-cache` (`MATHLIB_CACHE_DIR`).
 
-- `make test` — pass
-- `make lean-check` — pass (`lake build` + `c2lean.py --check`)
-- `make lean-diff` — pass, 7200 cases, 0 mismatches
+`make lean-check` works **without** env vars on this machine because the oleans
+are already built. On a fresh machine / after `lake clean` you must re-fetch:
 
-## Phase 3 TGA proof progress (as of head 986cd52)
+```sh
+cd formal
+MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake update     # clones Mathlib + cache get
+MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake build
+```
 
-Everything below is committed, `make lean-check` green, axiom-clean
-(`[propext, Classical.choice, Quot.sound]` or smaller).
+Only `formal/NANO/C/Proofs/NiJpegPure.lean` imports Mathlib (so `nlinarith`,
+`ring`, `push_neg` are available **in that file only**). Other proof files must
+still avoid them.
 
-Header / write-pixel / preamble / geometry (earlier sessions):
-`ni_tga_header_exs`, `ni_tga_write_pixel_exs`, `ni_tga_write_pixel_stmt_exs`,
-`ni_tga_decode_preamble` (+ `_frame` continuation form), `ni_tga_dst_compute`,
-`ni_tga_decode_wr_check`, `ni_tga_raw_read`, `ni_tga_pixel_step_rle/raw`,
-`ni_tga_pixel_suffix`, `tgaPixelOut_raw`, `tgaFoldI(_length/_raw_eq)`,
-`tgaFoldRaw(_length)`, `load_ptr_congr`.
+## Baseline gates
 
-Loop0 (inner packet loop) - complete:
-`ni_tga_loop0_step_rle`, `ni_tga_loop0_rle`, `ni_tga_loop0_step_raw`,
-`ni_tga_loop0_raw`.
+- `make test` — pass.
+- `make lean-check` — `lake build` (9105 jobs incl. Mathlib) + `c2lean --check` fresh.
+- `make lean-diff` — 7200 cases, 0 mismatches (cdiff is unaffected by proofs).
 
-**Uncompressed path (rle = 0) — PROVEN END TO END through loop1 and top level:**
-- loop1 prologue/step/fuel induction: `ni_tga_l1pre_rle0`, `ni_tga_l1step_rle0`,
-  `ni_tga_loop1_rle` (chains the step over npx-p0 via `tgaFoldI_raw_eq`).
-- spec side: `tgaWritesAux_rle0_pkt`, `tgaWritesAux_rle0_walk`,
-  `tgaFoldRaw_eq_materialize` (machine buffer = materialised spec writes).
-- composition: `ni_tga_loop1_rle_ok`, and top level
-  `ni_tga_decode_into_ok_rle0` (preamble + loop1 + ret 0 -> tgaPixels).
-- **Bug fixed**: `tgaDecodePre`/preamble used `.int i32 0` (signed) where Gen
-  uses `.int ⟨32,false⟩ 0`; corrected, frame body now `rfl`-equal to Gen's body.
+After editing a core C function: `python3 formal/tools/c2lean.py` (regenerate
+`Gen.lean`) then `make lean-check` then `make lean-diff`.
 
-**Compressed path (rle != 0) — components done, joint loop1 induction pending:**
-- post-header state: `ni_tga_l1posthdr`.
-- packet prologues: `ni_tga_l1pre_rle_bytes`, `ni_tga_l1pre_rle_raw`.
-- packet steps: `ni_tga_l1step_rle_pkt`, `ni_tga_l1step_raw_pkt`.
-- spec per-packet steps: `tgaWritesAux_rle_pkt`, `tgaWritesAux_raw_pkt`
-  (plus `tgaHawStep`, `foldlM_*`, `tgaMaterialize_rle/raw`).
-- spec bounds inversions: `tgaWritesAux_ok_off`, `tgaWritesAux_ok_cnt`.
-- spec well-formedness: `TgaOkW` (fuel-indexed) and
-  `tgaWritesAux_ok_of_TgaOkW` (TgaOkW => tgaWritesAux succeeds).
-- `tgaPixelOut_ext` (channels-only dependence).
+## Completed phases
 
-**Compressed path (rle != 0) — NOW PROVEN END TO END:**
-- `ni_tga_loop1_rne`: fuel induction over the packet loop (rle != 0), carrying
-  the joint machine+spec invariant; dispatches per packet on the header high bit,
-  using `ni_tga_l1step_rle_pkt`/`_raw_pkt`, `tgaWritesAux_rle_pkt`/`_raw_pkt`,
-  `TgaOkW`, and `tgaMaterialize_rle`/`_raw` for the buffer reconciliation.
-- `ni_tga_decode_into_ok_rne`: top-level for compressed images (preamble +
-  loop1 + ret 0 -> tgaPixels), precondition `TgaOkW` over the initial walk.
-- helper lemmas in `TgaLoop1Rle`: `tgaPixelOut_congr`, `tgaPixelOut_byteAt_eq`,
-  `tgaPixelOut_raw_byteAt_eq`.
+- **Phase 0/1**: MiniC semantics, translator (`formal/tools/c2lean.py`), cdiff harness.
+- **Phase 2 BMP**: `ni_bmp_header_exs`, `ni_bmp_decode_into_ok_exs`, `ni_bmp_load_exs`
+  + four pre-loop failure theorems (out-cap, mul-fits, trunc-pixels, trunc-palette).
+  Deferred: mid-loop palette-index failure (`NI_BMP_ERR_PALETTE_INDEX = 11`).
+- **Phase 3 TGA — fully proven** (the only format with a complete refinement):
+  `ni_tga_header_exs`, `ni_tga_write_pixel_exs`, loop1 rle0/rne, unified
+  `ni_tga_decode_into_ok_exs`, and composed `ni_tga_load_exs`. See the git log
+  and `VERIFICATION.md` for the lemma list.
+- **GIF**: spec + core + cdiff (`gif_header`, `gif_decode`); header refinement
+  theorems proven. Deferred: image-descriptor success, LZW/emit loops, load.
+- **PNG (foundation, option 2)**: `NANO/Png.lean` fixture-validated spec
+  (`pngHeader`, `pngDecode`), core `ni_png_crc32/header/unfilter_row/decode_raw_into`,
+  cdiff `png_header` + `png_decode_raw`, shell rewired. Refinement deferred.
+- **JPEG (foundation + partial refinement)**:
+  - Core fids 34–43 (`ni_jpeg_c/cos/idct_block/extend/header/br_*/decode_huffman/zigzag/decode_into`),
+    `NANO/Jpeg.lean` header + `jpegDecode` spec, cdiff `jpeg_header` 6300/0,
+    `jpeg_idct` 6600/0, `jpeg_decode` 7200/0, shell rewired.
+  - **Refinement proven so far** (`formal/NANO/C/Proofs/NiJpegPure.lean`, all
+    axiom-clean `[propext, Classical.choice, Quot.sound]` unless noted):
+    - Function refinements: `ni_jpeg_c_exs`, `ni_jpeg_extend_exs`,
+      `ni_jpeg_zigzag_exs`, `ni_jpeg_cos_exs`.
+    - Call/IO/index: `ev_jpeg_c(_var)`, `ev_jpeg_cos(_var)`, `ev_load_i16(_at)`,
+      `ev_index_ptr2`, `ev_cast_i64_id`, `cast_i16_i64`, `cast_i64_id`.
+    - int64/int32 arithmetic: `bin_i64_add/mul`, `inRange_i64_rng`, `arith_i64_rng`,
+      `toInt_wrap_i64`, `wrap_i64_toInt`, `wrap_i64_lt`, `toInt_i64_ofNat`,
+      `ev_mul_i64`, `ev_add_i64`, `bin_i32_mul`, `ev_mul_i32_small`,
+      `ev_add_i32_small`, `decodeLE_le2_lt`.
+    - Bounds: `jpegC_bound`, `jpegCos_bound` (table in [-4096,4096]),
+      `i16_toInt_bound` ([-32768,32767]).
+    - **IDCT**: `idct_prod_bound` / `idct_sum_bound` (nlinarith),
+      `idct_acc_core` (the `s += c(v)*in[·]*cos(v,y)` arithmetic — exact spec
+      value as an int64 wrap), `idctSt` (locals frame `[0,3,4,6,7]`) and
+      `idct_acc_step` (one concrete iteration of the first pass inner loop).
 
-**Decode is fully proven for both modes**, and unified:
-- `ni_tga_decode_into_ok_rle0` (uncompressed), `ni_tga_decode_into_ok_rne`
-  (compressed), and the mode-dispatching
-  `ni_tga_decode_into_ok_exs` (both). The rle=0 branch derives its per-pixel
-  data bounds from `TgaOkW` via `TgaOkW_rle0_dbnd`. Precondition: `TgaOkW` over
-  the initial walk (all packet reads in bounds), plus the buffer/pixel bounds.
+## Remaining work
 
-**M4 (composed load `ni_load_tga` -> `tgaDecode`) — DONE.**
-1. `NANO/C/Proofs/NiTgaLoadFields.lean`: `tgaHeaderBlock_load{8,16,20,24,25,26,27}`
-   read width/height/channels/rle/origins/dataOffset back out of the info block
-   the header writes. The block is a *left*-nested `++` concatenation; the fast
-   route is a targeted
-   `simp only [tgaHeaderBlock, List.drop_append_of_le_length,
-     List.take_append_of_le_length, List.length_append, encodeLE_length,
-     List.drop_eq_nil_of_le, Nat.reduceLeDiff, Nat.sub_self, List.nil_append]`
-   closed by `List.take_of_length_le (by simp [encodeLE_length])`. Do NOT use
-   `ac_rfl`/`congr 2` over the large term (they diverge); follow the slice with a
-   direct `rw [decodeLE_enc…]`.
-2. `NANO/C/Proofs/NiTgaLoadCompose.lean`: `ni_tga_load_exs` composes the shell
-   `.call 21` (header) -> `ite` error check -> `.call 23` (decode) -> `.ret`,
-   mirroring `ni_bmp_load_exs`. Conclusion: `tgaPixels d h = .ok p ∧
-   s'.mem bo = some p`, i.e. the settled buffer is the TGA spec.
+### A. Finish `ni_jpeg_idct_block` refinement (immediate focus)
 
-## Immediate next work
+`Gen.ni_jpeg_idct_block`: `.seq (.seq (.set 3 0) loop2) (.seq (.set 4 0) loop5)`.
+Locals: 0=in ptr, 1=out ptr, 2=tmp ptr, 3=u, 4=y, 5=x, 6=v, 7/8=s, 9=smp, 10=sample.
+Loops (exact Gen shapes):
+- `loop0` (v): `.loop (.ite (v<8) (.set 7 acc) .brk) (.set 6 (v+1))`, where `acc`
+  is the `s += (int64)c(v)*in[v*8+u]*cos(v,y)` expression — **this is `idct_acc_step`**.
+- `loop1` (y): if y<8: `set 7 0; set 6 0; loop0; store i64 (tmp[u*8+y]) (s>>12)`;
+  else brk; step `set 4 (y+1)`.
+- `loop2` (u): if u<8: `set 4 0; loop1` else brk; step `set 3 (u+1)`.
+- `loop3` (u, 2nd pass): `s += c(u)*tmp[u*8+y]*cos(u,x)`; step `set 3 (u+1)`.
+- `loop4` (x): `set 8 0; set 3 0; loop3; smp=(s+1<<37)>>38; sample=(int)smp+128;
+  clamp <0→0, >255→255; store u8 (out[y*8+x]) sample`; step `set 5 (x+1)`.
+- `loop5` (y, 2nd pass): `set 5 0; loop4`; step `set 4 (y+1)`.
 
-Phase 3 TGA is complete: header (M1), write-pixel (M2), decode loops (M3),
-unified decode theorem and composed load (M4) all proven. Nothing outstanding
-on the TGA path.
+Steps to do, in order:
+1. **State-generic restatement of the accumulate step.** Current `idct_acc_step`
+   fixes the state to `idctSt …`. For loop threading, prove a version that takes
+   pointwise `EvE s (.var i) …` hypotheses (i∈{0,3,4,6,7}) + `s.ro = false`, and
+   concludes the `ExS` of `.set 7 …` with `s.locals.upd 7 …`. Track state
+   succession with `Locals.upd_same` / `Locals.upd_ne` (`locals_upd_extract`),
+   as in the TGA/BMP loop proofs.
+2. **`loop0` induction**: invariant "after k steps, local6=k and local7 =
+   wrap i64 (accSum k)" where `accSum k = (List.range k).foldl (fun a j =>
+   a + jpegC j * toInt i16 (decodeLE ((blk.drop (inoff+(j*8+u)*2)).take 2)) *
+   jpegCos j y) 0`. Uses `ExS.loop_next` (v<8 ⇒ normal) writing via the
+   accumulate step, and `ExS.loop_brk` at v=8. `|accSum| ≤ 8·549755813888 < 2^63`.
+3. **`loop1` / `loop2` inductions**: each `set 0`, loop0, `store`; `tmp[u*8+y]`
+   becomes `jpegAshr (accSum 8) 12` (the C uses `>>12` on int64 = `jpegAshr`).
+4. **Second pass** `loop3/loop4/loop5`: same accumulate core with `tmp` loads,
+   then `(s + 1<<37) >> 38` (int64 arithmetic shift, `jpegAshr`), `(int)smp+128`
+   (i64→i32 cast + i32 add), clamp, byte store. Relate to `jpegIdct`'s
+   `jpegAshr (s + 2^37) 38`, `+128`, `jpegClamp`.
+5. **Composed `ni_jpeg_idct_block_exs`**: input `in`/`out`/`tmp` as pointers in
+   locals 0/1/2, conclude `out[0..64) = jpegIdct (map (toInt i16) (in bytes))`.
+   Note: the spec `jpegIdct : List Int → List UInt8`; connect `toInt i16 (decodeLE …)`
+   to the input Ints.
 
-## Key constraints
+### B. `ni_jpeg_decode_into` / header / load refinement (after IDCT)
 
-- No `sorry`/`admit`; axioms only `[propext, Classical.choice, Quot.sound]`; no `native_decide`.
-- `Gen.lean` generated only via `python3 formal/tools/c2lean.py`.
-- Factor proofs aggressively (separate lemmas/files) to avoid kernel deep recursion.
-- Preserve TGA statement-call pattern for `ni_tga_write_pixel`.
-- Run `#print axioms` on new top theorems; keep `make test`, `make lean-check`, `make lean-diff` green before each commit.
+- `ni_jpeg_decode_into`: MCU loops (per-MCU `decode_huffman`, `br_get_bits`,
+  dequant, `ni_jpeg_zigzag`, `idct_block`, upsample, YCbCr) → `jpegDecode`.
+- `ni_jpeg_header`: SOI/marker walk/DQT/SOF0/DHT/DRI/SOS → `jpegHeader`/
+  `jpegHeaderSt` (fill `ni_jpeg_info`).
+- `ni_jpeg_load_from_memory` composed (header → error check → decode → image).
+
+### C. PNG refinement
+
+- `ni_png_crc32` vs `pngCrc32`; `ni_png_unfilter_row` vs `pngUnfilterRow`;
+  `ni_png_header` vs `pngHeader`; `ni_png_decode_raw_into` vs `pngDecodeRaw`.
+
+### D. Remaining deferred phases
+
+- GIF image-descriptor + LZW/emit + `ni_gif_load_exs`.
+- BMP mid-loop palette-index failure theorem.
+- Phase 6 verified DEFLATE/zlib (inflate is currently an oracle).
+- Phase 8 composition theorems; Phase 9 CI.
+
+## Key constraints & lessons
+
+- No `sorry`/`admit`/`native_decide`; axioms only `[propext, Classical.choice,
+  Quot.sound]`. `#print axioms` new top theorems.
+- `Gen.lean` only via `python3 formal/tools/c2lean.py`.
+- **"kernel deep recursion" was often `simp [show b ≠ 0 from …]` diverging inside
+  an `EvE.bin` proof obligation** — replace with an explicit `rw [if_pos hb]`
+  (see `ni_jpeg_extend`). Factor proofs into separate lemmas/files to be safe.
+- **Multi-line structure literals** `{ s with … }` fail to parse — keep on one
+  line or use single-field `let` chains.
+- Core (non-Mathlib) files lack `push_neg`/`ring`/`linarith`; only `Int.mul_le_mul`
+  and `Int.le_natAbs` exist. Use them, or put the need in a Mathlib-importing file.
+- omega treats `a*b` and `b*a` as different atoms; `nlinarith` (Mathlib files)
+  handles products. `if_pos`/`if_neg` deprecated → `ite_eq_left`/`ite_eq_right`.
+- `frameLocals` reduces by plain `rfl` for literal frames.
+- Preserve the statement-call pattern (write-calls must be statements, not
+  expressions: `ro=true` expression calls make stores UB).
 
 ## Useful commands
 
 ```sh
 cd ~/work/nanoimage
 make test
-make lean-check
-make lean-diff
+make lean-check                                   # lake build + c2lean --check
+make lean-diff                                    # cdiff 7200/0
 python3 formal/tools/c2lean.py --check
-cd formal && lake build NANO.C.Proofs.<Module>
+cd formal && lake build NANO.C.Proofs.NiJpegPure  # fast: one module + deps
 ```
 
-## Key implementation notes (Phase 2 + composition work)
-
-- **Kernel deep recursion**: factor every proof into separately declared
-  theorems. For list slices over multi-constructor blocks, prove slices
-  LAYERED (one constructor per lemma: `arithBlock_*` → `palBlock_*` →
-  `headBlock_*` → final); a one-shot flat rewrite of the 3-constructor
-  `bmpHeaderFinalBlock` hits "(kernel) deep recursion detected".
-- **omega treats `a * b` and `b * a` as DIFFERENT atoms** — normalize
-  multiplication order to match the goal before the final omega
-  (see `hrow`/`e1` in `NiBmpDecodeInto.lean`'s `hsrcD`).
-- **AC goals close with `ac_rfl`** (core Lean); omega fails on var*var atoms.
-- `frameLocals` reduction: plain `rfl` works for small indices on literal
-  frames; `simp only [frameLocals_apply]` fails on let-bound states (use
-  plain rfl — the let zeta-reduces). For large indices use
-  `by simp only [frameLocals_apply]; rfl` on literal frames only.
-- Track state-succession with pointwise `s.locals i = some …` hypotheses;
-  rewrite with `Locals.upd_same`/`Locals.upd_ne` (`locals_upd_extract`).
-- `bin_u64_mul`/`bin_u64_add` need explicit `< 2^64` bounds; `bin_u64_gt/lt/eq`
-  are rfl-style; `bin_u64_sub` takes `k ≤ n`.
-- `simp only [frameLocals_apply]` / `split` on `let`-bearing defs: use full
-  `simp [def, …]` (zeta-reduces) rather than `simp only [def]` + `split`.
-- Loop wrappers take only locals the body reads — but audit for
-  write-before-read locals that were included "for free" (the locals-25
-  case above); they block call-frame composition later.
-- `EvE.cond (hc) (hbc : truthy vc = .ok bc) (hv : EvE p s (if bc then a else b) v)`;
-  `ExS.ret (EvE.const _)` builds `.ret` steps; `ExS.seq_ret` is only for a
-  returning FIRST component (the normal-path tail is plain `ExS.seq`).
-- `if_pos`/`if_neg` are deprecated → `ite_eq_left`/`ite_eq_right`.
-- `.index` yields `Val.ptr b (0 + i * 1)` — rewrite via `load_byte_at`/
-  `store_byte_at` + omega.
-
-## Build and check quickly
-
-```sh
-cd ~/work/nanoimage
-make test
-make lean-check
-make lean-diff
-python3 formal/tools/c2lean.py --check
-```
-
-After editing a core C function:
-
-1. `python3 formal/tools/c2lean.py` (regenerates `formal/NANO/C/Gen.lean`)
-2. `cd formal && lake build`
-3. `make lean-diff`
-
-Fast iteration on one module: `cd formal && lake build NANO.C.Proofs.NiBmpLoad`
-(only rebuilds that module + its deps). A full-tree rebuild after touching
-`Logic.lean` takes ~25 min.
+After editing a core C function: `python3 formal/tools/c2lean.py` →
+`make lean-check` → `make lean-diff`.
