@@ -702,4 +702,72 @@ theorem idct_sum_bound (sr p : Int) (h1 : -1099511627776 ≤ sr) (h2 : sr ≤ 10
     -9223372036854775808 ≤ sr + p ∧ sr + p ≤ 9223372036854775807 := by
   constructor <;> omega
 
+theorem idct_acc_core {s : State} {eC eL eCos : Expr} {v y D srep : Nat}
+    (h7 : EvE Gen.prog s (.var 7) (.int ⟨64,true⟩ srep))
+    (hC : EvE Gen.prog s eC (.int ⟨64,true⟩ (jpegC v).toNat))
+    (hL : EvE Gen.prog s eL (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (IntTy.toInt ⟨16,true⟩ D))))
+    (hCos : EvE Gen.prog s eCos (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegCos v y))))
+    (hD : D < 65536) (hsrep : srep < 18446744073709551616)
+    (hslo : -1099511627776 ≤ IntTy.toInt ⟨64,true⟩ srep)
+    (hshi : IntTy.toInt ⟨64,true⟩ srep ≤ 1099511627776) :
+    EvE Gen.prog s (.cast ⟨64,true⟩ (.bin .add (some ⟨64,true⟩)
+        (.cast ⟨64,true⟩ (.var 7))
+        (.cast ⟨64,true⟩ (.bin .mul (some ⟨64,true⟩)
+          (.bin .mul (some ⟨64,true⟩) eC eL) eCos))))
+      (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩
+        (IntTy.toInt ⟨64,true⟩ srep + (jpegC v * IntTy.toInt ⟨16,true⟩ D * jpegCos v y)))) := by
+  have hC0 : 0 ≤ jpegC v := by unfold jpegC; split <;> omega
+  have hCb := jpegC_bound v
+  have hDb := i16_toInt_bound D hD
+  have hCob := jpegCos_bound v y
+  have hCi : jpegC v < 9223372036854775808 := by omega
+  have hDi1 : -9223372036854775808 ≤ IntTy.toInt ⟨16,true⟩ D := by omega
+  have hDi2 : IntTy.toInt ⟨16,true⟩ D ≤ 9223372036854775807 := by omega
+  have hCoi1 : -9223372036854775808 ≤ jpegCos v y := by omega
+  have hCoi2 : jpegCos v y ≤ 9223372036854775807 := by omega
+  have hp1 : -549755813888 ≤ jpegC v * IntTy.toInt ⟨16,true⟩ D := by nlinarith
+  have hp2 : jpegC v * IntTy.toInt ⟨16,true⟩ D ≤ 549755813888 := by nlinarith
+  have hp1' : -9223372036854775808 ≤ jpegC v * IntTy.toInt ⟨16,true⟩ D := by omega
+  have hp2' : jpegC v * IntTy.toInt ⟨16,true⟩ D ≤ 9223372036854775807 := by omega
+  have hprod := idct_prod_bound (jpegC v) (IntTy.toInt ⟨16,true⟩ D) (jpegCos v y)
+    hCb.1 hCb.2 hDb.1 hDb.2 hCob.1 hCob.2
+  have h11 : -9223372036854775808 ≤
+      IntTy.toInt ⟨64,true⟩ (jpegC v).toNat * IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (IntTy.toInt ⟨16,true⟩ D)) := by
+    rw [toInt_i64_ofNat (jpegC v) hC0 hCi, toInt_wrap_i64 hDi1 hDi2]; omega
+  have h12 : IntTy.toInt ⟨64,true⟩ (jpegC v).toNat *
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (IntTy.toInt ⟨16,true⟩ D)) ≤ 9223372036854775807 := by
+    rw [toInt_i64_ofNat (jpegC v) hC0 hCi, toInt_wrap_i64 hDi1 hDi2]; omega
+  have hmul1 : EvE Gen.prog s (.bin .mul (some ⟨64,true⟩) eC eL)
+      (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D))) := by
+    have hh := ev_mul_i64 hC hL h11 h12
+    rwa [toInt_i64_ofNat (jpegC v) hC0 hCi, toInt_wrap_i64 hDi1 hDi2] at hh
+  have h21 : -9223372036854775808 ≤
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D)) *
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegCos v y)) := by
+    rw [toInt_wrap_i64 hp1' hp2', toInt_wrap_i64 hCoi1 hCoi2]; omega
+  have h22 : IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D)) *
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegCos v y)) ≤ 9223372036854775807 := by
+    rw [toInt_wrap_i64 hp1' hp2', toInt_wrap_i64 hCoi1 hCoi2]; omega
+  have hmul2 : EvE Gen.prog s (.bin .mul (some ⟨64,true⟩) (.bin .mul (some ⟨64,true⟩) eC eL) eCos)
+      (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D * jpegCos v y))) := by
+    have hh := ev_mul_i64 hmul1 hCos h21 h22
+    rwa [toInt_wrap_i64 hp1' hp2', toInt_wrap_i64 hCoi1 hCoi2] at hh
+  have c7 : EvE Gen.prog s (.cast ⟨64,true⟩ (.var 7)) (.int ⟨64,true⟩ srep) :=
+    ev_cast_i64_id h7 hsrep
+  have c2 : EvE Gen.prog s (.cast ⟨64,true⟩ (.bin .mul (some ⟨64,true⟩) (.bin .mul (some ⟨64,true⟩) eC eL) eCos))
+      (.int ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D * jpegCos v y))) :=
+    ev_cast_i64_id hmul2 (wrap_i64_lt _)
+  have hb1 : -9223372036854775808 ≤
+      IntTy.toInt ⟨64,true⟩ srep +
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D * jpegCos v y)) := by
+    rw [toInt_wrap_i64 (by omega) (by omega)]; omega
+  have hb2 : IntTy.toInt ⟨64,true⟩ srep +
+      IntTy.toInt ⟨64,true⟩ (IntTy.wrap ⟨64,true⟩ (jpegC v * IntTy.toInt ⟨16,true⟩ D * jpegCos v y)) ≤ 9223372036854775807 := by
+    rw [toInt_wrap_i64 (by omega) (by omega)]; omega
+  have hadd := ev_add_i64 c7 c2 hb1 hb2
+  have hfin := ev_cast_i64_id hadd (wrap_i64_lt _)
+  rw [toInt_wrap_i64 (by omega) (by omega)] at hfin
+  exact hfin
+
+
 end NANO.C.Proofs
