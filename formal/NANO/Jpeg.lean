@@ -269,26 +269,49 @@ def jpegCos (f p : Nat) : Int := jpegCosTab.getD (f * 8 + p) 0
 def jpegC (f : Nat) : Int := if f = 0 then 2896 else 4096
 
 /-- Arithmetic right shift on Int (floor division by 2^n), matching C `>>`. -/
-def jpegAshr (x : Int) (n : Nat) : Int :=
-  let d : Int := (2 : Int) ^ n
-  if 0 ≤ x then x / d else -(((-x) + d - 1) / d)
+def jpegAshr (x : Int) (n : Nat) : Int := x / (2 : Int) ^ n
+
+def jpegClamp (x : Int) : UInt8 :=
+  (clampU8 x).toUInt8
+
+theorem jpegClamp_toNat (x : Int) : (jpegClamp x).toNat = clampU8 x := by
+  unfold jpegClamp clampU8
+  simp [Nat.toUInt8, Nat.mod_eq_of_lt (by omega : (min 255 (max 0 x)).toNat < 256)]
+
+/-- First-pass dot product for one temporary coefficient. -/
+def jpegIdctAccIn (inp : List Int) (u y : Nat) : Int :=
+  (List.range 8).foldl
+    (fun acc v => acc + jpegC v * inp.getD (v * 8 + u) 0 * jpegCos v y) 0
+
+/-- Second-pass dot product for one output sample. -/
+def jpegIdctAccTmp (tmp : List Int) (y x : Nat) : Int :=
+  (List.range 8).foldl
+    (fun acc u => acc + jpegC u * tmp.getD (u * 8 + y) 0 * jpegCos u x) 0
+
+/-- The 64 fixed-point intermediate coefficients, in `u*8+y` order. -/
+def jpegIdctTmpList (inp : List Int) : List Int :=
+  (List.range 64).map (fun uy =>
+    let u := uy / 8
+    let y := uy % 8
+    jpegAshr (jpegIdctAccIn inp u y) 12)
+
+/-- Rounding, level shift, and clamping for one second-pass result. -/
+def jpegIdctFinish (s : Int) : UInt8 :=
+  jpegClamp (jpegAshr (s + (2 : Int) ^ 37) 38 + 128)
 
 /-- Integer 8x8 IDCT mirroring `ni_jpeg_idct_block` (separable, two-pass). -/
 def jpegIdct (inp : List Int) : List UInt8 :=
-  let tmp : List Int :=
-    (List.range 64).map (fun uy =>
-      let u := uy / 8
-      let y := uy % 8
-      jpegAshr ((List.range 8).foldl
-        (fun acc v => acc + jpegC v * inp.getD (v * 8 + u) 0 * jpegCos v y) 0) 12)
+  let tmp := jpegIdctTmpList inp
   (List.range 64).map (fun yx =>
     let y := yx / 8
     let x := yx % 8
-    let s := (List.range 8).foldl
-      (fun acc u => acc + jpegC u * tmp.getD (u * 8 + y) 0 * jpegCos u x) 0
-    let smp := jpegAshr (s + (2 : Int) ^ 37) 38
-    let sample := smp + 128
-    (Int.toNat (min 255 (max 0 sample))).toUInt8)
+    jpegIdctFinish (jpegIdctAccTmp tmp y x))
+
+theorem jpegIdctTmpList_length (inp : List Int) : (jpegIdctTmpList inp).length = 64 := by
+  simp [jpegIdctTmpList]
+
+theorem jpegIdct_length (inp : List Int) : (jpegIdct inp).length = 64 := by
+  simp [jpegIdct]
 
 
 /-- Bit-reader state over the scan payload. -/
@@ -366,9 +389,6 @@ def jpegHuffDecode (ent : List UInt8) (esize : Nat) (st : JpegSt)
             some (vals.getD ((p + (code - mn.getD i 0)).toNat) 0, br)
           else go n (i + 1) code br
     go 16 1 0 br
-
-def jpegClamp (x : Int) : UInt8 :=
-  (Int.toNat (min 255 (max 0 x))).toUInt8
 
 /-- Floor division for a positive divisor (matches C `>>`). -/
 def jpegFloorDiv (a : Int) (b : Int) : Int :=

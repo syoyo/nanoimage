@@ -4,8 +4,9 @@ Repository: `~/work/nanoimage` (branch `main`). This file is the standing
 hand-off: current state, remaining work, and how to resume.
 
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
-- HEAD: `4c98620` (JPEG IDCT accumulate step). Everything below is committed,
-  `make test` green, `make lean-check` green, `c2lean --check` fresh.
+- All work described below is committed at the current HEAD (branch is ahead of
+  `origin/main`, not pushed). Gates are green: `make test`, `make lean-check`
+  (9105 jobs + `c2lean --check`), and `make lean-diff` (7200 cases, 0 mismatches).
 
 ## ⚠ Mathlib setup (required for the JPEG IDCT proofs)
 
@@ -28,9 +29,8 @@ MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake update     # clones Mathlib + cac
 MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake build
 ```
 
-Only `formal/NANO/C/Proofs/NiJpegPure.lean` imports Mathlib (so `nlinarith`,
-`ring`, `push_neg` are available **in that file only**). Other proof files must
-still avoid them.
+The JPEG IDCT proof modules import Mathlib (so `nlinarith`, `ring`, `push_neg`
+are available there). Other proof files must still avoid them.
 
 ## Baseline gates
 
@@ -55,8 +55,13 @@ After editing a core C function: `python3 formal/tools/c2lean.py` (regenerate
   theorems proven. Deferred: image-descriptor success, LZW/emit loops, load.
 - **PNG (foundation, option 2)**: `NANO/Png.lean` fixture-validated spec
   (`pngHeader`, `pngDecode`), core `ni_png_crc32/header/unfilter_row/decode_raw_into`,
-  cdiff `png_header` + `png_decode_raw`, shell rewired. Refinement deferred.
-- **JPEG (foundation + partial refinement)**:
+  cdiff `png_header` + `png_decode_raw`, shell rewired. Refinement started:
+  `ni_png_pass_size_exs` (`NiPngPassSize.lean`) and `ni_png_crc32_exs`
+  (`NiPngCrc.lean`, inner 8-round + byte loops over `d.take n`, memory/ro
+  preserved), and `ni_png_unfilter_row_exs` (`NiPngUnfilter.lean`, all filters
+  0–4 incl. Up/Sub/Average/Paeth with in-place patching) proven, all three
+  axioms `[propext, Quot.sound]`. PNG header/decode refinement deferred.
+- **JPEG (foundation + full IDCT refinement)**:
   - Core fids 34–43 (`ni_jpeg_c/cos/idct_block/extend/header/br_*/decode_huffman/zigzag/decode_into`),
     `NANO/Jpeg.lean` header + `jpegDecode` spec, cdiff `jpeg_header` 6300/0,
     `jpeg_idct` 6600/0, `jpeg_decode` 7200/0, shell rewired.
@@ -76,49 +81,44 @@ After editing a core C function: `python3 formal/tools/c2lean.py` (regenerate
       `idct_acc_core` (the `s += c(v)*in[·]*cos(v,y)` arithmetic — exact spec
       value as an int64 wrap), `idctSt` (locals frame `[0,3,4,6,7]`) and
       `idct_acc_step` (one concrete iteration of the first pass inner loop).
+  - **IDCT refinement completed** in
+    `formal/NANO/C/Proofs/NiJpegIdct{Arith,Spec,Acc,Helpers,Finish,Block}.lean`:
+    - C was refactored into `ni_jpeg_idct_acc_i16`, `ni_jpeg_idct_acc_i64`,
+      `ni_jpeg_idct_finish`, `ni_jpeg_idct_pass1`, and `ni_jpeg_idct_pass2`;
+      helper fids 44–48 were appended, and all existing fids stayed stable.
+      `ni_jpeg_idct_finish` now calls the already-proven `ni_clamp_u8`.
+    - Proven: generic eight-step accumulator induction, both accumulator
+      helper refinements, the finish helper, both pass refinements, and
+      composed `ni_jpeg_idct_block_exs` (tmp and out blocks exactly match
+      `jpegIdctTmpList`/`jpegIdct`, unrelated memory/ro preserved).
+    - All six top theorems have axioms `[propext, Classical.choice, Quot.sound]`;
+      no `sorry`, `admit`, or `native_decide` in the new files.
+  - **JPEG bit reader**: `ni_jpeg_br_fill_exs` proven in
+    `formal/NANO/C/Proofs/NiJpegBrFill.lean` — full loop induction covering the
+    ordinary byte, `0xFF00` unstuffing, EOF and marker-failure paths, with the
+    struct block materialized as `jbrBlock`. Axioms `[propext, Classical.choice,
+    Quot.sound]`. Its refinement hypotheses include `hbdne`, `need + 8 ≤ 2^32`,
+    and a no-wrap bound on `bitbuf` (C u32 wraps, spec Nat does not).
+  - **PNG helpers**: `ni_png_pass_size_exs`,
+    `ni_png_crc32_exs`, `ni_png_unfilter_row_exs` proven in
+    `formal/NANO/C/Proofs/NiPng{PassSize,Crc,Unfilter}.lean`; all three axioms
+    `[propext, Classical.choice, Quot.sound]`.
 
 ## Remaining work
 
-### A. Finish `ni_jpeg_idct_block` refinement (immediate focus)
+### A. `ni_jpeg_idct_block` refinement — done
 
-`Gen.ni_jpeg_idct_block`: `.seq (.seq (.set 3 0) loop2) (.seq (.set 4 0) loop5)`.
-Locals: 0=in ptr, 1=out ptr, 2=tmp ptr, 3=u, 4=y, 5=x, 6=v, 7/8=s, 9=smp, 10=sample.
-Loops (exact Gen shapes):
-- `loop0` (v): `.loop (.ite (v<8) (.set 7 acc) .brk) (.set 6 (v+1))`, where `acc`
-  is the `s += (int64)c(v)*in[v*8+u]*cos(v,y)` expression — **this is `idct_acc_step`**.
-- `loop1` (y): if y<8: `set 7 0; set 6 0; loop0; store i64 (tmp[u*8+y]) (s>>12)`;
-  else brk; step `set 4 (y+1)`.
-- `loop2` (u): if u<8: `set 4 0; loop1` else brk; step `set 3 (u+1)`.
-- `loop3` (u, 2nd pass): `s += c(u)*tmp[u*8+y]*cos(u,x)`; step `set 3 (u+1)`.
-- `loop4` (x): `set 8 0; set 3 0; loop3; smp=(s+1<<37)>>38; sample=(int)smp+128;
-  clamp <0→0, >255→255; store u8 (out[y*8+x]) sample`; step `set 5 (x+1)`.
-- `loop5` (y, 2nd pass): `set 5 0; loop4`; step `set 4 (y+1)`.
-
-Steps to do, in order:
-1. **State-generic restatement of the accumulate step.** Current `idct_acc_step`
-   fixes the state to `idctSt …`. For loop threading, prove a version that takes
-   pointwise `EvE s (.var i) …` hypotheses (i∈{0,3,4,6,7}) + `s.ro = false`, and
-   concludes the `ExS` of `.set 7 …` with `s.locals.upd 7 …`. Track state
-   succession with `Locals.upd_same` / `Locals.upd_ne` (`locals_upd_extract`),
-   as in the TGA/BMP loop proofs.
-2. **`loop0` induction**: invariant "after k steps, local6=k and local7 =
-   wrap i64 (accSum k)" where `accSum k = (List.range k).foldl (fun a j =>
-   a + jpegC j * toInt i16 (decodeLE ((blk.drop (inoff+(j*8+u)*2)).take 2)) *
-   jpegCos j y) 0`. Uses `ExS.loop_next` (v<8 ⇒ normal) writing via the
-   accumulate step, and `ExS.loop_brk` at v=8. `|accSum| ≤ 8·549755813888 < 2^63`.
-3. **`loop1` / `loop2` inductions**: each `set 0`, loop0, `store`; `tmp[u*8+y]`
-   becomes `jpegAshr (accSum 8) 12` (the C uses `>>12` on int64 = `jpegAshr`).
-4. **Second pass** `loop3/loop4/loop5`: same accumulate core with `tmp` loads,
-   then `(s + 1<<37) >> 38` (int64 arithmetic shift, `jpegAshr`), `(int)smp+128`
-   (i64→i32 cast + i32 add), clamp, byte store. Relate to `jpegIdct`'s
-   `jpegAshr (s + 2^37) 38`, `+128`, `jpegClamp`.
-5. **Composed `ni_jpeg_idct_block_exs`**: input `in`/`out`/`tmp` as pointers in
-   locals 0/1/2, conclude `out[0..64) = jpegIdct (map (toInt i16) (in bytes))`.
-   Note: the spec `jpegIdct : List Int → List UInt8`; connect `toInt i16 (decodeLE …)`
-   to the input Ints.
+The former five-loop monolith was split into small extracted helpers. The proof
+now lives in `formal/NANO/C/Proofs/NiJpegIdct{Arith,Spec,Acc,Helpers,Finish,Block}.lean`
+and establishes `ni_jpeg_idct_block_exs` by composing the two proven pass
+refinements. Refresher after editing any helper: `python3 formal/tools/c2lean.py`,
+then `make lean-check`, then `make lean-diff`.
 
 ### B. `ni_jpeg_decode_into` / header / load refinement (after IDCT)
 
+- `ni_jpeg_br_fill` is proven; next primitives are `ni_jpeg_br_get_bits` and
+  `ni_jpeg_decode_huffman`, which build on the `jbrBlock` materialization and
+  one-step lemmas in `NiJpegBrFill.lean`.
 - `ni_jpeg_decode_into`: MCU loops (per-MCU `decode_huffman`, `br_get_bits`,
   dequant, `ni_jpeg_zigzag`, `idct_block`, upsample, YCbCr) → `jpegDecode`.
 - `ni_jpeg_header`: SOI/marker walk/DQT/SOF0/DHT/DRI/SOS → `jpegHeader`/
@@ -127,8 +127,9 @@ Steps to do, in order:
 
 ### C. PNG refinement
 
-- `ni_png_crc32` vs `pngCrc32`; `ni_png_unfilter_row` vs `pngUnfilterRow`;
-  `ni_png_header` vs `pngHeader`; `ni_png_decode_raw_into` vs `pngDecodeRaw`.
+- Done: `ni_png_pass_size`, `ni_png_crc32`, `ni_png_unfilter_row`.
+- Remaining: `ni_png_header` vs `pngHeader`;
+  `ni_png_decode_raw_into` vs `pngDecodeRaw`.
 
 ### D. Remaining deferred phases
 

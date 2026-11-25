@@ -10,7 +10,7 @@ of scope. See `formal/README.md` for the method.
 |---|---|---|
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
-| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 4800 cases, 0 mismatches (includes BMP + TGA) |
+| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 7200 cases, 0 mismatches (includes BMP, TGA, GIF, PNG, JPEG) |
 | Unit tests | `make test` | green |
 
 Axioms (`#print axioms`): every proven theorem depends only on the standard
@@ -67,9 +67,10 @@ No `native_decide`, no `bv_decide`.
 | 3 | TGA differential (C == MiniC == spec; RLE + raw, palettes rejected) | green — `make lean-diff` 4800 cases (600 TGA), 0 mismatches |
 | 3 | TGA refinement proofs (`ni_tga_header_exs`, `ni_tga_write_pixel_exs`, loop-packet refinements `ni_tga_loop1_rle`/`ni_tga_loop1_rne`, unified decode `ni_tga_decode_into_ok_exs`, composed load `ni_tga_load_exs`) | **proven** — axioms `[propext, Classical.choice, Quot.sound]` (write-pixel: `[propext, Quot.sound]`) |
 | 4 | GIF | foundation: core + spec + cdiff (`gif_header`, `gif_decode`); header refinement theorems proven; image-descriptor/LZW refinement deferred |
-| 5 | PNG container (inflate is an oracle until phase 6) | foundation done — `NANO/Png.lean` spec validated against fixture, core (`ni_png_crc32/header/unfilter_row/decode_raw_into`), cdiff (`png_header`, `png_decode_raw`), shell rewired; refinement deferred |
+| 5 | PNG container (inflate is an oracle until phase 6) | foundation done — `NANO/Png.lean` spec validated against fixture, core (`ni_png_crc32/header/unfilter_row/decode_raw_into`), cdiff (`png_header`, `png_decode_raw`), shell rewired; `ni_png_pass_size_exs` (`NiPngPassSize.lean`), `ni_png_crc32_exs` (`NiPngCrc.lean`), and `ni_png_unfilter_row_exs` (`NiPngUnfilter.lean`, all filters 0–4 incl. Up/Sub/Average/Paeth with in-place patching) proven, axioms `[propext, Quot.sound]`; header/decode refinements deferred |
 | 6 | Verified DEFLATE / zlib, default switch | not started (inflate remains an oracle) |
-| 7 | JPEG (integer IDCT, verified pipeline) | foundation done — `NANO/Jpeg.lean` header + full `jpegDecode` spec, core (fids 34–43), cdiff (`jpeg_header` 6300/0, `jpeg_idct` 6600/0, `jpeg_decode` 7200/0), shell rewired; refinement deferred |
+| 7 | JPEG integer IDCT: full refinement | extracted `ni_jpeg_idct_{acc_i16,acc_i64,finish,pass1,pass2}` with stable existing fids; generic eight-step accumulator induction, both accumulator refinements, `ni_jpeg_idct_finish_exs`, `ni_jpeg_idct_pass1_exs`, `ni_jpeg_idct_pass2_exs`, and composed `ni_jpeg_idct_block_exs` are proven in `NANO/C/Proofs/NiJpegIdct*.lean`; all six top theorems use only `[propext, Classical.choice, Quot.sound]` |
+| 7 | JPEG (integer IDCT, verified pipeline) | foundation done — `NANO/Jpeg.lean` header + full `jpegDecode` spec, core (fids 34–43), cdiff (`jpeg_header` 6300/0, `jpeg_idct` 6600/0, `jpeg_decode` 7200/0), shell rewired; `ni_jpeg_br_fill_exs` proven (`NiJpegBrFill.lean`, full loop induction incl. 0xFF00 unstuffing and marker failure, axioms `[propext, Classical.choice, Quot.sound]`); remaining JPEG `br_get_bits`/Huffman/header/decode/load refinement still deferred |
 | 8 | Composition theorems | not started |
 | 9 | Assurance docs / CI | partially (gates in Makefile; CI not yet) |
 

@@ -1,6 +1,6 @@
 # nanoimage — formal verification of the loading path
 
-Lean 4 (v4.35.0, no mathlib) formalization of the nanoimage image loaders.
+Lean 4 (v4.35.0; Mathlib is used for nonlinear integer arithmetic in the JPEG IDCT proofs) formalization of the nanoimage image loaders.
 The method follows `tinygltf/formal`: the C is translated mechanically into a
 MiniC deep embedding, the translated code is proven to refine a Lean
 specification, and a three-way differential test checks the translator and
@@ -18,6 +18,9 @@ Status and the list of proven theorems: [VERIFICATION.md](VERIFICATION.md).
 | `NANO/C/Logic.lean`, `Hoare.lean`, `Lemmas.lean` | proof rules (`EvE`, `ExS`, triples) and arithmetic/byte lemmas |
 | `NANO/C/Gen.lean` | **generated** from `src/nanoimage_core.c` by `tools/c2lean.py` — do not edit |
 | `NANO/C/Proofs/Core.lean` | refinement proofs for the Phase 1 helpers |
+| `NANO/C/Proofs/NiJpegIdct*.lean` | JPEG integer-IDCT arithmetic, bounds, accumulator loops, helper refinements, both passes, and the composed block |
+| `NANO/C/Proofs/NiPngPassSize.lean`, `NiPngCrc.lean`, `NiPngUnfilter.lean` | PNG Adam7 pass-size, CRC-32 (inner 8-round + byte loops), and in-place row unfiltering (filters 0–4) refinements |
+| `NANO/C/Proofs/NiJpegBrFill.lean` | JPEG bit-reader fill refinement: struct block materialization, one-step byte/marker evaluation, and full loop induction |
 | `CDiff.lean`, `tools/cdiff_c.c`, `tools/cdiff.py` | three-way differential driver |
 | `tools/c2lean.py` | clang-AST → MiniC translator (rejects anything outside the subset) |
 

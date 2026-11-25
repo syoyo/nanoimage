@@ -143,39 +143,54 @@ static int64_t ni_jpeg_cos(int f, int p) {
   }
 }
 
-void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp) {
+static int64_t ni_jpeg_idct_acc_i16(const int16_t *in, int u, int y) {
+  int v;
+  int64_t s = 0;
+  for (v = 0; v < 8; v++) {
+    s += (int64_t)ni_jpeg_c(v) * (int64_t)in[v * 8 + u] * ni_jpeg_cos(v, y);
+  }
+  return s;
+}
+
+static int64_t ni_jpeg_idct_acc_i64(const int64_t *tmp, int y, int x) {
+  int u;
+  int64_t s = 0;
+  for (u = 0; u < 8; u++) {
+    s += (int64_t)ni_jpeg_c(u) * tmp[u * 8 + y] * ni_jpeg_cos(u, x);
+  }
+  return s;
+}
+
+static uint8_t ni_jpeg_idct_finish(int64_t s) {
+  int64_t smp = (s + ((int64_t)1 << 37)) >> 38;
+  return ni_clamp_u8((int)(smp + 128));
+}
+
+static void ni_jpeg_idct_pass1(const int16_t *in, int64_t *tmp) {
   int u;
   int y;
-  int x;
-  int v;
   for (u = 0; u < 8; u++) {
     for (y = 0; y < 8; y++) {
-      int64_t s = 0;
-      for (v = 0; v < 8; v++) {
-        s += (int64_t)ni_jpeg_c(v) * (int64_t)in[v * 8 + u] * ni_jpeg_cos(v, y);
-      }
+      int64_t s = ni_jpeg_idct_acc_i16(in, u, y);
       tmp[u * 8 + y] = s >> 12;
     }
   }
+}
+
+static void ni_jpeg_idct_pass2(const int64_t *tmp, uint8_t *out) {
+  int y;
+  int x;
   for (y = 0; y < 8; y++) {
     for (x = 0; x < 8; x++) {
-      int64_t s = 0;
-      int64_t smp;
-      int sample;
-      for (u = 0; u < 8; u++) {
-        s += (int64_t)ni_jpeg_c(u) * tmp[u * 8 + y] * ni_jpeg_cos(u, x);
-      }
-      smp = (s + ((int64_t)1 << 37)) >> 38;
-      sample = (int)smp + 128;
-      if (sample < 0) {
-        sample = 0;
-      }
-      if (sample > 255) {
-        sample = 255;
-      }
-      out[y * 8 + x] = (uint8_t)sample;
+      int64_t s = ni_jpeg_idct_acc_i64(tmp, y, x);
+      out[y * 8 + x] = ni_jpeg_idct_finish(s);
     }
   }
+}
+
+void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp) {
+  ni_jpeg_idct_pass1(in, tmp);
+  ni_jpeg_idct_pass2(tmp, out);
 }
 
 /* JPEG sign extension (moved from the shell). */

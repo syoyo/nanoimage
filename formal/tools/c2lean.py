@@ -90,6 +90,12 @@ FUNCTIONS = [
     "ni_jpeg_decode_huffman",
     "ni_jpeg_zigzag",
     "ni_jpeg_decode_into",
+    # IDCT helpers are appended to keep every existing fid stable.
+    "ni_jpeg_idct_acc_i16",
+    "ni_jpeg_idct_acc_i64",
+    "ni_jpeg_idct_finish",
+    "ni_jpeg_idct_pass1",
+    "ni_jpeg_idct_pass2",
 ]
 
 # String literals live in one read-only block at this index.
