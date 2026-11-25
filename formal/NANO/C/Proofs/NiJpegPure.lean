@@ -1,3 +1,4 @@
+import Mathlib
 /-
   JPEG pure-helper refinement proofs.
 
@@ -687,5 +688,18 @@ theorem wrap_i64_lt (z : Int) : IntTy.wrap ⟨64, true⟩ z < 184467440737095516
   have h0 : 0 ≤ z % 18446744073709551616 := Int.emod_nonneg _ (by omega)
   have hlt : z % 18446744073709551616 < 18446744073709551616 := Int.emod_lt_of_pos _ (by omega)
   omega
+
+/-- The IDCT triple product fits in int64 (needs Mathlib's nlinarith). -/
+theorem idct_prod_bound (c i co : Int) (hc1 : -4096 ≤ c) (hc2 : c ≤ 4096)
+    (hi1 : -32768 ≤ i) (hi2 : i ≤ 32767) (hco1 : -4096 ≤ co) (hco2 : co ≤ 4096) :
+    -549755813888 ≤ c * i * co ∧ c * i * co ≤ 549755813888 := by
+  have hx1 : -(4096 * 32768 : Int) ≤ c * i := by nlinarith
+  have hx2 : c * i ≤ 4096 * 32768 := by nlinarith
+  constructor <;> nlinarith [hx1, hx2, hco1, hco2]
+
+theorem idct_sum_bound (sr p : Int) (h1 : -1099511627776 ≤ sr) (h2 : sr ≤ 1099511627776)
+    (hp1 : -549755813888 ≤ p) (hp2 : p ≤ 549755813888) :
+    -9223372036854775808 ≤ sr + p ∧ sr + p ≤ 9223372036854775807 := by
+  constructor <;> omega
 
 end NANO.C.Proofs
