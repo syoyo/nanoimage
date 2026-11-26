@@ -103,7 +103,6 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
     (hselCast : evalCast ⟨32, true⟩ (.int ⟨32, false⟩ (4 + acTbl)) =
       .ok (.int ⟨32, true⟩ tbl))
     (hsymGe1 : 1 ≤ sym) (hsymLt240 : sym < 240) (hsym32 : sym < 4294967296)
-    (hbr0 : s.mem brPtr = some (jbrBlockV bd esize bp bb bc saw 0 0 tail))
     (sH : State)
     (hbrH : ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr brPtr 0, .ptr infoPtr 0, .int ⟨32, true⟩ tbl], s.mem, s.ro⟩

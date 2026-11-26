@@ -63,7 +63,6 @@ theorem ni_jpeg_decode_ac_step_exs (s : State) (brPtr infoPtr blockPtr : Nat)
     (hselCast : evalCast ⟨32, true⟩ (.int ⟨32, false⟩ (4 + acTbl)) =
       .ok (.int ⟨32, true⟩ tbl))
     (hsymGe1 : 1 ≤ sym) (hsymLt240 : sym < 240) (hsym32 : sym < 4294967296)
-    (hbr0 : s.mem brPtr = some (jbrBlockV bd esize bp bb bc saw 0 0 tail))
     (sH : State)
     (hbrH : ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr brPtr 0, .ptr infoPtr 0, .int ⟨32, true⟩ tbl], s.mem, s.ro⟩
@@ -114,7 +113,7 @@ theorem ni_jpeg_decode_ac_step_exs (s : State) (brPtr infoPtr blockPtr : Nat)
         some (jbrPatch blk ((base + z) * 2) (encodeLE 2 dc)) := by
   have hPrefix := ni_jpeg_decode_ac_entropy_exs s brPtr infoPtr tbl acTbl sym run sz k k1 val ext base
     tail bd esize bp bb bc saw hl2 hl8 hl21 hl26 hl33 hl37 hro hsel hacTbl32 hselAdd hselCast
-    hsymGe1 hsymLt240 hsym32 hbr0 sH hbrH hrun hsz hShr hCastRun hBand hCastSz hk1 hk1lt
+    hsymGe1 hsymLt240 hsym32 sH hbrH hrun hsz hShr hCastRun hBand hCastSz hk1 hk1lt
     hszpos hszle sB hbrB hval hsz32 hextend hext32
   let s8 := acEntropyFinal s sH sB sym run sz k1 val ext
   have hb8' : s8.locals 2 = some (.ptr infoPtr 0) := by
