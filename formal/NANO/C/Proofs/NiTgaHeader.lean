@@ -296,11 +296,6 @@ theorem u8_u64_cast (n : Nat) (h : n < 256) : evalCast u64 (.int u8 n) = .ok (.i
 theorem u16_u64_cast' (n : Nat) (h : n < 65536) : evalCast u64 (.int u16 n) = .ok (.int u64 n) :=
   u16_u64_cast n h
 
-/-- Unsigned u32 bitwise-and. -/
-theorem bin_u32_band (n k : Nat) :
-    evalBin .band (some u32) (.int u32 n) (.int u32 k) = .ok (.int u32 (n &&& k)) := by
-  simp [evalBin, evalBinInt, binInt, intOf, u32, isPtr, ptrEq]
-
 /-- `evalCast` i32→u8 for a small non-negative literal. -/
 theorem i32_u8_cast (k : Nat) (hk : k < 256) :
     evalCast u8 (.int i32 k) = .ok (.int u8 k) := by

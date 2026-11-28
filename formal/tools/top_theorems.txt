@@ -1,0 +1,66 @@
+# Top-level refinement theorems audited by NANO/C/Proofs/Audit.lean.
+# One fully-qualified Lean name per line; blank lines and # comments ignored.
+# tools/gate.py requires each name to appear in Audit.lean as `#print axioms <name>`.
+
+# Phase 1 helpers
+NANO.C.Proofs.ni_read_u16le_exs
+NANO.C.Proofs.ni_read_u32le_exs
+NANO.C.Proofs.ni_read_i32le_exs
+NANO.C.Proofs.ni_read_u16be_exs
+NANO.C.Proofs.ni_read_u32be_exs
+NANO.C.Proofs.ni_size_mul_exs_ok
+NANO.C.Proofs.ni_size_mul_exs_fail
+NANO.C.Proofs.ni_size_add_exs_ok
+NANO.C.Proofs.ni_size_add_exs_fail
+NANO.C.Proofs.ni_clamp_u8_exs
+NANO.C.Proofs.ni_scale_to_8bit_exs_ok
+NANO.C.Proofs.ni_scale_to_8bit_exs_fail
+NANO.C.Proofs.ni_read_packed_bits_exs
+NANO.C.Proofs.ni_paeth_exs
+
+# BMP
+NANO.C.Proofs.ni_bmp_header_exs
+NANO.C.Proofs.ni_bmp_decode_into_ok_exs
+NANO.C.Proofs.ni_bmp_load_exs
+NANO.C.Proofs.ni_bmp_decode_into_out_cap_exs
+NANO.C.Proofs.ni_bmp_decode_into_trunc_mulfits_exs
+NANO.C.Proofs.ni_bmp_decode_into_trunc_pixels_exs
+NANO.C.Proofs.ni_bmp_decode_into_trunc_palette_exs
+
+# TGA
+NANO.C.Proofs.ni_tga_header_exs
+NANO.C.Proofs.ni_tga_write_pixel_exs
+NANO.C.Proofs.ni_tga_decode_into_ok_exs
+NANO.C.Proofs.ni_tga_load_exs
+
+# GIF header
+NANO.C.Proofs.ni_gif_header_short_exs
+NANO.C.Proofs.ni_gif_header_sig0_exs
+NANO.C.Proofs.ni_gif_header_sig4_exs
+NANO.C.Proofs.ni_gif_header_sig5_exs
+NANO.C.Proofs.ni_gif_header_dims_exs
+NANO.C.Proofs.ni_gif_header_gct_exs
+NANO.C.Proofs.ni_gif_header_trailer_exs
+
+# PNG
+NANO.C.Proofs.ni_png_pass_size_exs
+NANO.C.Proofs.ni_png_crc32_exs
+NANO.C.Proofs.ni_png_unfilter_row_exs
+
+# JPEG
+NANO.C.Proofs.ni_jpeg_idct_acc_i16_exs
+NANO.C.Proofs.ni_jpeg_idct_acc_i64_exs
+NANO.C.Proofs.ni_jpeg_idct_finish_exs
+NANO.C.Proofs.ni_jpeg_idct_pass1_exs
+NANO.C.Proofs.ni_jpeg_idct_pass2_exs
+NANO.C.Proofs.ni_jpeg_idct_block_exs
+NANO.C.Proofs.ni_jpeg_br_fill_exs
+NANO.C.Proofs.ni_jpeg_br_get_bits_exs
+NANO.C.Proofs.ni_jpeg_decode_huffman_exs
+NANO.C.Proofs.ni_jpeg_decode_mcu_exs
+NANO.C.Proofs.ni_jpeg_header_dqt_exs
+NANO.C.Proofs.Final.ni_jpeg_header_exs
+NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok
+NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
+NANO.C.Proofs.ni_jpeg_load_exs
+NANO.C.Proofs.ni_jpeg_load_short_exs

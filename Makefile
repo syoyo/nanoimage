@@ -32,7 +32,7 @@ endif
 
 PNGSUITE_DIR ?= /home/syoyo/work/stb/tests/pngsuite
 
-.PHONY: all test benchmark pngsuite clean lean-check lean-diff
+.PHONY: all test benchmark pngsuite clean lean-check lean-diff lean-audit verify
 
 all: test
 
@@ -76,6 +76,14 @@ lean-check:
 
 lean-diff:
 	python3 formal/tools/cdiff.py --n 300
+
+# No-sorry / axiom audit over the refinement top theorems.
+lean-audit:
+	cd formal && lake build NANO.C.Proofs.Audit
+	python3 formal/tools/gate.py
+
+# Full assurance run.
+verify: test lean-check lean-diff lean-audit
 
 # Run pngsuite sweep:
 #   PASS  - valid file decoded successfully

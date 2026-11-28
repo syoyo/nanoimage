@@ -513,6 +513,14 @@ theorem bin_u32_le (n k : Nat) : evalBin .le (some ⟨32, false⟩) (.int ⟨32,
 theorem bin_u32_ltu (n k : Nat) : evalBin .lt (some ⟨32, false⟩) (.int ⟨32, false⟩ n) (.int ⟨32, false⟩ k)
     = .ok (boolVal (decide (n < k))) := rfl
 
+theorem bin_u32_gt (n k : Nat) : evalBin .gt (some ⟨32, false⟩) (.int ⟨32, false⟩ n) (.int ⟨32, false⟩ k)
+    = .ok (boolVal (decide (n > k))) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus]
+
+theorem bin_u32_band (n k : Nat) : evalBin .band (some ⟨32, false⟩) (.int ⟨32, false⟩ n) (.int ⟨32, false⟩ k)
+    = .ok (.int ⟨32, false⟩ (n &&& k)) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus]
+
 theorem bin_i32_eq (n k : Nat) : evalBin .eq (some ⟨32, true⟩) (.int ⟨32, true⟩ n) (.int ⟨32, true⟩ k)
     = .ok (boolVal (decide (IntTy.toInt ⟨32, true⟩ n = IntTy.toInt ⟨32, true⟩ k))) := by
   simp [evalBin, evalBinInt, binInt, intOf, isPtr, ptrEq, IntTy.toInt]

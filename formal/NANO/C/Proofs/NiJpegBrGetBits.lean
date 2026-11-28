@@ -199,20 +199,10 @@ theorem bin_u32_shl_one (k : Nat) (hk : k < 32) :
   simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, IntTy.toInt, C.guard, hk,
     Nat.mod_eq_of_lt hpow]
 
-theorem bin_u32_gt (x y : Nat) :
-    evalBin .gt (some ⟨32, false⟩) (.int ⟨32, false⟩ x) (.int ⟨32, false⟩ y) =
-      .ok (boolVal (decide (x > y))) := by
-  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus]
-
 theorem bin_u32_sub_exact (x y : Nat) (h : y ≤ x) :
     evalBin .sub (some ⟨32, false⟩) (.int ⟨32, false⟩ x) (.int ⟨32, false⟩ y) =
       .ok (.int ⟨32, false⟩ (x - y)) := by
   simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, h]
-
-theorem bin_u32_band (x y : Nat) :
-    evalBin .band (some ⟨32, false⟩) (.int ⟨32, false⟩ x) (.int ⟨32, false⟩ y) =
-      .ok (.int ⟨32, false⟩ (x &&& y)) := by
-  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus]
 
 theorem cast_u32_self (x : Nat) (hx : x < 4294967296) :
     evalCast ⟨32, false⟩ (.int ⟨32, false⟩ x) = .ok (.int ⟨32, false⟩ x) := by
