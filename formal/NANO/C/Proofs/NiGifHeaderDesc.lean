@@ -121,6 +121,9 @@ private theorem splice_len1 (blk : List UInt8) (o v : Nat) (ho : o + 1 ≤ blk.l
   simp [List.length_append, List.length_take, List.length_drop, encodeLE_length]
   omega
 
+def gifDescGates : Stmt :=
+  (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 128))) (.const (.int ⟨32, false⟩ 0))) (.set 20 (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))) (.bin .add (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 7))) (.const (.int ⟨32, false⟩ 1))))) .skip) (.seq (.ite (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.set 21 (.var 3)) (.seq (.set 22 (.var 20)) (.set 23 (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))))) (.seq (.set 21 (.var 4)) (.seq (.set 22 (.var 5)) (.set 23 (.var 3))))) (.seq (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip)))))
+
 theorem ni_gif_header_desc_stores_exs
     (bd info size iw ih off tIdx hasT packed cOff cEntries after : Nat)
     (d infoBlk : List UInt8) (s : State)
