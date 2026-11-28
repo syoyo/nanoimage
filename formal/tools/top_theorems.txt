@@ -17,6 +17,9 @@ NANO.C.Proofs.ni_scale_to_8bit_exs_ok
 NANO.C.Proofs.ni_scale_to_8bit_exs_fail
 NANO.C.Proofs.ni_read_packed_bits_exs
 NANO.C.Proofs.ni_paeth_exs
+NANO.C.Proofs.ni_zero_bytes_exs
+NANO.C.Proofs.ni_copy_bytes_exs
+NANO.C.Proofs.ni_row_add_u8_scalar_exs
 
 # BMP
 NANO.C.Proofs.ni_bmp_header_exs

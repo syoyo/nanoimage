@@ -25,6 +25,12 @@ static int parsehex(const char *hex, size_t len, uint8_t *out) {
     return 0;
 }
 
+static void print_bytes(const uint8_t *p, size_t n) {
+    for (size_t i = 0; i < n; ++i)
+        printf(i ? " %u" : "%u", (unsigned)p[i]);
+    putchar('\n');
+}
+
 int main(void) {
     static char line[1 << 20];
     while (fgets(line, sizeof(line), stdin)) {
@@ -78,6 +84,45 @@ int main(void) {
             unsigned a = 0, b = 0, c = 0;
             if (sscanf(rest, "%u %u %u", &a, &b, &c) != 3) { puts("BADLINE"); continue; }
             printf("%u\n", (unsigned)ni_paeth((uint8_t)a, (uint8_t)b, (uint8_t)c));
+        } else if (strcmp(kind, "zero_bytes") == 0) {
+            unsigned long long nn = 0;
+            static char hd[4096];
+            if (sscanf(rest, "%llu %4095s", &nn, hd) != 2) { puts("BADLINE"); continue; }
+            size_t len = strlen(hd) / 2;
+            uint8_t *dst = (uint8_t *)malloc(len ? len : 1);
+            parsehex(hd, len, dst);
+            ni_zero_bytes(dst, (size_t)nn);
+            print_bytes(dst, len);
+            free(dst);
+        } else if (strcmp(kind, "copy_bytes") == 0) {
+            unsigned long long nn = 0;
+            static char hd[4096], hs[4096];
+            if (sscanf(rest, "%llu %4095s %4095s", &nn, hd, hs) != 3) { puts("BADLINE"); continue; }
+            size_t dlen = strlen(hd) / 2, slen = strlen(hs) / 2;
+            uint8_t *dst = (uint8_t *)malloc(dlen ? dlen : 1);
+            uint8_t *src = (uint8_t *)malloc(slen ? slen : 1);
+            parsehex(hd, dlen, dst);
+            parsehex(hs, slen, src);
+            ni_copy_bytes(dst, src, (size_t)nn);
+            print_bytes(dst, dlen);
+            free(dst);
+            free(src);
+        } else if (strcmp(kind, "row_add") == 0) {
+            unsigned long long nn = 0;
+            static char hd[4096], hs[4096], hp[4096];
+            if (sscanf(rest, "%llu %4095s %4095s %4095s", &nn, hd, hs, hp) != 4) { puts("BADLINE"); continue; }
+            size_t dlen = strlen(hd) / 2, slen = strlen(hs) / 2, plen = strlen(hp) / 2;
+            uint8_t *dst = (uint8_t *)malloc(dlen ? dlen : 1);
+            uint8_t *src = (uint8_t *)malloc(slen ? slen : 1);
+            uint8_t *prev = (uint8_t *)malloc(plen ? plen : 1);
+            parsehex(hd, dlen, dst);
+            parsehex(hs, slen, src);
+            parsehex(hp, plen, prev);
+            ni_row_add_u8_scalar(dst, src, prev, (size_t)nn);
+            print_bytes(dst, dlen);
+            free(dst);
+            free(src);
+            free(prev);
         } else if (strcmp(kind, "bmp_sig") == 0) {
             size_t len = strlen(rest) / 2;
             uint8_t *d = (uint8_t *)malloc(len ? len : 1);

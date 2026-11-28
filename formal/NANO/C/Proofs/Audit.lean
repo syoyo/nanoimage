@@ -10,6 +10,7 @@
   Keep this list in sync with the manifest. Grow it as new top theorems land.
 -/
 import NANO.C.Proofs.Core
+import NANO.C.Proofs.NiCoreBuffers
 import NANO.C.Proofs.NiBmpHeader
 import NANO.C.Proofs.NiBmpDecodeInto
 import NANO.C.Proofs.NiBmpLoad
@@ -51,6 +52,9 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.ni_scale_to_8bit_exs_fail
 #print axioms NANO.C.Proofs.ni_read_packed_bits_exs
 #print axioms NANO.C.Proofs.ni_paeth_exs
+#print axioms NANO.C.Proofs.ni_zero_bytes_exs
+#print axioms NANO.C.Proofs.ni_copy_bytes_exs
+#print axioms NANO.C.Proofs.ni_row_add_u8_scalar_exs
 
 /-! ### BMP -/
 

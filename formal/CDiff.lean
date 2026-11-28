@@ -17,6 +17,9 @@
     scale_to_8bit <v> <bit_depth>
     packed_bits <row hex> <pixel_index> <bit_depth>
     paeth <a> <b> <c>
+    zero_bytes <n> <dst hex>
+    copy_bytes <n> <dst hex> <src hex>
+    row_add <n> <dst hex> <src hex> <prev hex>
 -/
 import NANO.Basic
 import NANO.Bmp
@@ -69,6 +72,34 @@ def showOutBlock (r : Res (Option Val × Mem)) : String :=
   | .ok _ => "ERR"
   | .ub => "UB"
   | .timeout => "TIMEOUT"
+
+/-- Print a whole memory block as space-separated decimal bytes. -/
+def showBlock (r : Res (Option Val × Mem)) (b : Nat) : String :=
+  match r with
+  | .ok (_, m) =>
+    match m b with
+    | some blk => String.intercalate " " (blk.map (fun x => toString x.toNat))
+    | none => "ERR"
+  | .ub => "UB"
+  | .timeout => "TIMEOUT"
+
+def bytesSpecZero (dst : List UInt8) (n : Nat) : List UInt8 :=
+  List.replicate n 0 ++ dst.drop n
+
+def bytesSpecCopy (dst src : List UInt8) (n : Nat) : List UInt8 :=
+  src.take n ++ dst.drop n
+
+def bytesSpecAdd (dst src prev : List UInt8) (n : Nat) : List UInt8 :=
+  (List.range n).map (fun i =>
+    UInt8.ofNat ((src.getD i 0).toNat + (prev.getD i 0).toNat)) ++ dst.drop n
+
+/-- Three caller buffers: block 0 = destination, block 1 = source, block 2 = prev. -/
+def mem3 (dst src prev : List UInt8) : Mem :=
+  fun b => if b = 0 then some dst else if b = 1 then some src else if b = 2 then some prev else none
+
+def showBytes (bs : List UInt8) : String :=
+  String.intercalate " " (bs.map (fun x => toString x.toNat))
+
 
 def specPackedBits (row : List UInt8) (pixelIndex bitDepth : Nat) : Nat :=
   let bitIndex := pixelIndex * bitDepth
@@ -202,6 +233,22 @@ def runLine (line : String) : String :=
     let a := a.toNat!; let b := b.toNat!; let c := c.toNat!
     let r := runGen Gen.fid_ni_paeth [.int IntTy.u8 a, .int IntTy.u8 b, .int IntTy.u8 c] []
     s!"{showRes r} | {paethSpec a b c}"
+  | ["zero_bytes", n, hex] =>
+    let n := n.toNat!; let dst := parseHex hex
+    let r := callFunc Gen.prog fuel Gen.fid_ni_zero_bytes
+      [.ptr 0 0, .int IntTy.u64 n] (mem3 dst [] [])
+    s!"{showBlock r 0} | {showBytes (bytesSpecZero dst n)}"
+  | ["copy_bytes", n, dsthex, srchex] =>
+    let n := n.toNat!; let dst := parseHex dsthex; let src := parseHex srchex
+    let r := callFunc Gen.prog fuel Gen.fid_ni_copy_bytes
+      [.ptr 0 0, .ptr 1 0, .int IntTy.u64 n] (mem3 dst src [])
+    s!"{showBlock r 0} | {showBytes (bytesSpecCopy dst src n)}"
+  | ["row_add", n, dsthex, srchex, prevhex] =>
+    let n := n.toNat!; let dst := parseHex dsthex
+    let src := parseHex srchex; let prev := parseHex prevhex
+    let r := callFunc Gen.prog fuel Gen.fid_ni_row_add_u8_scalar
+      [.ptr 0 0, .ptr 1 0, .ptr 2 0, .int IntTy.u64 n] (mem3 dst src prev)
+    s!"{showBlock r 0} | {showBytes (bytesSpecAdd dst src prev n)}"
   | ["bmp_sig", hex] =>
     let d := parseHex hex
     let mem0 : Mem := fun b => if b = 0 then some d else none

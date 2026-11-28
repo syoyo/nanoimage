@@ -7,8 +7,8 @@ current state, remaining work, and how to resume.
 - Assurance gate: `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`).
 - All work described below is committed at the current HEAD (branch is ahead of
   `origin/main`, not pushed). Baseline gates: `make test`, `make lean-check`
-  (`lake build` + `c2lean --check`), `make lean-diff` (7200 cases, 0 mismatches),
-  `make lean-audit` (51 top theorems, standard axioms only).
+  (`lake build` + `c2lean --check`), `make lean-diff` (8100 cases, 0 mismatches),
+  `make lean-audit` (54 top theorems, standard axioms only).
 
 ## ⚠ Mathlib setup (required for the JPEG IDCT proofs)
 
@@ -39,7 +39,10 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
 **Verified end-to-end (protocol → pixels), axioms
 `[propext, Classical.choice, Quot.sound]` unless noted:**
 
-- **Phase 1 helpers** — readers, size math, clamp, scale, packed bits, Paeth.
+- **Phase 1 helpers** — readers, size math, clamp, scale, packed bits, Paeth,
+  plus `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar`
+  (`NiCoreBuffers.lean`; the new whole-buffer cdiff arms bring the suite to
+  8100 cases).
 - **BMP** — `ni_bmp_header_exs`, `ni_bmp_decode_into_ok_exs`, `ni_bmp_load_exs`,
   plus the four pre-loop failure theorems (12/9/9/10) in `NiBmpDecodeFail.lean`.
   **Missing:** the mid-loop palette-index failure (code 11).
@@ -82,9 +85,9 @@ Ordered; commit at each checkpoint.
 - [x] **M0** — docs truth-up, `Audit.lean` + `top_theorems.txt`, `gate.py`,
   `make lean-audit` / `make verify`, hoist `bin_u32_{gt,band}` into
   `NANO.C.Lemmas` so the whole tree imports into one audit environment.
-- [ ] **M1** — prove `ni_zero_bytes`, `ni_copy_bytes`,
-  `ni_row_add_u8_scalar` + cdiff arms (they are currently neither proven nor
-  differentially tested).
+- [x] **M1** — prove `ni_zero_bytes`, `ni_copy_bytes`,
+  `ni_row_add_u8_scalar` (`NiCoreBuffers.lean`) + whole-buffer cdiff arms
+  (`zero_bytes`, `copy_bytes`, `row_add`; suite now 8100 cases).
 - [ ] **M2** — JPEG header success: `dht_preserves_info`, `sos_preserves_info`,
   `walk_preserves_info`, `InfoMatches` conclusion, `jpegHeaderOkExs_of_spec`.
 - [ ] **M3** — JPEG decode instantiation: construct all six bundles and the
@@ -131,7 +134,7 @@ Need a refresher after editing a core C function:
 cd ~/work/nanoimage
 make test
 make lean-check                                   # lake build + c2lean --check
-make lean-diff                                    # cdiff 7200/0
+make lean-diff                                    # cdiff 8100/0
 make lean-audit                                   # Audit.lean + gate.py
 make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan

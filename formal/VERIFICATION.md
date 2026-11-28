@@ -11,8 +11,8 @@ collection are out of scope. See `formal/README.md` for the method and
 |---|---|---|
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
-| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 7200 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 51 top theorems |
+| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8100 cases, 0 mismatches |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 54 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 
@@ -28,7 +28,7 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Area | State |
 |---|---|
 | Phase 0 (MiniC semantics, translator, cdiff) | done |
-| Phase 1 helpers | readers, size math, clamp, scale, packed bits, Paeth proven. `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` are in the core but **not yet proven or cdiff-tested**. |
+| Phase 1 helpers | readers, size math, clamp, scale, packed bits, Paeth proven; `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` proven (`NiCoreBuffers.lean`) and covered by whole-buffer cdiff arms. |
 | Phase 2 BMP | header, decode (all-pixels-OK), load, and the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10) proven. Mid-loop palette-index failure (11) remains. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
 | Phase 4 GIF | foundation + header **error** branches proven; image-descriptor success and LZW/emit decode remain |
@@ -46,7 +46,9 @@ theorem's axiom set. Highlights:
 **Phase 1** — `ni_read_u16le_exs`, `ni_read_u32le_exs`, `ni_read_i32le_exs`,
 `ni_read_u16be_exs`, `ni_read_u32be_exs`, `ni_size_mul_exs_{ok,fail}`,
 `ni_size_add_exs_{ok,fail}`, `ni_clamp_u8_exs`,
-`ni_scale_to_8bit_exs_{ok,fail}`, `ni_read_packed_bits_exs`, `ni_paeth_exs`.
+`ni_scale_to_8bit_exs_{ok,fail}`, `ni_read_packed_bits_exs`, `ni_paeth_exs`,
+and the whole-buffer helpers `ni_zero_bytes_exs`, `ni_copy_bytes_exs`,
+`ni_row_add_u8_scalar_exs` (`NiCoreBuffers.lean`).
 
 **BMP** — `ni_bmp_header_exs`, `ni_bmp_decode_into_ok_exs`, `ni_bmp_load_exs`,
 `ni_bmp_decode_into_out_cap_exs`, `ni_bmp_decode_into_trunc_mulfits_exs`,
@@ -108,8 +110,6 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    `ni_gif_decode_into_loop{0,1,2,3,4}`.
 6. **BMP.** Only pre-loop failures are proven; the mid-loop
    `NI_BMP_ERR_PALETTE_INDEX` (11) path is not.
-7. **Core helpers.** `ni_zero_bytes`, `ni_copy_bytes`, and
-   `ni_row_add_u8_scalar` (fids 24–26) have neither proofs nor cdiff arms yet.
 
 ## Trusted boundary
 

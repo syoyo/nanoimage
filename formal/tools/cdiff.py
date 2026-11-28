@@ -371,6 +371,22 @@ def cases(rng, n):
     return out
 
 
+def core_buffer_cases(rng, n):
+    """Whole-buffer helpers: zero/copy/row-add over independent blocks."""
+    out = []
+    for _ in range(n):
+        dlen = rng.choice([1, 2, 3, 4, 5, 8, 12, 16, 24, 32])
+        dst = hexb(rng, dlen)
+        out.append(f"zero_bytes {rng.randint(0, dlen)} {dst}")
+        slen = rng.choice([1, 2, 3, 4, 5, 8, 12, 16, 24, 32])
+        src = hexb(rng, slen)
+        out.append(f"copy_bytes {rng.randint(0, min(dlen, slen))} {dst} {src}")
+        plen = rng.choice([1, 2, 3, 4, 5, 8, 12, 16, 24, 32])
+        prev = hexb(rng, plen)
+        out.append(f"row_add {rng.randint(0, min(dlen, slen, plen))} {dst} {src} {prev}")
+    return out
+
+
 def main():
     n = 300
     seed = 1
@@ -380,7 +396,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n)
+    lines = cases(rng, n) + core_buffer_cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

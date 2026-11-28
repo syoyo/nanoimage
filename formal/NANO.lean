@@ -11,6 +11,7 @@ import NANO.C.Lemmas
 import NANO.C.Gen
 import NANO.Spec
 import NANO.C.Proofs.Core
+import NANO.C.Proofs.NiCoreBuffers
 import NANO.C.Proofs.NiGeometryTail
 import NANO.C.Proofs.NiGeometryPos
 import NANO.C.Proofs.NiGeometryNegNormal

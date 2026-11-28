@@ -20,6 +20,7 @@ Remaining work plan: [`../resume.md`](../resume.md).
 | `NANO/C/Logic.lean`, `Hoare.lean`, `Lemmas.lean`, `Mono.lean` | proof rules (`EvE`, `ExS`, triples) and shared arithmetic/byte lemmas (including `bin_u32_gt`/`bin_u32_band`) |
 | `NANO/C/Gen.lean` | **generated** from `src/nanoimage_*_core.c` by `tools/c2lean.py` — do not edit |
 | `NANO/C/Proofs/Core.lean` | refinement proofs for the Phase 1 helpers |
+| `NANO/C/Proofs/NiCoreBuffers.lean` | whole-buffer helpers `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` |
 | `NANO/C/Proofs/Audit.lean`, `tools/top_theorems.txt`, `tools/gate.py` | axiom/no-sorry audit over the top theorems (`make lean-audit`) |
 | `NANO/C/Proofs/Bmp.lean`, `NiGeometry*.lean`, `NiBmpHeader*.lean`, `NiBmpDecode*.lean`, `NiBmpLoop*.lean`, `NiBmpLoad.lean` | BMP checks, geometry/header stages, per-pixel decoders, loop inductions, and the composed load; `NiBmpDecodeFail.lean` covers the pre-loop failures |
 | `NANO/C/Proofs/NiTga*.lean` | TGA header, write-pixel, packet-loop and composed-load refinements (complete) |
