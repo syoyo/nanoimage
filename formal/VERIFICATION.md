@@ -114,8 +114,9 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
 5. **GIF.** The spec-side descriptor terminal step
    (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`) and the C descriptor
    prefix (`NiGifHeaderDesc.ni_gif_header_desc_prefix_exs`) and generic 40-byte
-   field-store helpers are proven; the descriptor gate/store chain, LZW
-   dictionary/stack loops,
+   field-store helpers are proven, and the descriptor store chain
+   (`ni_gif_header_desc_stores_exs`) is proven; the descriptor gate/local-table
+   selection, LZW dictionary/stack loops,
    RGBA emit/interlace, `ni_gif_decode_into`, and `ni_gif_load` are unproven.
    Generated bodies: `ni_gif_header_loop{0,1}`,
    `ni_gif_decode_into_loop{0,1,2,3,4}`.

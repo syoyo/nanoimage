@@ -49,6 +49,383 @@ private theorem store_gif_u8 (m : Mem) (ob : Nat) (obl : List UInt8) (hm : m ob 
 def gifDescStores : Stmt :=
   (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 0) (.bin .mul (some ⟨64, false⟩) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18))) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 8) (.var 21)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 16) (.var 22)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 24) (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 32) (.var 17)) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 34) (.var 18)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 36) (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 37) (.var 6)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 38) (.cast ⟨8, false⟩ (.var 7))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 39) (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 64))) (.const (.int ⟨32, false⟩ 0))))) (.ret (some (.const (.int ⟨32, true⟩ 0))))))))))))))
 
+
+/-! ### Memory-independent expressions -/
+
+private def Pure : Expr → Prop
+  | .var _ => True
+  | .const _ => True
+  | .bin _ _ a b => Pure a ∧ Pure b
+  | .un _ _ a => Pure a
+  | .cast _ a => Pure a
+  | .land a b => Pure a ∧ Pure b
+  | .lor a b => Pure a ∧ Pure b
+  | _ => False
+
+private theorem evalExpr_pure (p : Prog) : ∀ (e : Expr) (n : Nat), Pure e → ∀ {s s' : State},
+    s'.locals = s.locals → evalExpr p n s' e = evalExpr p n s e
+  | .const _, n, _, _, _, _ => by cases n <;> rfl
+  | .var i, n, _, _, _, hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, congrFun hlo i]
+  | .bin op t a b, n, hp, s, s', hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, evalExpr_pure p a n hp.1 hlo,
+          evalExpr_pure p b n hp.2 hlo]
+  | .un op t a, n, hp, s, s', hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, evalExpr_pure p a n hp hlo]
+  | .cast t a, n, hp, s, s', hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, evalExpr_pure p a n hp hlo]
+  | .land a b, n, hp, s, s', hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, evalExpr_pure p a n hp.1 hlo,
+          evalExpr_pure p b n hp.2 hlo]
+  | .lor a b, n, hp, s, s', hlo => by
+      cases n with
+      | zero => rfl
+      | succ n => simp [evalExpr, evalExpr_pure p a n hp.1 hlo,
+          evalExpr_pure p b n hp.2 hlo]
+  | .load _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .index _ _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .field _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .cond _ _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .call _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .memcmp _ _ _, _, hp, _, _, _ => by simp [Pure] at hp
+  | .strlen _, _, hp, _, _, _ => by simp [Pure] at hp
+
+private theorem EvE_pure {e v} (hp : Pure e) (h : EvE p s e v) (hlo : s'.locals = s.locals) :
+    EvE p s' e v := by
+  obtain ⟨K, hK⟩ := h
+  exact ⟨K, fun n hn => by rw [evalExpr_pure p e n hp hlo, hK n hn]⟩
+
+
+private theorem splice_len8 (blk : List UInt8) (o v : Nat) (ho : o + 8 ≤ blk.length) :
+    (blk.take o ++ encodeLE 8 v ++ blk.drop (o + 8)).length = blk.length := by
+  simp [List.length_append, List.length_take, List.length_drop, encodeLE_length]
+  omega
+
+private theorem splice_len2 (blk : List UInt8) (o v : Nat) (ho : o + 2 ≤ blk.length) :
+    (blk.take o ++ encodeLE 2 v ++ blk.drop (o + 2)).length = blk.length := by
+  simp [List.length_append, List.length_take, List.length_drop, encodeLE_length]
+  omega
+
+private theorem splice_len1 (blk : List UInt8) (o v : Nat) (ho : o + 1 ≤ blk.length) :
+    (blk.take o ++ encodeLE 1 v ++ blk.drop (o + 1)).length = blk.length := by
+  simp [List.length_append, List.length_take, List.length_drop, encodeLE_length]
+  omega
+
+theorem ni_gif_header_desc_stores_exs
+    (bd info size iw ih off tIdx hasT packed cOff cEntries after : Nat)
+    (d infoBlk : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hinfoLen : infoBlk.length = 40) (hne : bd ≠ info)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
+    (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
+    (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
+    (hl21 : s.locals 21 = some (.int ⟨64, false⟩ cOff))
+    (hl22 : s.locals 22 = some (.int ⟨64, false⟩ cEntries))
+    (hl23 : s.locals 23 = some (.int ⟨64, false⟩ after))
+    (hsize : size ≤ d.length) (hafter : after < size)
+    (hiw : iw < 65536) (hih : ih < 65536) (hprod : iw * ih < 18446744073709551616)
+    (hv0 : iw * ih * 4 < 18446744073709551616)
+    (hafter1 : after + 1 < 18446744073709551616)
+    (hcOff : cOff < 18446744073709551616) (hcEnt : cEntries < 18446744073709551616)
+    (htIdx : tIdx < 256)
+    (hhasT : hasT = 0 ∨ hasT = 1) (hpacked : packed < 256)
+    (hro : s.ro = false) :
+    ∃ s' blk, ExS Gen.prog s gifDescStores (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+  -- pure value evaluations at `s`
+  have hc17 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 17)) (.int ⟨64, false⟩ iw) :=
+    EvE.cast (EvE.var hl17) (u16_u64_cast iw hiw)
+  have hc18 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 18)) (.int ⟨64, false⟩ ih) :=
+    EvE.cast (EvE.var hl18) (u16_u64_cast ih hih)
+  have hmul1 : EvE Gen.prog s
+      (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18)))
+      (.int ⟨64, false⟩ (iw * ih)) :=
+    EvE.bin hc17 hc18 (bin_u64_mul iw ih hprod)
+  have hc4 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))
+      (.int ⟨64, false⟩ 4) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 4 (by omega))
+  have hval0 : EvE Gen.prog s
+      (.bin .mul (some ⟨64, false⟩)
+        (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18)))
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))
+      (.int ⟨64, false⟩ (iw * ih * 4)) :=
+    EvE.bin hmul1 hc4 (bin_u64_mul (iw * ih) 4 hv0)
+  have hval24 : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))
+      (.int ⟨64, false⟩ (after + 1)) :=
+    EvE.bin (EvE.var hl23) (EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega)))
+      (bin_u64_add after 1 hafter1)
+  have hcastP : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 19)) (.int ⟨32, false⟩ packed) :=
+    EvE.cast (EvE.var hl19) (by
+      have hp32 : packed < 4294967296 := by omega
+      simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hp32])
+  have hband : EvE Gen.prog s
+      (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+        (.const (.int ⟨32, false⟩ 64)))
+      (.int ⟨32, false⟩ (packed &&& 64)) :=
+    EvE.bin hcastP (EvE.const _) (bin_u32_band packed 64)
+  have hneE : EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩)
+        (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+          (.const (.int ⟨32, false⟩ 64)))
+        (.const (.int ⟨32, false⟩ 0)))
+      (.int ⟨32, true⟩ (if (packed &&& 64) ≠ 0 then 1 else 0)) :=
+    EvE.bin hband (EvE.const _) (by
+      rw [bin_u32_ne]
+      simp [boolVal, IntTy.i32])
+  have hval39 : EvE Gen.prog s
+      (.cast ⟨8, false⟩
+        (.bin .ne (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 64)))
+          (.const (.int ⟨32, false⟩ 0))))
+      (.int ⟨8, false⟩ (if (packed &&& 64) ≠ 0 then 1 else 0)) :=
+    EvE.cast hneE (by
+      by_cases h : (packed &&& 64) ≠ 0 <;>
+        simp [evalCast, IntTy.toInt, IntTy.wrap, IntTy.modulus, h])
+  have hval38 : EvE Gen.prog s (.cast ⟨8, false⟩ (.var 7)) (.int ⟨8, false⟩ hasT) :=
+    EvE.cast (EvE.var hl7) (by
+      rcases hhasT with h | h <;>
+        simp [h, evalCast, IntTy.toInt, IntTy.wrap, IntTy.modulus])
+  have hidx : EvE Gen.prog s (.index (.var 0) (.var 23) 1) (.ptr bd after) :=
+    EvE.index (EvE.var hl0) (EvE.var hl23)
+      (by simpa using ptrAddN_ok hmemBd (by omega : 0 + after * 1 ≤ d.length))
+  have hval36 : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))
+      (.int ⟨8, false⟩ (byteAt d after)) :=
+    EvE.load hidx (by
+      simpa using load_byte_at s.mem bd d hmemBd after (by omega))
+  -- blocks and stores
+  let blk1 := infoBlk.take 0 ++ encodeLE 8 (iw * ih * 4) ++ infoBlk.drop 8
+  let s1 : State := { s with mem := s.mem.upd info blk1 }
+  have hlen1 : blk1.length = 40 := by
+    have : blk1.length = infoBlk.length := splice_len8 infoBlk 0 (iw * ih * 4) (by omega)
+    omega
+  have hm1 : s1.mem info = some blk1 := by simp [s1, Mem.upd]
+  have hp0 : EvE Gen.prog s (.field (.var 2) 0) (.ptr info 0) :=
+    EvE.field (EvE.var hl2) (by simpa using ptrAddN_ok hmemInfo (by omega))
+  have hs0 : ExS Gen.prog s (.store (.int ⟨64, false⟩) (.field (.var 2) 0)
+      (.bin .mul (some ⟨64, false⟩)
+        (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18)))
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))) .normal s1 := by
+    refine ExS.store hp0 hval0 hro ?_
+    show store s.mem (.int ⟨64, false⟩) (.ptr info 0) (.int ⟨64, false⟩ (iw * ih * 4))
+      = .ok (s.mem.upd info blk1)
+    exact store_gif_u64 s.mem info infoBlk hmemInfo 0 (iw * ih * 4) (by omega) hv0
+  -- store at 8
+  let blk2 := blk1.take 8 ++ encodeLE 8 cOff ++ blk1.drop 16
+  let s2 : State := { s1 with mem := s1.mem.upd info blk2 }
+  have hlen2 : blk2.length = 40 := by
+    have : blk2.length = blk1.length := splice_len8 blk1 8 cOff (by omega)
+    omega
+  have hm2 : s2.mem info = some blk2 := by simp [s2, Mem.upd]
+  have hp8 : EvE Gen.prog s1 (.field (.var 2) 8) (.ptr info 8) :=
+    EvE.field (EvE.var (by simpa [s1] using hl2))
+      (by simpa using ptrAddN_ok hm1 (by omega))
+  have hv8 : EvE Gen.prog s1 (.var 21) (.int ⟨64, false⟩ cOff) :=
+    EvE_pure (e := .var 21) trivial (EvE.var hl21) rfl
+  have hs1 : ExS Gen.prog s1 (.store (.int ⟨64, false⟩) (.field (.var 2) 8) (.var 21))
+      .normal s2 := by
+    refine ExS.store hp8 hv8 (by simp [s1, hro]) ?_
+    show store s1.mem (.int ⟨64, false⟩) (.ptr info 8) (.int ⟨64, false⟩ cOff)
+      = .ok (s1.mem.upd info blk2)
+    exact store_gif_u64 s1.mem info blk1 hm1 8 cOff (by omega) hcOff
+  -- store at 16
+  let blk3 := blk2.take 16 ++ encodeLE 8 cEntries ++ blk2.drop 24
+  let s3 : State := { s2 with mem := s2.mem.upd info blk3 }
+  have hlen3 : blk3.length = 40 := by
+    have : blk3.length = blk2.length := splice_len8 blk2 16 cEntries (by omega)
+    omega
+  have hm3 : s3.mem info = some blk3 := by simp [s3, Mem.upd]
+  have hp16 : EvE Gen.prog s2 (.field (.var 2) 16) (.ptr info 16) :=
+    EvE.field (EvE.var (by simpa [s2] using hl2))
+      (by simpa using ptrAddN_ok hm2 (by omega))
+  have hv16 : EvE Gen.prog s2 (.var 22) (.int ⟨64, false⟩ cEntries) :=
+    EvE_pure (e := .var 22) trivial (EvE.var hl22) rfl
+  have hs2 : ExS Gen.prog s2 (.store (.int ⟨64, false⟩) (.field (.var 2) 16) (.var 22))
+      .normal s3 := by
+    refine ExS.store hp16 hv16 (by simp [s2, s1, hro]) ?_
+    show store s2.mem (.int ⟨64, false⟩) (.ptr info 16) (.int ⟨64, false⟩ cEntries)
+      = .ok (s2.mem.upd info blk3)
+    exact store_gif_u64 s2.mem info blk2 hm2 16 cEntries (by omega) hcEnt
+  -- store at 24
+  let blk4 := blk3.take 24 ++ encodeLE 8 (after + 1) ++ blk3.drop 32
+  let s4 : State := { s3 with mem := s3.mem.upd info blk4 }
+  have hlen4 : blk4.length = 40 := by
+    have : blk4.length = blk3.length := splice_len8 blk3 24 (after + 1) (by omega)
+    omega
+  have hm4 : s4.mem info = some blk4 := by simp [s4, Mem.upd]
+  have hp24 : EvE Gen.prog s3 (.field (.var 2) 24) (.ptr info 24) :=
+    EvE.field (EvE.var (by simpa [s3] using hl2))
+      (by simpa using ptrAddN_ok hm3 (by omega))
+  have hv24 : EvE Gen.prog s3
+      (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))
+      (.int ⟨64, false⟩ (after + 1)) :=
+    EvE_pure (e := .bin .add (some ⟨64, false⟩) (.var 23)
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))) (by simp [Pure]) hval24 rfl
+  have hs3 : ExS Gen.prog s3 (.store (.int ⟨64, false⟩) (.field (.var 2) 24)
+      (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))))
+      .normal s4 := by
+    refine ExS.store hp24 hv24 (by simp [s3, s2, s1, hro]) ?_
+    show store s3.mem (.int ⟨64, false⟩) (.ptr info 24) (.int ⟨64, false⟩ (after + 1))
+      = .ok (s3.mem.upd info blk4)
+    exact store_gif_u64 s3.mem info blk3 hm3 24 (after + 1) (by omega) hafter1
+  -- store at 32 (u16 width)
+  let blk5 := blk4.take 32 ++ encodeLE 2 iw ++ blk4.drop 34
+  let s5 : State := { s4 with mem := s4.mem.upd info blk5 }
+  have hlen5 : blk5.length = 40 := by
+    have : blk5.length = blk4.length := splice_len2 blk4 32 iw (by omega)
+    omega
+  have hm5 : s5.mem info = some blk5 := by simp [s5, Mem.upd]
+  have hp32 : EvE Gen.prog s4 (.field (.var 2) 32) (.ptr info 32) :=
+    EvE.field (EvE.var (by simpa [s4] using hl2))
+      (by simpa using ptrAddN_ok hm4 (by omega))
+  have hv32 : EvE Gen.prog s4 (.var 17) (.int ⟨16, false⟩ iw) :=
+    EvE_pure (e := .var 17) trivial (EvE.var hl17) rfl
+  have hs4 : ExS Gen.prog s4 (.store (.int ⟨16, false⟩) (.field (.var 2) 32) (.var 17))
+      .normal s5 := by
+    refine ExS.store hp32 hv32 (by simp [s4, s3, s2, s1, hro]) ?_
+    show store s4.mem (.int ⟨16, false⟩) (.ptr info 32) (.int ⟨16, false⟩ iw)
+      = .ok (s4.mem.upd info blk5)
+    exact store_gif_u16 s4.mem info blk4 hm4 32 iw (by omega) hiw
+  -- store at 34 (u16 height)
+  let blk6 := blk5.take 34 ++ encodeLE 2 ih ++ blk5.drop 36
+  let s6 : State := { s5 with mem := s5.mem.upd info blk6 }
+  have hlen6 : blk6.length = 40 := by
+    have : blk6.length = blk5.length := splice_len2 blk5 34 ih (by omega)
+    omega
+  have hm6 : s6.mem info = some blk6 := by simp [s6, Mem.upd]
+  have hp34 : EvE Gen.prog s5 (.field (.var 2) 34) (.ptr info 34) :=
+    EvE.field (EvE.var (by simpa [s5] using hl2))
+      (by simpa using ptrAddN_ok hm5 (by omega))
+  have hv34 : EvE Gen.prog s5 (.var 18) (.int ⟨16, false⟩ ih) :=
+    EvE_pure (e := .var 18) trivial (EvE.var hl18) rfl
+  have hs5 : ExS Gen.prog s5 (.store (.int ⟨16, false⟩) (.field (.var 2) 34) (.var 18))
+      .normal s6 := by
+    refine ExS.store hp34 hv34 (by simp [s5, s4, s3, s2, s1, hro]) ?_
+    show store s5.mem (.int ⟨16, false⟩) (.ptr info 34) (.int ⟨16, false⟩ ih)
+      = .ok (s5.mem.upd info blk6)
+    exact store_gif_u16 s5.mem info blk5 hm5 34 ih (by omega) hih
+  -- store at 36 (min code size)
+  let blk7 := blk6.take 36 ++ encodeLE 1 (byteAt d after) ++ blk6.drop 37
+  let s7 : State := { s6 with mem := s6.mem.upd info blk7 }
+  have hlen7 : blk7.length = 40 := by
+    have : blk7.length = blk6.length := splice_len1 blk6 36 (byteAt d after) (by omega)
+    omega
+  have hm7 : s7.mem info = some blk7 := by simp [s7, Mem.upd]
+  have hp36 : EvE Gen.prog s6 (.field (.var 2) 36) (.ptr info 36) :=
+    EvE.field (EvE.var (by simpa [s6] using hl2))
+      (by simpa using ptrAddN_ok hm6 (by omega))
+  have hv36 : EvE Gen.prog s6 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))
+      (.int ⟨8, false⟩ (byteAt d after)) := by
+    have hbd6 : s6.mem bd = some d := by
+      simp [s6, s5, s4, s3, s2, s1, Mem.upd, hne, (Ne.symm hne), hmemBd]
+    have hidx6 : EvE Gen.prog s6 (.index (.var 0) (.var 23) 1) (.ptr bd after) :=
+      EvE.index (EvE.var (by simpa [s6] using hl0)) (EvE.var (by simpa [s6] using hl23))
+        (by simpa using ptrAddN_ok hbd6 (by omega : 0 + after * 1 ≤ d.length))
+    exact EvE.load hidx6 (by simpa using load_byte_at s6.mem bd d hbd6 after (by omega))
+  have hs6 : ExS Gen.prog s6 (.store (.int ⟨8, false⟩) (.field (.var 2) 36)
+      (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))) .normal s7 := by
+    refine ExS.store hp36 hv36 (by simp [s6, s5, s4, s3, s2, s1, hro]) ?_
+    show store s6.mem (.int ⟨8, false⟩) (.ptr info 36) (.int ⟨8, false⟩ (byteAt d after))
+      = .ok (s6.mem.upd info blk7)
+    exact store_gif_u8 s6.mem info blk6 hm6 36 (byteAt d after) (by omega) (byteAt_lt d after)
+  -- store at 37 (transparent index)
+  let blk8 := blk7.take 37 ++ encodeLE 1 tIdx ++ blk7.drop 38
+  let s8 : State := { s7 with mem := s7.mem.upd info blk8 }
+  have hlen8 : blk8.length = 40 := by
+    have : blk8.length = blk7.length := splice_len1 blk7 37 tIdx (by omega)
+    omega
+  have hm8 : s8.mem info = some blk8 := by simp [s8, Mem.upd]
+  have hp37 : EvE Gen.prog s7 (.field (.var 2) 37) (.ptr info 37) :=
+    EvE.field (EvE.var (by simpa [s7] using hl2))
+      (by simpa using ptrAddN_ok hm7 (by omega))
+  have hv37 : EvE Gen.prog s7 (.var 6) (.int ⟨8, false⟩ tIdx) :=
+    EvE_pure (e := .var 6) trivial (EvE.var hl6) rfl
+  have hs7 : ExS Gen.prog s7 (.store (.int ⟨8, false⟩) (.field (.var 2) 37) (.var 6))
+      .normal s8 := by
+    refine ExS.store hp37 hv37 (by simp [s7, s6, s5, s4, s3, s2, s1, hro]) ?_
+    show store s7.mem (.int ⟨8, false⟩) (.ptr info 37) (.int ⟨8, false⟩ tIdx)
+      = .ok (s7.mem.upd info blk8)
+    exact store_gif_u8 s7.mem info blk7 hm7 37 tIdx (by omega) htIdx
+  -- store at 38 (has transparent)
+  let blk9 := blk8.take 38 ++ encodeLE 1 hasT ++ blk8.drop 39
+  let s9 : State := { s8 with mem := s8.mem.upd info blk9 }
+  have hlen9 : blk9.length = 40 := by
+    have : blk9.length = blk8.length := splice_len1 blk8 38 hasT (by omega)
+    omega
+  have hm9 : s9.mem info = some blk9 := by simp [s9, Mem.upd]
+  have hp38 : EvE Gen.prog s8 (.field (.var 2) 38) (.ptr info 38) :=
+    EvE.field (EvE.var (by simpa [s8] using hl2))
+      (by simpa using ptrAddN_ok hm8 (by omega))
+  have hv38 : EvE Gen.prog s8 (.cast ⟨8, false⟩ (.var 7)) (.int ⟨8, false⟩ hasT) :=
+    EvE_pure (e := .cast ⟨8, false⟩ (.var 7)) (by trivial) hval38 rfl
+  have hs8 : ExS Gen.prog s8 (.store (.int ⟨8, false⟩) (.field (.var 2) 38)
+      (.cast ⟨8, false⟩ (.var 7))) .normal s9 := by
+    refine ExS.store hp38 hv38 (by simp [s8, s7, s6, s5, s4, s3, s2, s1, hro]) ?_
+    show store s8.mem (.int ⟨8, false⟩) (.ptr info 38) (.int ⟨8, false⟩ hasT)
+      = .ok (s8.mem.upd info blk9)
+    have hT : hasT < 256 := by rcases hhasT with h | h <;> omega
+    exact store_gif_u8 s8.mem info blk8 hm8 38 hasT (by omega) hT
+  -- store at 39 (interlaced)
+  let v39 := if (packed &&& 64) ≠ 0 then 1 else 0
+  let blk10 := blk9.take 39 ++ encodeLE 1 v39 ++ blk9.drop 40
+  let s10 : State := { s9 with mem := s9.mem.upd info blk10 }
+  have hlen10 : blk10.length = 40 := by
+    have : blk10.length = blk9.length := splice_len1 blk9 39 v39 (by omega)
+    omega
+  have hm10 : s10.mem info = some blk10 := by simp [s10, Mem.upd]
+  have hp39 : EvE Gen.prog s9 (.field (.var 2) 39) (.ptr info 39) :=
+    EvE.field (EvE.var (by simpa [s9] using hl2))
+      (by simpa using ptrAddN_ok hm9 (by omega))
+  have hv39 : EvE Gen.prog s9
+      (.cast ⟨8, false⟩
+        (.bin .ne (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 64)))
+          (.const (.int ⟨32, false⟩ 0)))) (.int ⟨8, false⟩ v39) :=
+    EvE_pure (e := .cast ⟨8, false⟩ (.bin .ne (some ⟨32, false⟩)
+      (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+        (.const (.int ⟨32, false⟩ 64))) (.const (.int ⟨32, false⟩ 0))))
+      (by simp [Pure]) hval39 rfl
+  have hs9 : ExS Gen.prog s9 (.store (.int ⟨8, false⟩) (.field (.var 2) 39)
+      (.cast ⟨8, false⟩
+        (.bin .ne (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 64)))
+          (.const (.int ⟨32, false⟩ 0))))) .normal s10 := by
+    refine ExS.store hp39 hv39 (by simp [s9, s8, s7, s6, s5, s4, s3, s2, s1, hro]) ?_
+    show store s9.mem (.int ⟨8, false⟩) (.ptr info 39) (.int ⟨8, false⟩ v39)
+      = .ok (s9.mem.upd info blk10)
+    have hv39lt : v39 < 256 := by
+      dsimp [v39]; split <;> omega
+    exact store_gif_u8 s9.mem info blk9 hm9 39 v39 (by omega) hv39lt
+  have hret : ExS Gen.prog s10 (.ret (some (.const (.int ⟨32, true⟩ 0))))
+      (.ret (some (.int ⟨32, true⟩ 0))) s10 :=
+    ExS.ret (EvE.const (v := .int ⟨32, true⟩ 0))
+  have hchain : ExS Gen.prog s gifDescStores (.ret (some (.int ⟨32, true⟩ 0))) s10 := by
+    dsimp [gifDescStores]
+    exact ExS.seq hs0 (ExS.seq hs1 (ExS.seq hs2 (ExS.seq hs3 (ExS.seq hs4
+      (ExS.seq hs5 (ExS.seq hs6 (ExS.seq hs7 (ExS.seq hs8 (ExS.seq hs9 hret)))))))))
+  have hbd10 : s10.mem bd = some d := by
+    simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, Mem.upd, hne, (Ne.symm hne), hmemBd]
+  refine ⟨s10, blk10, hchain, hm10, hlen10, hbd10, ?_⟩
+  simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, hro]
+
 theorem ni_gif_header_desc_prefix_exs
     (bd : Nat) (d : List UInt8) (hd : d.length < 2 ^ 64) (size off : Nat)
     (s : State) (hmem : s.mem bd = some d)
