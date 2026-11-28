@@ -702,7 +702,7 @@ theorem ni_bmp_decode_indexed_pixel_err_exs (m : Mem) (d obl : List UInt8)
       ⟨frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), m, ro⟩
       Gen.ni_bmp_decode_indexed_pixel.body
       (.ret (some (.int ⟨32, true⟩ 11))) s' ∧
-    s'.mem ob = some obl ∧ s'.mem bd = some d ∧ s'.mem 3 = m 3 := by
+    s'.mem = m ∧ s'.mem ob = some obl ∧ s'.mem bd = some d ∧ s'.mem 3 = m 3 := by
   have truthy_true : truthy (boolVal true) = .ok true := truthy_boolVal true
   let s0 : State := { locals := frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), mem := m, ro := ro }
   have hl0 : s0.locals 0 = some (.ptr bd 0) := rfl
@@ -738,9 +738,11 @@ theorem ni_bmp_decode_indexed_pixel_err_exs (m : Mem) (d obl : List UInt8)
       (.ite (.bin .ge (some ⟨64, false⟩) (.var 7) (.var 6)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip)
       (.ret (some (.int ⟨32, true⟩ 11))) s1 :=
     ExS.ite hge_true truthy_true (ExS.ret (EvE.const _))
-  refine ⟨s1, ?_, ?_, ?_, ?_⟩
+  refine ⟨s1, ?_, ?_, ?_, ?_, ?_⟩
   · show ExS Gen.prog s0 Gen.ni_bmp_decode_indexed_pixel.body (.ret (some (.int ⟨32, true⟩ 11))) s1
     exact ExS.seq hSet (ExS.seq_ret hIf11)
+  · show s1.mem = m
+    rfl
   · show (s1.mem ob) = some obl
     exact hob
   · show (s1.mem bd) = some d

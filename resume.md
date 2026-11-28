@@ -85,9 +85,10 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
    `ni_png_decode_raw_into`).
 5. **GIF image-descriptor success and the whole LZW decode are unproven.**
 6. **BMP mid-loop palette-index failure (11) is unproven.** The spec-side
-   first-failure lemmas are now done (`mapM_row_error_first`,
-   `mapM_rows_error_first`, `bmpPixels_error_of_first` in `NANO/Bmp.lean`);
-   only the loop refinement remains.
+   first-failure lemmas (`mapM_row_error_first`, `mapM_rows_error_first`,
+   `bmpPixels_error_of_first`), the spec error equivalence
+   (`bmpPixel_8bit_error`), and the one-failing-iteration refinement
+   (`ni_bmp_loop0_fail_step_exs`) are done; the loop induction remains.
 7. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
 

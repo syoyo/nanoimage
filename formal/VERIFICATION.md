@@ -118,7 +118,9 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
 6. **BMP.** Only pre-loop failures are proven; the mid-loop
    `NI_BMP_ERR_PALETTE_INDEX` (11) path is not. Spec-side first-failure lemmas
    (`mapM_row_error_first`, `mapM_rows_error_first`,
-   `bmpPixels_error_of_first`) are done; the loop refinement remains.
+   `bmpPixels_error_of_first`), the spec error equivalence
+   (`bmpPixel_8bit_error`), and the failing-iteration step
+   (`ni_bmp_loop0_fail_step_exs`) are done; the loop induction remains.
 
 ## Trusted boundary
 

@@ -519,6 +519,27 @@ theorem bmpPixel_idx_lt_entries_of_ok (d : List UInt8) (h : BmpInfo) (y x : Nat)
     exact absurd hbs (by simp)
   · omega
 
+/-- An 8-bit pixel fails with 11 exactly for an out-of-range palette index. -/
+theorem bmpPixel_8bit_error (d : List UInt8) (h : BmpInfo) (y x : Nat)
+    (hd8 : h.bitCount = 8) :
+    bmpPixel d h y x = .error 11 ↔
+      h.paletteEntries ≤ byteAt d (h.pixelOffset +
+        (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) := by
+  constructor
+  · intro herr
+    let idx := byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x)
+    by_cases hlt : idx < h.paletteEntries
+    · have hok := bmpPixel_palette d h y x hd8 hlt
+      rw [hok] at herr
+      simp at herr
+    · omega
+  · intro hge
+    unfold bmpPixel
+    rw [ite_eq_left hd8]
+    dsimp only
+    rw [ite_eq_left hge]
+    rfl
+
 /-- A successful 8-bit pixel expands to exactly `bmpPixelSize h` bytes. -/
 theorem bmpPixel_8bit_length (d : List UInt8) (h : BmpInfo) (y x : Nat)
     (hd8 : h.bitCount = 8) (bs : List UInt8)
