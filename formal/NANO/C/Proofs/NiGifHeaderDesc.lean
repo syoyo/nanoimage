@@ -183,6 +183,8 @@ theorem ni_gif_header_desc_gates_exs
       s'.locals 21 = some (.int ⟨64, false⟩ cOff) ∧
       s'.locals 22 = some (.int ⟨64, false⟩ cEntries) ∧
       s'.locals 23 = some (.int ⟨64, false⟩ after) ∧
+      (∀ (i : Nat) (u : Val), i ≠ 20 → i ≠ 21 → i ≠ 22 → i ≠ 23 →
+        s.locals i = some u → s'.locals i = some u) ∧
       s'.mem = s.mem ∧ s'.ro = false := by
   -- dimension gate is false
   have hc17 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 17)) (.int ⟨32, false⟩ iw) :=
@@ -398,7 +400,7 @@ theorem ni_gif_header_desc_gates_exs
     have hcEntL : cEntries = 2 ^ ((packed &&& 7) + 1) := by
       rw [hcEnt]; simp [hleL0]; exact hleL
     have hafterL : after = off + lEntries * 3 := by rw [hafter]; simp [hleL0]
-    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · unfold gifDescGates
       exact ExS.seq hdims (ExS.seq (ExS.ite hneT (truthy_boolVal true) hset20)
         (ExS.seq (ExS.ite hne20T (truthy_boolVal true)
@@ -407,6 +409,14 @@ theorem ni_gif_header_desc_gates_exs
     · rw [hcOffL]; exact hl21_23
     · rw [hcEntL]; exact hl22_23
     · rw [hafterL]; exact hl23_23
+    · intro i u h20 h21 h22 h23 hu
+      have hbase : sL.locals i = some u := by
+        dsimp [sL]
+        rw [Locals.upd_ne _ _ h20]
+        exact hu
+      exact locals_upd_extract 23 (.int ⟨64, false⟩ (off + lEntries * 3)) i h23
+        (locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) i h22
+          (locals_upd_extract 21 (.int ⟨64, false⟩ off) i h21 hbase))
     · rfl
     · simp [s23, s22, s21, sL, hro]
   · -- no local color table
@@ -476,7 +486,7 @@ theorem ni_gif_header_desc_gates_exs
         (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1))
           (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) .normal s23 :=
       ExS.ite hgeF (truthy_boolVal false) ExS.skip
-    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · dsimp [gifDescGates]
       exact ExS.seq hdims (ExS.seq (ExS.ite hneF (truthy_boolVal false) ExS.skip)
         (ExS.seq (ExS.ite hne20F (truthy_boolVal false)
@@ -485,8 +495,13 @@ theorem ni_gif_header_desc_gates_exs
     · rw [hleF] at hcOff; simp [s23, s22, s21, hleF]; exact hcOff.symm ▸ rfl
     · rw [hleF] at hcEnt; simpa [s23, s22, s21, hleF] using hcEnt.symm
     · simpa [s23, s22, s21, hleF, hafter] using rfl
+    · intro i u h20 h21 h22 h23 hu
+      exact locals_upd_extract 23 (.int ⟨64, false⟩ off) i h23
+        (locals_upd_extract 22 (.int ⟨64, false⟩ gctEntries) i h22
+          (locals_upd_extract 21 (.int ⟨64, false⟩ gctOff) i h21 hu))
     · rfl
     · simp [s23, s22, s21, hro]
+
 
 theorem ni_gif_header_desc_stores_exs
     (bd info size iw ih off tIdx hasT packed cOff cEntries after : Nat)
@@ -792,6 +807,68 @@ theorem ni_gif_header_desc_stores_exs
     simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, Mem.upd, hne, (Ne.symm hne), hmemBd]
   refine ⟨s10, blk10, hchain, hm10, hlen10, hbd10, ?_⟩
   simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, hro]
+
+theorem ni_gif_header_desc_tail_exs
+    (bd info size off gctOff gctEntries iw ih packed lEntries
+      tIdx hasT cOff cEntries after : Nat)
+    (d infoBlk : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hinfoLen : infoBlk.length = 40) (hne : bd ≠ info)
+    (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
+    (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
+    (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
+    (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
+    (hl20 : s.locals 20 = some (.int ⟨64, false⟩ 0))
+    (hiw0 : iw ≠ 0) (hih0 : ih ≠ 0) (hiw : iw < 65536) (hih : ih < 65536)
+    (hprod : iw * ih < 18446744073709551616)
+    (hv0 : iw * ih * 4 < 18446744073709551616)
+    (hafter1 : after + 1 < 18446744073709551616)
+    (hcOff64 : cOff < 18446744073709551616) (hcEnt64 : cEntries < 18446744073709551616)
+    (htIdx : tIdx < 256) (hhasT : hasT = 0 ∨ hasT = 1) (hpacked : packed < 256)
+    (hsize : size ≤ d.length) (hafterLt : after < size)
+    (hle : lEntries = if packed &&& 128 ≠ 0 then 2 ^ ((packed &&& 7) + 1) else 0)
+    (hcOff : cOff = if lEntries = 0 then gctOff else off)
+    (hcEnt : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : after = if lEntries = 0 then off else off + lEntries * 3)
+    (hcent0 : cEntries ≠ 0)
+    (hlocal : packed &&& 128 ≠ 0 → off + lEntries * 3 ≤ size)
+    (hoff64 : off < 18446744073709551616)
+    (hl3_64 : lEntries * 3 < 18446744073709551616)
+    (hoffl64 : off + lEntries * 3 < 18446744073709551616)
+    (hro : s.ro = false) :
+    ∃ s' blk, ExS Gen.prog s (.seq gifDescGates gifDescStores)
+        (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+  obtain ⟨sG, hg, hl21G, hl22G, hl23G, hframe, hmemG, hroG⟩ :=
+    ni_gif_header_desc_gates_exs bd info size off gctOff gctEntries iw ih packed lEntries
+      d s hmemBd hmemInfo hd hinfoLen hl0 hl1 hl2 hl3 hl4 hl5 hl17 hl18 hl19 hl20
+      hiw0 hih0 hiw hih hpacked hle hcOff hcEnt hafter hcent0 hafterLt hlocal hoff64
+      hl3_64 hoffl64 hro
+  have hframe0 := hframe 0 (.ptr bd 0) (by decide) (by decide) (by decide) (by decide) hl0
+  have hframe1 := hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) (by decide) (by decide) hl1
+  have hframe2 := hframe 2 (.ptr info 0) (by decide) (by decide) (by decide) (by decide) hl2
+  have hframe3 := hframe 3 (.int ⟨64, false⟩ off) (by decide) (by decide) (by decide) (by decide) hl3
+  have hframe6 := hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) (by decide) hl6
+  have hframe7 := hframe 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) (by decide) (by decide) hl7
+  have hframe17 := hframe 17 (.int ⟨16, false⟩ iw) (by decide) (by decide) (by decide) (by decide) hl17
+  have hframe18 := hframe 18 (.int ⟨16, false⟩ ih) (by decide) (by decide) (by decide) (by decide) hl18
+  have hframe19 := hframe 19 (.int ⟨8, false⟩ packed) (by decide) (by decide) (by decide) (by decide) hl19
+  have hmemBdG : sG.mem bd = some d := by rw [hmemG]; exact hmemBd
+  have hmemInfoG : sG.mem info = some infoBlk := by rw [hmemG]; exact hmemInfo
+  obtain ⟨s', blk, hst, hblk, hlen, hbd, hro'⟩ :=
+    ni_gif_header_desc_stores_exs bd info size iw ih off tIdx hasT packed cOff cEntries after
+      d infoBlk sG hmemBdG hmemInfoG hinfoLen hne hframe0 hframe1 hframe2 hframe6 hframe7
+      hframe17 hframe18 hframe19 hl21G hl22G hl23G hsize hafterLt hiw hih hprod hv0
+      hafter1 hcOff64 hcEnt64 htIdx hhasT hpacked hroG
+  exact ⟨s', blk, ExS.seq hg hst, hblk, hlen, hbd, hro'⟩
 
 theorem ni_gif_header_desc_prefix_exs
     (bd : Nat) (d : List UInt8) (hd : d.length < 2 ^ 64) (size off : Nat)
