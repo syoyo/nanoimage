@@ -29,7 +29,7 @@ Remaining work plan: [`../resume.md`](../resume.md).
 | `NANO/C/Proofs/NiJpegIdct*.lean` | JPEG integer-IDCT arithmetic, bounds, accumulator loops, helper refinements, both passes, and the composed block |
 | `NANO/C/Proofs/NiJpegBr*.lean`, `NiJpegHuffman*.lean` | JPEG bit reader, bit extraction, and Huffman decode |
 | `NANO/C/Proofs/NiJpegDecode*.lean`, `NiJpegColor.lean` | JPEG decode prologue, DC/AC steps and loops, block/MCU composition, generic u64 loop induction, concrete loops 4–8, and YCbCr arithmetic |
-| `NANO/C/Proofs/NiJpegHeader*.lean` | JPEG header SOI/EOI gates, DQT/DHT/SOF/SOS segment and loop refinements, info-block invariant helpers (`NiJpegHeaderStateInv`, `NiJpegHeaderSosInv`), top-level walk lift |
+| `NANO/C/Proofs/NiJpegHeader*.lean` | JPEG header SOI/EOI gates, DQT/DHT/SOF/SOS segment and loop refinements, info-block invariant helpers (`NiJpegHeaderStateInv`, `NiJpegHeaderSosInv`, `NiJpegHeaderDhtInv`, `NiJpegHeaderDhtFold`), top-level walk lift |
 | `NANO/C/Proofs/NiJpegLoad.lean` | composed JPEG header → decode load (still conditional; see VERIFICATION.md) |
 | `CDiff.lean`, `tools/cdiff_c.c`, `tools/cdiff.py` | three-way differential driver |
 | `tools/c2lean.py` | clang-AST → MiniC translator (rejects anything outside the subset) |
