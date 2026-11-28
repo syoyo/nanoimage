@@ -21,6 +21,7 @@ import NANO.C.Proofs.NiTgaWritePixel
 import NANO.C.Proofs.NiTgaDecode
 import NANO.C.Proofs.NiTgaLoadCompose
 import NANO.C.Proofs.NiGifHeader
+import NANO.Gif
 import NANO.C.Proofs.NiPngPassSize
 import NANO.C.Proofs.NiPngCrc
 import NANO.C.Proofs.NiPngUnfilter
@@ -122,3 +123,8 @@ import NANO.C.Proofs.NiJpegLoad
 /-! ### BMP mid-decode palette-index failure -/
 
 #print axioms NANO.C.Proofs.ni_bmp_decode_into_palette_index_exs
+
+/-! ### GIF descriptor spec layer -/
+
+#print axioms NANO.gifFindImage_desc_ok
+#print axioms NANO.gifFindImage_desc_fields

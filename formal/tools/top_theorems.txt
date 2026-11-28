@@ -77,3 +77,7 @@ NANO.C.Proofs.dhtSpecApply_preserves_info
 
 # BMP mid-decode palette-index failure
 NANO.C.Proofs.ni_bmp_decode_into_palette_index_exs
+
+# GIF descriptor spec layer
+NANO.gifFindImage_desc_ok
+NANO.gifFindImage_desc_fields

@@ -290,4 +290,55 @@ theorem gifHeaderCode_gct (size : Nat) (d : List UInt8) (h13 : 13 ≤ size)
   unfold gifHeaderCode
   rw [gifHeader_gct size d h13 hsig hw hh hmsb hsm hover]
 
+/-- A one-step terminal image-descriptor success for `gifFindImage`. -/
+theorem gifFindImage_desc_ok (n : Nat) (d : List UInt8) (size gctOff gctEntries tIdx hasT off iw ih ipacked
+    lEntries cOff cEntries afterTable : Nat)
+    (hlt : off < size) (h2c : byteAt d off = 0x2c) (hdesc : off + 10 ≤ size)
+    (hiw : rd16le d (off + 5) = iw) (hih : rd16le d (off + 7) = ih)
+    (hip : byteAt d (off + 9) = ipacked)
+    (hle : lEntries = gifTableEntries ipacked)
+    (hcoff : cOff = if lEntries = 0 then gctOff else off + 10)
+    (hcent : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : afterTable = if lEntries = 0 then off + 10 else off + 10 + lEntries * 3)
+    (hdims : ¬ (iw = 0 ∨ ih = 0))
+    (hltbl : ¬ (gifTableEntries ipacked ≠ 0 ∧ off + 10 + gifTableEntries ipacked * 3 > size))
+    (hcent0 : (if gifTableEntries ipacked = 0 then gctEntries else gifTableEntries ipacked) ≠ 0)
+    (hafterLt : (if gifTableEntries ipacked = 0 then off + 10
+      else off + 10 + gifTableEntries ipacked * 3) < size) :
+    gifFindImage (n + 1) d size gctOff gctEntries tIdx hasT off =
+      .ok { width := iw, height := ih, outputSize := iw * ih * 4,
+            colorOffset := cOff, colorEntries := cEntries,
+            minCodeSize := byteAt d afterTable, dataOffset := afterTable + 1,
+            transparentIndex := tIdx, hasTransparent := hasT,
+            interlaced := if ipacked &&& 0x40 ≠ 0 then 1 else 0 } := by
+  simp [gifFindImage, hlt, h2c, hdesc, hiw, hih, hip, hle, hcoff, hcent, hafter,
+    hdims, hltbl, hcent0, hafterLt]
+
+/-- The descriptor fields computed by `gifFindImage` are exactly
+    `gifHeader`'s stored layout. -/
+theorem gifFindImage_desc_fields (n : Nat) (d : List UInt8) (size gctOff gctEntries tIdx hasT off iw ih ipacked
+    lEntries cOff cEntries afterTable : Nat)
+    (hlt : off < size) (h2c : byteAt d off = 0x2c) (hdesc : off + 10 ≤ size)
+    (hiw : rd16le d (off + 5) = iw) (hih : rd16le d (off + 7) = ih)
+    (hip : byteAt d (off + 9) = ipacked)
+    (hle : lEntries = gifTableEntries ipacked)
+    (hcoff : cOff = if lEntries = 0 then gctOff else off + 10)
+    (hcent : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : afterTable = if lEntries = 0 then off + 10 else off + 10 + lEntries * 3)
+    (hdims : ¬ (iw = 0 ∨ ih = 0))
+    (hltbl : ¬ (gifTableEntries ipacked ≠ 0 ∧ off + 10 + gifTableEntries ipacked * 3 > size))
+    (hcent0 : (if gifTableEntries ipacked = 0 then gctEntries else gifTableEntries ipacked) ≠ 0)
+    (hafterLt : (if gifTableEntries ipacked = 0 then off + 10
+      else off + 10 + gifTableEntries ipacked * 3) < size) :
+    ∃ g : GifInfo, gifFindImage (n + 1) d size gctOff gctEntries tIdx hasT off = .ok g ∧
+      g.width = iw ∧ g.height = ih ∧ g.outputSize = iw * ih * 4 ∧
+      g.colorOffset = cOff ∧ g.colorEntries = cEntries ∧
+      g.dataOffset = afterTable + 1 ∧ g.minCodeSize = byteAt d afterTable ∧
+      g.transparentIndex = tIdx ∧ g.hasTransparent = hasT ∧
+      g.interlaced = (if ipacked &&& 0x40 ≠ 0 then 1 else 0) := by
+  refine ⟨_, gifFindImage_desc_ok n d size gctOff gctEntries tIdx hasT off iw ih ipacked
+    lEntries cOff cEntries afterTable hlt h2c hdesc hiw hih hip hle hcoff hcent hafter
+    hdims hltbl hcent0 hafterLt, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+
 end NANO

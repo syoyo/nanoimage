@@ -83,7 +83,9 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
    `JpegDecodeOkExs`, which have no producers.
 4. **PNG header and raw decode are unproven** (`ni_png_header`,
    `ni_png_decode_raw_into`).
-5. **GIF image-descriptor success and the whole LZW decode are unproven.**
+5. **GIF image-descriptor C success and the whole LZW decode are unproven.**
+   The spec-side terminal descriptor step is now proven
+   (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`).
 6. **BMP mid-loop palette-index failure (11) is proven end-to-end.**
    Spec: `mapM_row_error_first`/`mapM_rows_error_first`/
    `bmpPixels_error_of_first`/`bmpPixel_8bit_error`. C: inner-loop failure
