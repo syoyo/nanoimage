@@ -16,6 +16,39 @@ open NANO NANO.C
 def gifDescPrefix : Stmt :=
   (.seq (.set 20 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 9)))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.call (some 17) 0 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1)]) (.seq (.call (some 18) 0 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1)]) (.seq (.set 19 (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1))) (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 9))))))))))))
 
+
+/-! ### Generic field stores for a 40-byte `ni_gif_info` block -/
+
+private theorem store_gif_u64 (m : Mem) (ob : Nat) (obl : List UInt8) (hm : m ob = some obl)
+    (off v : Nat) (hoff : off + 8 ≤ obl.length) (hv : v < 18446744073709551616) :
+    store m (.int ⟨64, false⟩) (.ptr ob off) (.int ⟨64, false⟩ v) =
+      .ok (m.upd ob (obl.take off ++ encodeLE 8 v ++ obl.drop (off + 8))) := by
+  have hbytes : IntTy.bytes ⟨64, false⟩ = 8 := rfl
+  have hlen : (encodeLE 8 v).length = 8 := encodeLE_length 8 v
+  simp only [store, writeBytes, hm, hbytes, hlen]
+  rw [ite_true, if_pos hoff]
+
+private theorem store_gif_u16 (m : Mem) (ob : Nat) (obl : List UInt8) (hm : m ob = some obl)
+    (off v : Nat) (hoff : off + 2 ≤ obl.length) (hv : v < 65536) :
+    store m (.int ⟨16, false⟩) (.ptr ob off) (.int ⟨16, false⟩ v) =
+      .ok (m.upd ob (obl.take off ++ encodeLE 2 v ++ obl.drop (off + 2))) := by
+  have hbytes : IntTy.bytes ⟨16, false⟩ = 2 := rfl
+  have hlen : (encodeLE 2 v).length = 2 := encodeLE_length 2 v
+  simp only [store, writeBytes, hm, hbytes, hlen]
+  rw [ite_true, if_pos hoff]
+
+private theorem store_gif_u8 (m : Mem) (ob : Nat) (obl : List UInt8) (hm : m ob = some obl)
+    (off v : Nat) (hoff : off + 1 ≤ obl.length) (hv : v < 256) :
+    store m (.int ⟨8, false⟩) (.ptr ob off) (.int ⟨8, false⟩ v) =
+      .ok (m.upd ob (obl.take off ++ encodeLE 1 v ++ obl.drop (off + 1))) := by
+  have hbytes : IntTy.bytes ⟨8, false⟩ = 1 := rfl
+  have hlen : (encodeLE 1 v).length = 1 := encodeLE_length 1 v
+  simp only [store, writeBytes, hm, hbytes, hlen]
+  rw [ite_true, if_pos hoff]
+
+def gifDescStores : Stmt :=
+  (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 0) (.bin .mul (some ⟨64, false⟩) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18))) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 8) (.var 21)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 16) (.var 22)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 24) (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 32) (.var 17)) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 34) (.var 18)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 36) (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 37) (.var 6)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 38) (.cast ⟨8, false⟩ (.var 7))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 39) (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 64))) (.const (.int ⟨32, false⟩ 0))))) (.ret (some (.const (.int ⟨32, true⟩ 0))))))))))))))
+
 theorem ni_gif_header_desc_prefix_exs
     (bd : Nat) (d : List UInt8) (hd : d.length < 2 ^ 64) (size off : Nat)
     (s : State) (hmem : s.mem bd = some d)
