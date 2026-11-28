@@ -88,7 +88,10 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
    first-failure lemmas (`mapM_row_error_first`, `mapM_rows_error_first`,
    `bmpPixels_error_of_first`), the spec error equivalence
    (`bmpPixel_8bit_error`), and the one-failing-iteration refinement
-   (`ni_bmp_loop0_fail_step_exs`) are done; the loop induction remains.
+   (`ni_bmp_loop0_fail_step_exs`), the extracted successful step
+   (`ni_bmp_loop0_step_ok_exs`), and the inner-loop first-failure induction
+   (`ni_bmp_loop0_iter_fail`) are done. Remaining: propagate the row failure
+   through the outer loops and state the top-level code-11 theorem.
 7. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
 

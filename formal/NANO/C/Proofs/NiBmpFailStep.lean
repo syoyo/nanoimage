@@ -34,8 +34,7 @@ theorem ni_bmp_loop0_fail_step_exs
     (h : BmpInfo) (hbc : h.bitCount = 8)
     (hw : (info.drop 24).take 4 = encodeLE 4 h.width) (hwv : h.width < 4294967296)
     (y x : Nat) (hx : x < h.width)
-    (hout : (y + 1) * h.width * 3 ≤ obl.length)
-    (hlen : obl.length < 2 ^ 64)
+    (hbound : y * h.width * 3 + x * 3 + 3 < 2 ^ 64)
     (hs : h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x < d.length)
     (hge : h.paletteEntries ≤ byteAt d (h.pixelOffset +
       (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x))
@@ -80,14 +79,7 @@ theorem ni_bmp_loop0_fail_step_exs
         (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6))
           (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
       (.int ⟨64, false⟩ (y * h.width * 3 + x * 3)) :=
-    EvE.bin (EvE.var hl16) hMul (bin_u64_add (y * h.width * 3) (x * 3) (by
-      have h1 : y * h.width + x ≤ (y + 1) * h.width := by
-        rw [Nat.add_mul, Nat.one_mul]; omega
-      have h2 : (y * h.width + x) * 3 ≤ (y + 1) * h.width * 3 :=
-        Nat.mul_le_mul_right (k := 3) h1
-      have h3 : (y * h.width + x) * 3 = y * h.width * 3 + x * 3 :=
-        Nat.add_mul (y * h.width) x 3
-      rw [h3] at h2; omega))
+    EvE.bin (EvE.var hl16) hMul (bin_u64_add (y * h.width * 3) (x * 3) (by omega))
   have hSet18 : ExS Gen.prog s
       (.set 18 (.bin .add (some ⟨64, false⟩) (.var 16)
         (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6))
