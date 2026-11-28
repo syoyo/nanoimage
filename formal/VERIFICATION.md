@@ -88,9 +88,11 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
 1. **JPEG header success.** `Final.ni_jpeg_header_exs` covers
    `jpegHeader size d = .error code` only. `SuccessFull.ni_jpeg_header_exs_ok`
    is conditional on a concrete SOS location/segment and does not conclude the
-   info-block invariant `InfoMatches`. `NiJpegDqtStrong.dqt_preserves_info` and
-   `NiJpegHeaderStateInv.sof_preserves` exist; DHT and SOS preservation,
-   `walk_preserves_info`, and `jpegHeaderOkExs_of_spec` are missing.
+   info-block invariant `InfoMatches`. `NiJpegDqtStrong.dqt_preserves_info`,
+   `NiJpegHeaderStateInv.sof_preserves`, and
+   `NiJpegHeaderSosInv.sos_preserves_info` exist; DHT segment/fold
+   preservation, `walk_preserves_info`, and `jpegHeaderOkExs_of_spec` are
+   missing.
 2. **JPEG decode.** `Final.ni_jpeg_decode_into_exs` still takes `hBlockData`,
    `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
    `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, and the final-memory

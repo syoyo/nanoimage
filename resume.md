@@ -62,7 +62,9 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
 1. **JPEG header success branch is not closed.** `Final.ni_jpeg_header_exs` is
    error-only. `SuccessFull.ni_jpeg_header_exs_ok` is conditional on a concrete
    SOS location and does not conclude the info-block invariant `InfoMatches`.
-   DQT/SOF preservation lemmas exist; **DHT and SOS preservation are missing**
+   DQT/SOF preservation lemmas exist; **SOS preservation is now proven**
+   (`NiJpegHeaderSosInv.sos_preserves_info`), but DHT segment/fold preservation
+   and the walk-trace threading are missing
    (`NiJpegDqtStrong.dqt_preserves_info`, `NiJpegHeaderStateInv.sof_preserves`).
 2. **JPEG decode is conditional.** `Final.ni_jpeg_decode_into_exs` takes
    `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
