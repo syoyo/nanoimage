@@ -1229,6 +1229,7 @@ theorem ni_gif_loop_body_desc_exs (s s3 s' : State)
   dsimp [gifLoopBodyStmt]
   exact ExS.seq hhead (ExS.seq_ret hbranch)
 
+
 theorem ni_gif_header_desc_body_exs
     (bd info size off0 gctOff gctEntries iw ih packed lEntries
       tIdx hasT cOff cEntries after : Nat)
@@ -1244,9 +1245,6 @@ theorem ni_gif_header_desc_body_exs
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
     (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
-    (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
-    (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
-    (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
     (hsize0 : off0 + 9 ≤ size) (hsl : size ≤ d.length)
     (hiwv : iw = rd16le d (off0 + 4)) (hihv : ih = rd16le d (off0 + 6))
     (hpackv : packed = byteAt d (off0 + 8))
@@ -1307,4 +1305,69 @@ theorem ni_gif_header_desc_body_exs
     hcpsG gifDescStores (.ret (some (.int ⟨32, true⟩ 0))) s' hstore
   dsimp [gifDescBody]
   exact hcps (seqPush gifDescGates gifDescStores) (.ret (some (.int ⟨32, true⟩ 0))) s' hgatePush
+theorem ni_gif_loop_desc_step_exs
+    (bd info size off gctOff gctEntries iw ih packed lEntries
+      tIdx hasT cOff cEntries after : Nat)
+    (d infoBlk : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hinfoLen : infoBlk.length = 40) (hne : bd ≠ info)
+    (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
+    (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hlt : off < size) (hsize : size ≤ d.length) (hbyte : byteAt d off = 0x2c)
+    (hiwv : iw = rd16le d ((off + 1) + 4)) (hihv : ih = rd16le d ((off + 1) + 6))
+    (hpackv : packed = byteAt d ((off + 1) + 8))
+    (hsize0 : (off + 1) + 9 ≤ size)
+    (hiw0 : iw ≠ 0) (hih0 : ih ≠ 0) (hiw : iw < 65536) (hih : ih < 65536)
+    (hprod : iw * ih < 18446744073709551616)
+    (hv0 : iw * ih * 4 < 18446744073709551616)
+    (hafter1 : after + 1 < 18446744073709551616)
+    (hcOff64 : cOff < 18446744073709551616) (hcEnt64 : cEntries < 18446744073709551616)
+    (htIdx : tIdx < 256) (hhasT : hasT = 0 ∨ hasT = 1) (hpacked : packed < 256)
+    (hafterLt : after < size)
+    (hle : lEntries = if packed &&& 128 ≠ 0 then 2 ^ ((packed &&& 7) + 1) else 0)
+    (hcOff : cOff = if lEntries = 0 then gctOff else off + 1 + 9)
+    (hcEnt : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : after = if lEntries = 0 then off + 1 + 9 else (off + 1 + 9) + lEntries * 3)
+    (hcent0 : cEntries ≠ 0)
+    (hlocal : packed &&& 128 ≠ 0 → (off + 1 + 9) + lEntries * 3 ≤ size)
+    (hoff64 : off + 1 + 9 < 18446744073709551616)
+    (hl3_64 : lEntries * 3 < 18446744073709551616)
+    (hoffl64 : (off + 1 + 9) + lEntries * 3 < 18446744073709551616)
+    (hro : s.ro = false) :
+    ∃ s' blk, ExS Gen.prog s gifLoopBodyStmt
+        (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+  obtain ⟨s3, hhead, hl3_3, hl13_3, hmem3, hro3, hframe3⟩ :=
+    ni_gif_loop_head_exs bd size off d s hmemBd hd hl0 hl1 hl3 hlt hsize hbyte hro
+  have hl0_3 : s3.locals 0 = some (.ptr bd 0) :=
+    hframe3 0 (.ptr bd 0) (by decide) (by decide) hl0
+  have hl1_3 : s3.locals 1 = some (.int ⟨64, false⟩ size) :=
+    hframe3 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1
+  have hl2_3 : s3.locals 2 = some (.ptr info 0) :=
+    hframe3 2 (.ptr info 0) (by decide) (by decide) hl2
+  have hl4_3 : s3.locals 4 = some (.int ⟨64, false⟩ gctOff) :=
+    hframe3 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) hl4
+  have hl5_3 : s3.locals 5 = some (.int ⟨64, false⟩ gctEntries) :=
+    hframe3 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5
+  have hl6_3 : s3.locals 6 = some (.int ⟨8, false⟩ tIdx) :=
+    hframe3 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6
+  have hl7_3 : s3.locals 7 = some (.int ⟨32, false⟩ hasT) :=
+    hframe3 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) hl7
+  have hmemBd3 : s3.mem bd = some d := by rw [hmem3]; exact hmemBd
+  have hmemInfo3 : s3.mem info = some infoBlk := by rw [hmem3]; exact hmemInfo
+  obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro'⟩ :=
+    ni_gif_header_desc_body_exs bd info size (off + 1) gctOff gctEntries iw ih packed
+      lEntries tIdx hasT cOff cEntries after d infoBlk s3 hmemBd3 hmemInfo3 hinfoLen hne hd
+      hl0_3 hl1_3 hl2_3 hl3_3 hl4_3 hl5_3 hl6_3 hl7_3 hsize0 hsize
+      hiwv hihv hpackv hiw0 hih0 hiw hih hprod hv0 hafter1 hcOff64 hcEnt64 htIdx hhasT
+      hpacked hsize hafterLt hle hcOff hcEnt hafter hcent0 hlocal hoff64 hl3_64 hoffl64 hro3
+  exact ⟨s', blk, ni_gif_loop_body_desc_exs s s3 s' hhead hl13_3 hbody hro3, hblk, hlen, hbd, hro'⟩
+
 end NANO.C.Proofs
