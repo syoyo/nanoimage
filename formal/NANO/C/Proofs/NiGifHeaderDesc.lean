@@ -1376,6 +1376,129 @@ theorem ni_gif_header_loop0_exs :
       · rw [if_neg hlt] at hspec
         exact absurd hspec (by simp)
 
+
+theorem ni_gif_loop_head21_exs
+    (bd size off : Nat) (d : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hlt : off < size) (hlt2 : off + 1 < size) (hsize : size ≤ d.length)
+    (hbyte : byteAt d off = 0x21) (hro : s.ro = false) :
+    ∃ s', ExS Gen.prog s
+        (.seq (.set 13 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
+          (.seq (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+              (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+                (.const (.int ⟨32, false⟩ 1)))))))
+            (.seq (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13))
+                (.const (.int ⟨32, false⟩ 59))) (.ret (some (.const (.int ⟨32, true⟩ 20)))) .skip)
+              (.seq (.ite (.bin .ge (some ⟨64, false⟩) (.var 3) (.var 1))
+                  (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip)
+                (.seq (.set 14 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
+                  (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+                    (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+                      (.const (.int ⟨32, false⟩ 1)))))))))))) .normal s' ∧
+      s'.locals 3 = some (.int ⟨64, false⟩ (off + 2)) ∧
+      s'.locals 13 = some (.int ⟨8, false⟩ 0x21) ∧
+      s'.locals 14 = some (.int ⟨8, false⟩ (byteAt d (off + 1))) ∧
+      s'.mem = s.mem ∧ s'.ro = false := by
+  have hoff1 : off + 1 < 18446744073709551616 := by omega
+  have hoff2 : off + 2 < 18446744073709551616 := by omega
+  have hoff : off < 18446744073709551616 := Nat.lt_of_le_of_lt (Nat.le_add_right off 2) hoff2
+  have hidx0 : EvE Gen.prog s (.index (.var 0) (.var 3) 1) (.ptr bd off) :=
+    EvE.index (EvE.var hl0) (EvE.var hl3)
+      (by simpa using ptrAddN_ok hmemBd (by omega : 0 + off * 1 ≤ d.length))
+  have hload0 : EvE Gen.prog s (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))
+      (.int ⟨8, false⟩ 0x21) :=
+    EvE.load hidx0 (by simpa [hbyte] using load_byte_at s.mem bd d hmemBd off (by omega))
+  have hset13 : ExS Gen.prog s (.set 13 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
+      .normal { s with locals := s.locals.upd 13 (.int ⟨8, false⟩ 0x21) } :=
+    ExS.set (v := .int ⟨8, false⟩ 0x21) hload0
+  let s1 : State := { s with locals := s.locals.upd 13 (.int ⟨8, false⟩ 0x21) }
+  have hl3_1 : s1.locals 3 = some (.int ⟨64, false⟩ off) :=
+    locals_upd_extract 13 (.int ⟨8, false⟩ 0x21) 3 (by decide) hl3
+  have hl0_1 : s1.locals 0 = some (.ptr bd 0) :=
+    locals_upd_extract 13 (.int ⟨8, false⟩ 0x21) 0 (by decide) hl0
+  have hset3 : ExS Gen.prog s1 (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+        (.const (.int ⟨32, false⟩ 1))))))) .normal
+      { s1 with locals := s1.locals.upd 3 (.int ⟨64, false⟩ (off + 1)) } := by
+    have hc3 : EvE Gen.prog s1 (.cast ⟨64, false⟩ (.var 3)) (.int ⟨64, false⟩ off) :=
+      EvE.cast (EvE.var hl3_1) (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hoff])
+    have hc1 : EvE Gen.prog s1 (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+        (.const (.int ⟨32, false⟩ 1)))) (.int ⟨64, false⟩ 1) := by
+      have h : EvE Gen.prog s1 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+          (.int ⟨64, false⟩ 1) := EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega))
+      exact EvE.cast h (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt (by omega)])
+    exact ExS.set (v := .int ⟨64, false⟩ (off + 1))
+      (EvE.cast (EvE.bin hc3 hc1 (bin_u64_add off 1 hoff1))
+        (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hoff1]))
+  let s2 : State := { s1 with locals := s1.locals.upd 3 (.int ⟨64, false⟩ (off + 1)) }
+  have hl13_2 : s2.locals 13 = some (.int ⟨8, false⟩ 0x21) := by simp [s2, s1]
+  have hl3_2 : s2.locals 3 = some (.int ⟨64, false⟩ (off + 1)) := by simp [s2]
+  have hl0_2 : s2.locals 0 = some (.ptr bd 0) :=
+    locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 0 (by decide) hl0_1
+  have hl1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by
+    have := locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 1 (by decide)
+      (locals_upd_extract 13 (.int ⟨8, false⟩ 0x21) 1 (by decide) hl1)
+    simpa [s2, s1] using this
+  have hc13 : EvE Gen.prog s2 (.cast ⟨32, false⟩ (.var 13)) (.int ⟨32, false⟩ 0x21) :=
+    EvE.cast (EvE.var hl13_2) (by
+      have h : 0x21 < 4294967296 := by omega
+      simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt h])
+  have heq59 : EvE Gen.prog s2
+      (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13)) (.const (.int ⟨32, false⟩ 59)))
+      (boolVal false) :=
+    EvE.bin hc13 (EvE.const _) (by
+      rw [bin_u32_eq]; simp [boolVal, IntTy.i32,
+        decide_eq_false (by decide : ¬ 0x21 = 59)])
+  have hite59 : ExS Gen.prog s2
+      (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13))
+        (.const (.int ⟨32, false⟩ 59))) (.ret (some (.const (.int ⟨32, true⟩ 20)))) .skip)
+      .normal s2 :=
+    ExS.ite heq59 (truthy_boolVal false) ExS.skip
+  have hgeF : EvE Gen.prog s2 (.bin .ge (some ⟨64, false⟩) (.var 3) (.var 1))
+      (boolVal false) :=
+    EvE.bin (EvE.var hl3_2) (EvE.var hl1_2)
+      (bin_u64_ge_false (off + 1) size hlt2)
+  have hgate : ExS Gen.prog s2
+      (.ite (.bin .ge (some ⟨64, false⟩) (.var 3) (.var 1))
+        (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) .normal s2 :=
+    ExS.ite hgeF (truthy_boolVal false) ExS.skip
+  have hidx1 : EvE Gen.prog s2 (.index (.var 0) (.var 3) 1) (.ptr bd (off + 1)) :=
+    EvE.index (EvE.var hl0_2) (EvE.var hl3_2)
+      (by simpa using ptrAddN_ok (by simpa [s2, s1] using hmemBd) (by omega : 0 + (off + 1) * 1 ≤ d.length))
+  have hload1 : EvE Gen.prog s2 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))
+      (.int ⟨8, false⟩ (byteAt d (off + 1))) :=
+    EvE.load hidx1 (by simpa using load_byte_at s2.mem bd d (by simpa [s2, s1] using hmemBd) (off + 1) (by omega))
+  have hset14 : ExS Gen.prog s2 (.set 14 (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
+      .normal { s2 with locals := s2.locals.upd 14 (.int ⟨8, false⟩ (byteAt d (off + 1))) } :=
+    ExS.set (v := .int ⟨8, false⟩ (byteAt d (off + 1))) hload1
+  let s3 : State := { s2 with locals := s2.locals.upd 14 (.int ⟨8, false⟩ (byteAt d (off + 1))) }
+  have hl3_3 : s3.locals 3 = some (.int ⟨64, false⟩ (off + 1)) :=
+    locals_upd_extract 14 (.int ⟨8, false⟩ (byteAt d (off + 1))) 3 (by decide) hl3_2
+  have hset3b : ExS Gen.prog s3 (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩)
+      (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+        (.const (.int ⟨32, false⟩ 1))))))) .normal
+      { s3 with locals := s3.locals.upd 3 (.int ⟨64, false⟩ (off + 2)) } := by
+    have hc3 : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.var 3)) (.int ⟨64, false⟩ (off + 1)) :=
+      EvE.cast (EvE.var hl3_3) (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hoff1])
+    have hc1 : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.cast ⟨64, false⟩
+        (.const (.int ⟨32, false⟩ 1)))) (.int ⟨64, false⟩ 1) := by
+      have h : EvE Gen.prog s3 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+          (.int ⟨64, false⟩ 1) := EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega))
+      exact EvE.cast h (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt (by omega)])
+    exact ExS.set (v := .int ⟨64, false⟩ (off + 2))
+      (EvE.cast (EvE.bin hc3 hc1 (bin_u64_add (off + 1) 1 hoff2))
+        (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hoff2]))
+  let s4 : State := { s3 with locals := s3.locals.upd 3 (.int ⟨64, false⟩ (off + 2)) }
+  refine ⟨s4, ?_, ?_, ?_, ?_, rfl, ?_⟩
+  · exact ExS.seq hset13 (ExS.seq hset3 (ExS.seq hite59 (ExS.seq hgate (ExS.seq hset14 hset3b))))
+  · simp [s4, s3, s2, s1]
+  · simp [s4, s3, s2, s1]
+  · simp [s4, s3, s2, s1]
+  · simp [s4, s3, s2, s1, hro]
+
 theorem ni_gif_gce_exs
     (bd size off : Nat) (d : List UInt8) (s : State)
     (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
