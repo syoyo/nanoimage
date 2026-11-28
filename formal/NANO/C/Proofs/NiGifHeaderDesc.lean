@@ -4,6 +4,7 @@
 -/
 import NANO.C.Proofs.NiGifHeader
 import NANO.C.Mono
+import NANO.Gif
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -1321,6 +1322,59 @@ theorem ni_gif_loop0_body_nonzero_exs
     exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1 + len)) i h3
       (locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) i h3
         (locals_upd_extract 16 (.int ⟨8, false⟩ len) i h16 hu))
+
+
+theorem ni_gif_header_loop0_exs :
+    ∀ (n bd size off : Nat) (d : List UInt8) (s : State),
+    s.mem bd = some d → d.length < 18446744073709551616 → size ≤ d.length →
+    s.locals 0 = some (.ptr bd 0) →
+    s.locals 1 = some (.int ⟨64, false⟩ size) →
+    s.locals 3 = some (.int ⟨64, false⟩ off) → s.ro = false →
+    ∀ o, gifSkipSubblocks n d size off = some o →
+    ∃ s', ExS Gen.prog s Gen.ni_gif_header_loop0 .normal s' ∧
+      s'.locals 3 = some (.int ⟨64, false⟩ o) ∧
+      s'.locals 15 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = false
+  | 0, bd, size, off, d, s, hm, hd, hsize, hl0, hl1, hl3, hro, o, hspec => by
+      simp [gifSkipSubblocks] at hspec
+  | n + 1, bd, size, off, d, s, hm, hd, hsize, hl0, hl1, hl3, hro, o, hspec => by
+      simp only [gifSkipSubblocks] at hspec
+      by_cases hlt : off < size
+      · rw [if_pos hlt] at hspec
+        by_cases hz : byteAt d off = 0
+        · rw [if_pos hz] at hspec
+          have ho : off + 1 = o := Option.some.inj hspec
+          obtain ⟨s', hbody, h3, h15, hmem, hro', _⟩ :=
+            ni_gif_loop0_body_zero_exs bd size off d s hm hd hl0 hl1 hl3 hlt hsize hz hro
+          have hloop : ExS Gen.prog s Gen.ni_gif_header_loop0 .normal s' := by
+            dsimp [Gen.ni_gif_header_loop0]
+            exact ExS.loop_brk hbody
+          exact ⟨s', hloop, by rw [← ho]; exact h3, h15, hmem, hro'⟩
+        · rw [if_neg hz] at hspec
+          by_cases hble : off + 1 + byteAt d off ≤ size
+          · rw [if_pos hble] at hspec
+            have hrec : gifSkipSubblocks n d size (off + 1 + byteAt d off) = some o := hspec
+            have hlenlt : byteAt d off < 256 := byteAt_lt d off
+            obtain ⟨s', hbody, h3, h16, hmem, hro', hframe⟩ :=
+              ni_gif_loop0_body_nonzero_exs bd size off (byteAt d off) d s hm hd hl0 hl1 hl3
+                hlt hsize rfl hz hble hlenlt hro
+            have hl0' : s'.locals 0 = some (.ptr bd 0) :=
+              hframe 0 (.ptr bd 0) (by decide) (by decide) hl0
+            have hl1' : s'.locals 1 = some (.int ⟨64, false⟩ size) :=
+              hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1
+            have hmem' : s'.mem bd = some d := by rw [hmem]; exact hm
+            obtain ⟨s'', hloop, h3'', h15'', hmem'', hro''⟩ :=
+              ni_gif_header_loop0_exs n bd size (off + 1 + byteAt d off) d s'
+                hmem' hd hsize hl0' hl1' h3 hro' o hrec
+            have hstep : ExS Gen.prog s' .skip .normal s' := ExS.skip
+            have hloop0 : ExS Gen.prog s Gen.ni_gif_header_loop0 .normal s'' := by
+              dsimp [Gen.ni_gif_header_loop0]
+              exact ExS.loop_next hbody (Or.inl rfl) hstep hloop
+            exact ⟨s'', hloop0, h3'', h15'', by rw [hmem'', hmem], hro''⟩
+          · rw [if_neg hble] at hspec
+            exact absurd hspec (by simp)
+      · rw [if_neg hlt] at hspec
+        exact absurd hspec (by simp)
 
 theorem ni_gif_gce_exs
     (bd size off : Nat) (d : List UInt8) (s : State)
