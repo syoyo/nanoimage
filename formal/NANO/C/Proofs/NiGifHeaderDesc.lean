@@ -152,6 +152,9 @@ private theorem u16_u32_cast (n : Nat) (h : n < 4294967296) :
 def gifDescGates : Stmt :=
   (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 128))) (.const (.int ⟨32, false⟩ 0))) (.set 20 (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))) (.bin .add (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 7))) (.const (.int ⟨32, false⟩ 1))))) .skip) (.seq (.ite (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.set 21 (.var 3)) (.seq (.set 22 (.var 20)) (.set 23 (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))))) (.seq (.set 21 (.var 4)) (.seq (.set 22 (.var 5)) (.set 23 (.var 3))))) (.seq (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip)))))
 
+def gifDescBody : Stmt :=
+  .seq gifDescPrefix (.seq gifDescGates gifDescStores)
+
 theorem ni_gif_header_desc_gates_exs
     (bd info size off gctOff gctEntries iw ih packed lEntries : Nat)
     (d : List UInt8) (s : State)
@@ -870,6 +873,7 @@ theorem ni_gif_header_desc_tail_exs
       hafter1 hcOff64 hcEnt64 htIdx hhasT hpacked hroG
   exact ⟨s', blk, ExS.seq hg hst, hblk, hlen, hbd, hro'⟩
 
+
 theorem ni_gif_header_desc_prefix_exs
     (bd : Nat) (d : List UInt8) (hd : d.length < 2 ^ 64) (size off : Nat)
     (s : State) (hmem : s.mem bd = some d)
@@ -885,6 +889,9 @@ theorem ni_gif_header_desc_prefix_exs
       s'.locals 17 = some (.int ⟨16, false⟩ (rd16le d (off + 4))) ∧
       s'.locals 18 = some (.int ⟨16, false⟩ (rd16le d (off + 6))) ∧
       s'.locals 19 = some (.int ⟨8, false⟩ (byteAt d (off + 8))) ∧
+      s'.locals 20 = some (.int ⟨64, false⟩ 0) ∧
+      (∀ (i : Nat) (u : Val), i ≠ 3 → i ≠ 17 → i ≠ 18 → i ≠ 19 → i ≠ 20 →
+        s.locals i = some u → s'.locals i = some u) ∧
       s'.mem = s.mem ∧ s'.ro = false := by
   have hlen9 : off + 9 < 2 ^ 64 := by omega
   have hpow : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
@@ -1037,7 +1044,7 @@ theorem ni_gif_header_desc_prefix_exs
   let s5 : State := { locals := s4.locals.upd 3 (.int ⟨64, false⟩ (off + 9)), mem := s4.mem, ro := s4.ro }
   have hmem5 : s5.mem = s.mem := rfl
   have hro5 : s5.ro = false := by simp [s5, s4, s3, s2, s1, hros]
-  refine ⟨s5, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hmem5, hro5⟩
+  refine ⟨s5, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, hmem5, hro5⟩
   · dsimp [gifDescPrefix]
     exact ExS.seq hset20 (ExS.seq hskip (ExS.seq hcall17 (ExS.seq hcall18
       (ExS.seq hset19 (by simpa [s5] using hset3)))))
@@ -1047,5 +1054,81 @@ theorem ni_gif_header_desc_prefix_exs
   · exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 9)) 17 (by decide) hl17_4
   · exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 9)) 18 (by decide) hl18_4
   · exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 9)) 19 (by decide) hl19_4
+  · exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 9)) 20 (by decide)
+      (locals_upd_extract 19 (.int ⟨8, false⟩ (byteAt d (off + 8))) 20 (by decide)
+        (locals_upd_extract 18 (.int ⟨16, false⟩ (rd16le d (off + 6))) 20 (by decide)
+          (locals_upd_extract 17 (.int ⟨16, false⟩ (rd16le d (off + 4))) 20 (by decide)
+            (by
+              show (s.locals.upd 20 (.int ⟨64, false⟩ 0)) 20 = some (.int ⟨64, false⟩ 0)
+              simp [Locals.upd_same]))))
+  · intro i u h3 h17 h18 h19 h20 hu
+    have hbase : s1.locals i = some u := by
+      dsimp [s1]
+      rw [Locals.upd_ne _ _ h20]
+      exact hu
+    exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 9)) i h3
+      (locals_upd_extract 19 (.int ⟨8, false⟩ (byteAt d (off + 8))) i h19
+        (locals_upd_extract 18 (.int ⟨16, false⟩ (rd16le d (off + 6))) i h18
+          (locals_upd_extract 17 (.int ⟨16, false⟩ (rd16le d (off + 4))) i h17 hbase)))
+
+theorem ni_gif_header_desc_body_exs
+    (bd info size off0 gctOff gctEntries iw ih packed lEntries
+      tIdx hasT cOff cEntries after : Nat)
+    (d infoBlk : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hinfoLen : infoBlk.length = 40) (hne : bd ≠ info)
+    (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off0))
+    (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
+    (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
+    (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
+    (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
+    (hsize0 : off0 + 9 ≤ size) (hsl : size ≤ d.length)
+    (hiwv : iw = rd16le d (off0 + 4)) (hihv : ih = rd16le d (off0 + 6))
+    (hpackv : packed = byteAt d (off0 + 8))
+    (hiw0 : iw ≠ 0) (hih0 : ih ≠ 0) (hiw : iw < 65536) (hih : ih < 65536)
+    (hprod : iw * ih < 18446744073709551616)
+    (hv0 : iw * ih * 4 < 18446744073709551616)
+    (hafter1 : after + 1 < 18446744073709551616)
+    (hcOff64 : cOff < 18446744073709551616) (hcEnt64 : cEntries < 18446744073709551616)
+    (htIdx : tIdx < 256) (hhasT : hasT = 0 ∨ hasT = 1) (hpacked : packed < 256)
+    (hsize : size ≤ d.length) (hafterLt : after < size)
+    (hle : lEntries = if packed &&& 128 ≠ 0 then 2 ^ ((packed &&& 7) + 1) else 0)
+    (hcOff : cOff = if lEntries = 0 then gctOff else off0 + 9)
+    (hcEnt : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : after = if lEntries = 0 then off0 + 9 else (off0 + 9) + lEntries * 3)
+    (hcent0 : cEntries ≠ 0)
+    (hlocal : packed &&& 128 ≠ 0 → (off0 + 9) + lEntries * 3 ≤ size)
+    (hoff64 : off0 + 9 < 18446744073709551616)
+    (hl3_64 : lEntries * 3 < 18446744073709551616)
+    (hoffl64 : (off0 + 9) + lEntries * 3 < 18446744073709551616)
+    (hro : s.ro = false) :
+    ∃ s' blk, ExS Gen.prog s gifDescBody (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+  obtain ⟨s5, hpre, hl0_5, hl1_5, hl3_5, hl17_5, hl18_5, hl19_5, hl20_5,
+      hframeP, hmem5, hro5⟩ :=
+    ni_gif_header_desc_prefix_exs bd d hd size off0 s hmemBd hl0 hl1 hl3 hsize0 hsl hro
+  have hl2_5 := hframeP 2 (.ptr info 0) (by decide) (by decide) (by decide) (by decide) (by decide) hl2
+  have hl4_5 := hframeP 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) (by decide) (by decide) (by decide) hl4
+  have hl5_5 := hframeP 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) (by decide) (by decide) (by decide) hl5
+  have hl6_5 := hframeP 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) (by decide) (by decide) hl6
+  have hl7_5 := hframeP 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) (by decide) (by decide) (by decide) hl7
+  have hmemBd5 : s5.mem bd = some d := by rw [hmem5]; exact hmemBd
+  have hmemInfo5 : s5.mem info = some infoBlk := by rw [hmem5]; exact hmemInfo
+  obtain ⟨s', blk, htail, hblk, hlen, hbd, hro'⟩ :=
+    ni_gif_header_desc_tail_exs bd info size (off0 + 9) gctOff gctEntries iw ih packed
+      lEntries tIdx hasT cOff cEntries after d infoBlk s5 hmemBd5 hmemInfo5 hinfoLen hne hd
+      hl0_5 hl1_5 hl2_5 hl3_5 hl4_5 hl5_5 hl6_5 hl7_5
+      (by rw [hiwv]; exact hl17_5) (by rw [hihv]; exact hl18_5)
+      (by rw [hpackv]; exact hl19_5) hl20_5
+      hiw0 hih0 hiw hih hprod hv0 hafter1 hcOff64 hcEnt64 htIdx hhasT hpacked
+      hsize hafterLt hle hcOff hcEnt hafter hcent0 hlocal hoff64 hl3_64 hoffl64 hro5
+  exact ⟨s', blk, by dsimp [gifDescBody]; exact ExS.seq hpre htail, hblk, hlen, hbd, hro'⟩
 
 end NANO.C.Proofs

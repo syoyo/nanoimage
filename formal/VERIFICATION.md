@@ -117,8 +117,9 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    field-store helpers are proven, and the descriptor store chain
    (`ni_gif_header_desc_stores_exs`) and the descriptor gate/local-table
    selection (`ni_gif_header_desc_gates_exs`) are proven and composed as
-   `ni_gif_header_desc_tail_exs`; the descriptor prefix+tail body and loop
-   composition, LZW dictionary/stack loops,
+   `ni_gif_header_desc_tail_exs`, and the full descriptor body is
+   `ni_gif_header_desc_body_exs`; the intro-dispatch loop step and LZW
+   dictionary/stack loops,
    RGBA emit/interlace, `ni_gif_decode_into`, and `ni_gif_load` are unproven.
    Generated bodies: `ni_gif_header_loop{0,1}`,
    `ni_gif_decode_into_loop{0,1,2,3,4}`.
