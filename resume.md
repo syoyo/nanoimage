@@ -64,8 +64,16 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
    SOS location and does not conclude the info-block invariant `InfoMatches`.
    DQT/SOF preservation lemmas exist; **SOS and DHT preservation are now proven**
    (`NiJpegHeaderSosInv.sos_preserves_info`, `NiJpegHeaderDhtInv.dht_seg_preserves_info`,
-   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info`). Walk-trace threading and
-   `jpegHeaderOkExs_of_spec` remain.
+   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info`). **All spec-side
+   preservation layers are done.** The remaining work is the C-trace producer:
+   `WalkTraceSuccessG` (currently only an assumption of
+   `ni_jpeg_header_exs_ok`) must be constructed from `jpegHeaderLoop = .ok`,
+   which requires (a) adding an `InfoMatches` field to `WalkSegG`/`WalkSosG`,
+   (b) filling it in `dri/sof/dht_segment_ok` (their final blocks are already
+   explicit), (c) exposing `blkF = (dqtRunFrom …).2` for the DQT constructor
+   (`ni_jpeg_header_dqt_exs_long` currently hides the block existentially), and
+   (d) constructing `WalkSosG` from `sos_success_full_exs`; then
+   `jpegHeaderOkExs_of_spec`.
 2. **JPEG decode is conditional.** `Final.ni_jpeg_decode_into_exs` takes
    `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
    `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … (see

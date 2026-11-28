@@ -91,8 +91,13 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    info-block invariant `InfoMatches`. `NiJpegDqtStrong.dqt_preserves_info`,
    `NiJpegHeaderStateInv.sof_preserves`, `NiJpegHeaderSosInv.sos_preserves_info`,
    `NiJpegHeaderDhtInv.dht_seg_preserves_info`, and
-   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info` exist; `walk_preserves_info`
-   and `jpegHeaderOkExs_of_spec` are missing.
+   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info` exist, so all spec-side
+   preservation layers are done. The remaining work is the C-trace producer:
+   `WalkTraceSuccessG` has no constructor yet (it is a hypothesis of
+   `ni_jpeg_header_exs_ok`). It needs an `InfoMatches` field threaded through
+   `WalkSegG`/`WalkSosG`, filled by the four segment constructors plus a
+   `WalkSosG` built from `sos_success_full_exs`; the DQT constructor first needs
+   its block exposed as `(dqtRunFrom …).2`. Then `jpegHeaderOkExs_of_spec`.
 2. **JPEG decode.** `Final.ni_jpeg_decode_into_exs` still takes `hBlockData`,
    `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
    `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, and the final-memory

@@ -31,6 +31,8 @@ import NANO.C.Proofs.NiJpegBrGetBits
 import NANO.C.Proofs.NiJpegHuffmanTop
 import NANO.C.Proofs.NiJpegDecodeMcu
 import NANO.C.Proofs.NiJpegHeaderDqt
+import NANO.C.Proofs.NiJpegHeaderSosInv
+import NANO.C.Proofs.NiJpegHeaderDhtFold
 import NANO.C.Proofs.NiJpegHeaderFinal
 import NANO.C.Proofs.NiJpegHeaderSuccessFull
 import NANO.C.Proofs.NiJpegDecodeFinal
@@ -107,3 +109,11 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 #print axioms NANO.C.Proofs.ni_jpeg_load_exs
 #print axioms NANO.C.Proofs.ni_jpeg_load_short_exs
+
+/-! ### JPEG info-block invariant layer -/
+
+#print axioms NANO.C.Proofs.StateInv.dri_preserves
+#print axioms NANO.C.Proofs.StateInv.sof_preserves
+#print axioms NANO.C.Proofs.sos_preserves_info
+#print axioms NANO.C.Proofs.dht_seg_preserves_info
+#print axioms NANO.C.Proofs.dhtSpecApply_preserves_info
