@@ -29,7 +29,7 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 |---|---|
 | Phase 0 (MiniC semantics, translator, cdiff) | done |
 | Phase 1 helpers | readers, size math, clamp, scale, packed bits, Paeth proven; `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` proven (`NiCoreBuffers.lean`) and covered by whole-buffer cdiff arms. |
-| Phase 2 BMP | header, decode (all-pixels-OK), load, and the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10) proven. Mid-loop palette-index failure (11) remains. |
+| Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
 | Phase 4 GIF | foundation + header **error** branches proven; image-descriptor success and LZW/emit decode remain |
 | Phase 5 PNG | pass-size, CRC-32, and in-place unfilter (filters 0–4) proven; header and raw decode remain |
