@@ -383,6 +383,60 @@ theorem mapM_rows_ok (d : List UInt8) (h : BmpInfo) (n : Nat)
       rw [List.map_append, List.map_cons, List.map_nil]
       rfl
 
+/-- A row mapM fails with `e` at the first bad pixel. -/
+theorem mapM_row_error_first (d : List UInt8) (h : BmpInfo) (y : Nat) (n x0 e : Nat)
+    (hx0 : x0 < n)
+    (hpre : ∀ x, x < x0 → ∃ bs, bmpPixel d h y x = .ok bs)
+    (hbad : bmpPixel d h y x0 = .error e) :
+    (List.range n).mapM (fun x => bmpPixel d h y x) = .error e := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+      rw [List.range_succ, List.mapM_append]
+      by_cases hx : x0 < k
+      · rw [ih hx]
+        rfl
+      · have hxeq : x0 = k := by omega
+        subst x0
+        rw [mapM_row_ok d h y k (fun x hx => hpre x hx)]
+        simp only [List.mapM_cons, List.mapM_nil]
+        rw [hbad]
+        rfl
+
+/-- All rows mapM fails with `e` at the first bad pixel of the first bad row. -/
+theorem mapM_rows_error_first (d : List UInt8) (h : BmpInfo) (n y0 x0 e : Nat)
+    (hy0 : y0 < n) (hx0 : x0 < h.width)
+    (hpreRows : ∀ y, y < y0 → ∀ x, x < h.width → ∃ bs, bmpPixel d h y x = .ok bs)
+    (hpreRow : ∀ x, x < x0 → ∃ bs, bmpPixel d h y0 x = .ok bs)
+    (hbad : bmpPixel d h y0 x0 = .error e) :
+    (List.range n).mapM (fun y => (List.range h.width).mapM fun x => bmpPixel d h y x)
+      = .error e := by
+  induction n with
+  | zero => omega
+  | succ k ih =>
+      rw [List.range_succ, List.mapM_append]
+      by_cases hy : y0 < k
+      · rw [ih hy]
+        rfl
+      · have hyeq : y0 = k := by omega
+        subst y0
+        rw [mapM_rows_ok d h k (fun y x hy hx => hpreRows y hy x hx)]
+        simp only [List.mapM_cons, List.mapM_nil]
+        rw [mapM_row_error_first d h k h.width x0 e hx0 hpreRow hbad]
+        rfl
+
+/-- First-failure form of `bmpPixels`: if row `y0` up to `x0` is OK and
+    pixel `(y0,x0)` fails with `e`, the whole pixel fold fails with `e`. -/
+theorem bmpPixels_error_of_first (d : List UInt8) (h : BmpInfo) (y0 x0 e : Nat)
+    (hy0 : y0 < h.height) (hx0 : x0 < h.width)
+    (hpreRows : ∀ y, y < y0 → ∀ x, x < h.width → ∃ bs, bmpPixel d h y x = .ok bs)
+    (hpreRow : ∀ x, x < x0 → ∃ bs, bmpPixel d h y0 x = .ok bs)
+    (hbad : bmpPixel d h y0 x0 = .error e) :
+    bmpPixels d h = .error e := by
+  unfold bmpPixels
+  rw [mapM_rows_error_first d h h.height y0 x0 e hy0 hx0 hpreRows hpreRow hbad]
+  rfl
+
 /-- The output expansion of one direct (BGR or BGRA) pixel. -/
 theorem bmpPixel_direct (d : List UInt8) (h : BmpInfo) (y x : Nat)
     (hn8 : h.bitCount ≠ 8) :

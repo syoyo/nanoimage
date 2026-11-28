@@ -84,7 +84,10 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
 4. **PNG header and raw decode are unproven** (`ni_png_header`,
    `ni_png_decode_raw_into`).
 5. **GIF image-descriptor success and the whole LZW decode are unproven.**
-6. **BMP mid-loop palette-index failure (11) is unproven.**
+6. **BMP mid-loop palette-index failure (11) is unproven.** The spec-side
+   first-failure lemmas are now done (`mapM_row_error_first`,
+   `mapM_rows_error_first`, `bmpPixels_error_of_first` in `NANO/Bmp.lean`);
+   only the loop refinement remains.
 7. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
 

@@ -116,7 +116,9 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    Generated bodies: `ni_gif_header_loop{0,1}`,
    `ni_gif_decode_into_loop{0,1,2,3,4}`.
 6. **BMP.** Only pre-loop failures are proven; the mid-loop
-   `NI_BMP_ERR_PALETTE_INDEX` (11) path is not.
+   `NI_BMP_ERR_PALETTE_INDEX` (11) path is not. Spec-side first-failure lemmas
+   (`mapM_row_error_first`, `mapM_rows_error_first`,
+   `bmpPixels_error_of_first`) are done; the loop refinement remains.
 
 ## Trusted boundary
 
