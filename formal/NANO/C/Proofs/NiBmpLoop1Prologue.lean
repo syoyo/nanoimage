@@ -44,17 +44,19 @@ theorem ni_bmp_loop1_prologue_exs
     (hros : s.ro = false)
     (smem : s.mem ob = some (bmpRowsBytes d h y ++ obl.drop (y * (h.width * 3))))
     (hmem2 : s.mem bd = some d) (smem2 : s.mem 3 = some info) :
-    ∃ s4, ExS Gen.prog s
-        (.seq (.set 14 (.cond (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 2) 43)))
-            (.cast ⟨64, false⟩ (.var 5))
-            (.bin .sub (some ⟨64, false⟩) (.bin .sub (some ⟨64, false⟩) (.var 8)
-              (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))) (.cast ⟨64, false⟩ (.var 5)))))
-          (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 11)
-              (.bin .mul (some ⟨64, false⟩) (.var 14) (.var 10))))
-            (.seq (.set 16 (.bin .mul (some ⟨64, false⟩)
-                (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 5)) (.var 7))
-                (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
-              (.set 6 (.const (.int ⟨32, false⟩ 0)))))) .normal s4 ∧
+    ∃ s4, (∀ (k : Stmt) (sK : State) (o : Outcome),
+        ExS Gen.prog s4 k o sK →
+        ExS Gen.prog s
+          (.seq (.set 14 (.cond (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 2) 43)))
+              (.cast ⟨64, false⟩ (.var 5))
+              (.bin .sub (some ⟨64, false⟩) (.bin .sub (some ⟨64, false⟩) (.var 8)
+                (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))) (.cast ⟨64, false⟩ (.var 5)))))
+            (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 11)
+                (.bin .mul (some ⟨64, false⟩) (.var 14) (.var 10))))
+              (.seq (.set 16 (.bin .mul (some ⟨64, false⟩)
+                  (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 5)) (.var 7))
+                  (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+                (.seq (.set 6 (.const (.int ⟨32, false⟩ 0))) k)))) o sK) ∧
       s4.locals 0 = some (.ptr bd 0) ∧
       s4.locals 2 = some (.ptr 3 0) ∧
       s4.locals 3 = some (.ptr ob 0) ∧
@@ -282,19 +284,22 @@ theorem ni_bmp_loop1_prologue_exs
     rw [dropA]
     rfl
 
-  have hBody : ExS Gen.prog s
-      (.seq (.set 14 (.cond (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 2) 43)))
-          (.cast ⟨64, false⟩ (.var 5))
-          (.bin .sub (some ⟨64, false⟩) (.bin .sub (some ⟨64, false⟩) (.var 8)
-            (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))) (.cast ⟨64, false⟩ (.var 5)))))
-        (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 11)
-            (.bin .mul (some ⟨64, false⟩) (.var 14) (.var 10))))
-          (.seq (.set 16 (.bin .mul (some ⟨64, false⟩)
-              (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 5)) (.var 7))
-              (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
-            (.set 6 (.const (.int ⟨32, false⟩ 0)))))) .normal s4 :=
-    ExS.seq hSet14 (ExS.seq hSet15 (ExS.seq hSet16 hSet6))
-  refine ⟨s4, hBody, h0_1, h2_1, h3_1, h5_3, h6_1, h7_1, hl8, h9_1, hl10, hl11,
+  have hFrame : ∀ (k : Stmt) (sK : State) (o : Outcome),
+      ExS Gen.prog s4 k o sK →
+      ExS Gen.prog s
+        (.seq (.set 14 (.cond (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 2) 43)))
+            (.cast ⟨64, false⟩ (.var 5))
+            (.bin .sub (some ⟨64, false⟩) (.bin .sub (some ⟨64, false⟩) (.var 8)
+              (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))) (.cast ⟨64, false⟩ (.var 5)))))
+          (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 11)
+              (.bin .mul (some ⟨64, false⟩) (.var 14) (.var 10))))
+            (.seq (.set 16 (.bin .mul (some ⟨64, false⟩)
+                (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 5)) (.var 7))
+                (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+              (.seq (.set 6 (.const (.int ⟨32, false⟩ 0))) k)))) o sK := by
+    intro k sK o hK
+    exact ExS.seq hSet14 (ExS.seq hSet15 (ExS.seq hSet16 (ExS.seq hSet6 hK)))
+  refine ⟨s4, hFrame, h0_1, h2_1, h3_1, h5_3, h6_1, h7_1, hl8, h9_1, hl10, hl11,
     h12_1, h13_1, h15_1, h16_1, hmem_inner, hbdP, hbdP2, ?_⟩
   show s4.ro = false
   rw [show s4.ro = s.ro from rfl]

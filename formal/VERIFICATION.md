@@ -123,8 +123,11 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    (`ni_bmp_loop0_fail_step_exs`), the extracted successful step
    (`ni_bmp_loop0_step_ok_exs`), and the inner-loop first-failure induction
    (`ni_bmp_loop0_iter_fail`) and the loop1 prologue
-   (`ni_bmp_loop1_prologue_exs`) are done. Remaining: loop1 step/failure
-   induction, then loop3 propagation and the top-level code-11 theorem.
+   (`ni_bmp_loop1_prologue_exs`, now a continuation frame),
+   the loop1 success step (`ni_bmp_loop1_step_ok_exs`), the loop1 failure step
+   (`ni_bmp_loop1_step_fail_exs`), and the loop1 first-failure induction
+   (`ni_bmp_loop1_iter_fail`) are done. Remaining: compose with the
+   `ni_bmp_decode_into` preamble to state the top-level code-11 theorem.
 
 ## Trusted boundary
 
