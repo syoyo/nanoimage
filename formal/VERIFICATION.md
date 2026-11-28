@@ -115,19 +115,15 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    RGBA emit/interlace, `ni_gif_decode_into`, and `ni_gif_load` are unproven.
    Generated bodies: `ni_gif_header_loop{0,1}`,
    `ni_gif_decode_into_loop{0,1,2,3,4}`.
-6. **BMP.** Only pre-loop failures are proven; the mid-loop
-   `NI_BMP_ERR_PALETTE_INDEX` (11) path is not. Spec-side first-failure lemmas
-   (`mapM_row_error_first`, `mapM_rows_error_first`,
-   `bmpPixels_error_of_first`), the spec error equivalence
-   (`bmpPixel_8bit_error`), the failing-iteration step
-   (`ni_bmp_loop0_fail_step_exs`), the extracted successful step
-   (`ni_bmp_loop0_step_ok_exs`), and the inner-loop first-failure induction
-   (`ni_bmp_loop0_iter_fail`) and the loop1 prologue
-   (`ni_bmp_loop1_prologue_exs`, now a continuation frame),
-   the loop1 success step (`ni_bmp_loop1_step_ok_exs`), the loop1 failure step
-   (`ni_bmp_loop1_step_fail_exs`), and the loop1 first-failure induction
-   (`ni_bmp_loop1_iter_fail`) are done. Remaining: compose with the
-   `ni_bmp_decode_into` preamble to state the top-level code-11 theorem.
+6. **BMP.** Pre-loop failures and the mid-decode
+   `NI_BMP_ERR_PALETTE_INDEX` (11) path are proven. The latter spans the
+   spec first-failure lemmas (`mapM_row_error_first`,
+   `mapM_rows_error_first`, `bmpPixels_error_of_first`,
+   `bmpPixel_8bit_error`), the inner-loop failure induction
+   (`ni_bmp_loop0_iter_fail`), the loop1 prologue/steps/induction
+   (`ni_bmp_loop1_iter_fail`), and the composed
+   `ni_bmp_decode_into_palette_index_exs` (`NiBmpDecodeFail2.lean`). Other
+   mid-decode failure codes remain cdiff-only.
 
 ## Trusted boundary
 

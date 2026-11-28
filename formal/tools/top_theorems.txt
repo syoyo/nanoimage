@@ -74,3 +74,6 @@ NANO.C.Proofs.StateInv.sof_preserves
 NANO.C.Proofs.sos_preserves_info
 NANO.C.Proofs.dht_seg_preserves_info
 NANO.C.Proofs.dhtSpecApply_preserves_info
+
+# BMP mid-decode palette-index failure
+NANO.C.Proofs.ni_bmp_decode_into_palette_index_exs

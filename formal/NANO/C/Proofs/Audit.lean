@@ -15,6 +15,7 @@ import NANO.C.Proofs.NiBmpHeader
 import NANO.C.Proofs.NiBmpDecodeInto
 import NANO.C.Proofs.NiBmpLoad
 import NANO.C.Proofs.NiBmpDecodeFail
+import NANO.C.Proofs.NiBmpDecodeFail2
 import NANO.C.Proofs.NiTgaHeaderExs
 import NANO.C.Proofs.NiTgaWritePixel
 import NANO.C.Proofs.NiTgaDecode
@@ -117,3 +118,7 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.sos_preserves_info
 #print axioms NANO.C.Proofs.dht_seg_preserves_info
 #print axioms NANO.C.Proofs.dhtSpecApply_preserves_info
+
+/-! ### BMP mid-decode palette-index failure -/
+
+#print axioms NANO.C.Proofs.ni_bmp_decode_into_palette_index_exs

@@ -84,18 +84,13 @@ proof imports it transitively. Other proof files must avoid Mathlib-only tactics
 4. **PNG header and raw decode are unproven** (`ni_png_header`,
    `ni_png_decode_raw_into`).
 5. **GIF image-descriptor success and the whole LZW decode are unproven.**
-6. **BMP mid-loop palette-index failure (11) is unproven.** The spec-side
-   first-failure lemmas (`mapM_row_error_first`, `mapM_rows_error_first`,
-   `bmpPixels_error_of_first`), the spec error equivalence
-   (`bmpPixel_8bit_error`), and the one-failing-iteration refinement
-   (`ni_bmp_loop0_fail_step_exs`), the extracted successful step
-   (`ni_bmp_loop0_step_ok_exs`), and the inner-loop first-failure induction
-   (`ni_bmp_loop0_iter_fail`) and the loop1 prologue
-   (`ni_bmp_loop1_prologue_exs`, now a continuation frame),
-   the loop1 success step (`ni_bmp_loop1_step_ok_exs`), the loop1 failure step
-   (`ni_bmp_loop1_step_fail_exs`), and the loop1 first-failure induction
-   (`ni_bmp_loop1_iter_fail`) are done. Remaining: compose with the
-   `ni_bmp_decode_into` preamble to state the top-level code-11 theorem.
+6. **BMP mid-loop palette-index failure (11) is proven end-to-end.**
+   Spec: `mapM_row_error_first`/`mapM_rows_error_first`/
+   `bmpPixels_error_of_first`/`bmpPixel_8bit_error`. C: inner-loop failure
+   (`ni_bmp_loop0_iter_fail`), loop1 prologue/success/failure steps, loop1
+   failure induction (`ni_bmp_loop1_iter_fail`), and the composed
+   `ni_bmp_decode_into_palette_index_exs` (`NiBmpDecodeFail2.lean`). Other
+   mid-decode failure codes remain cdiff-only.
 7. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
 
@@ -120,7 +115,7 @@ Ordered; commit at each checkpoint.
 - [ ] **M6** — GIF image-descriptor success + composed header.
 - [ ] **M7** — GIF LZW decode + load (optionally add the core sub-block collector
   so `gifDecode` is spec-complete).
-- [ ] **M8** — BMP mid-loop palette-index failure.
+- [x] **M8** — BMP mid-loop palette-index failure (composed in `NiBmpDecodeFail2.lean`).
 - [ ] **M9** — final audit coverage, targeted cdiff cases, final docs.
 
 Need a refresher after editing a core C function:
