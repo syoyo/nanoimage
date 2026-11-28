@@ -111,9 +111,10 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    conversion, palette + tRNS, CgBI) are unproven. The generated loop bodies are
    already lifted as `ni_png_header_loop{0,1}` and
    `ni_png_decode_raw_into_loop{0,1,2}`.
-5. **GIF.** The spec-side descriptor terminal step is proven
-   (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`); the C descriptor
-   success branch, LZW dictionary/stack loops,
+5. **GIF.** The spec-side descriptor terminal step
+   (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`) and the C descriptor
+   prefix (`NiGifHeaderDesc.ni_gif_header_desc_prefix_exs`) are proven; the
+   descriptor gates/stores, LZW dictionary/stack loops,
    RGBA emit/interlace, `ni_gif_decode_into`, and `ni_gif_load` are unproven.
    Generated bodies: `ni_gif_header_loop{0,1}`,
    `ni_gif_decode_into_loop{0,1,2,3,4}`.
