@@ -121,8 +121,372 @@ private theorem splice_len1 (blk : List UInt8) (o v : Nat) (ho : o + 1 ≤ blk.l
   simp [List.length_append, List.length_take, List.length_drop, encodeLE_length]
   omega
 
+
+private theorem gif_bin_u32_add (n k : Nat) (h : n + k < 4294967296) :
+    evalBin .add (some ⟨32, false⟩) (.int ⟨32, false⟩ n) (.int ⟨32, false⟩ k)
+      = .ok (.int ⟨32, false⟩ (n + k)) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, arith, IntTy.modulus,
+    Nat.mod_eq_of_lt h]
+
+private theorem bin_u64_ne (n k : Nat) :
+    evalBin .ne (some ⟨64, false⟩) (.int ⟨64, false⟩ n) (.int ⟨64, false⟩ k)
+      = .ok (boolVal (decide (n ≠ k))) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, boolVal]
+
+private theorem bin_u64_shl_one (k : Nat) (hk : k < 64) :
+    evalBin .shl (some ⟨64, false⟩) (.int ⟨64, false⟩ 1) (.int ⟨32, false⟩ k)
+      = .ok (.int ⟨64, false⟩ (2 ^ k)) := by
+  have hpow : 2 ^ k < 18446744073709551616 := by
+    have h2 : 2 ^ 64 = 18446744073709551616 := by decide
+    have := Nat.pow_lt_pow_right (by decide : 1 < 2) hk
+    simpa [h2] using this
+  have hlt : (k : Int) < 64 := by exact_mod_cast hk
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, IntTy.toInt,
+    hk, hlt, Nat.mod_eq_of_lt hpow, guard, C.guard]
+
+
+private theorem u16_u32_cast (n : Nat) (h : n < 4294967296) :
+    evalCast ⟨32, false⟩ (.int ⟨16, false⟩ n) = .ok (.int ⟨32, false⟩ n) := by
+  simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt h]
+
 def gifDescGates : Stmt :=
   (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 128))) (.const (.int ⟨32, false⟩ 0))) (.set 20 (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))) (.bin .add (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 7))) (.const (.int ⟨32, false⟩ 1))))) .skip) (.seq (.ite (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.set 21 (.var 3)) (.seq (.set 22 (.var 20)) (.set 23 (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))))) (.seq (.set 21 (.var 4)) (.seq (.set 22 (.var 5)) (.set 23 (.var 3))))) (.seq (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip)))))
+
+theorem ni_gif_header_desc_gates_exs
+    (bd info size off gctOff gctEntries iw ih packed lEntries : Nat)
+    (d : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hd : d.length < 18446744073709551616) (hinfoLen : infoBlk.length = 40)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
+    (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
+    (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
+    (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
+    (hl20 : s.locals 20 = some (.int ⟨64, false⟩ 0))
+    (hiw0 : iw ≠ 0) (hih0 : ih ≠ 0) (hiw : iw < 65536) (hih : ih < 65536)
+    (hpacked : packed < 256)
+    (hle : lEntries = if packed &&& 128 ≠ 0 then 2 ^ ((packed &&& 7) + 1) else 0)
+    (hcOff : cOff = if lEntries = 0 then gctOff else off)
+    (hcEnt : cEntries = if lEntries = 0 then gctEntries else lEntries)
+    (hafter : after = if lEntries = 0 then off else off + lEntries * 3)
+    (hcent0 : cEntries ≠ 0) (hafterLt : after < size)
+    (hlocal : packed &&& 128 ≠ 0 → off + lEntries * 3 ≤ size)
+    (hoff64 : off < 18446744073709551616)
+    (hl3_64 : lEntries * 3 < 18446744073709551616)
+    (hoffl64 : off + lEntries * 3 < 18446744073709551616)
+    (hro : s.ro = false) :
+    ∃ s', ExS Gen.prog s gifDescGates .normal s' ∧
+      s'.locals 21 = some (.int ⟨64, false⟩ cOff) ∧
+      s'.locals 22 = some (.int ⟨64, false⟩ cEntries) ∧
+      s'.locals 23 = some (.int ⟨64, false⟩ after) ∧
+      s'.mem = s.mem ∧ s'.ro = false := by
+  -- dimension gate is false
+  have hc17 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 17)) (.int ⟨32, false⟩ iw) :=
+    EvE.cast (EvE.var hl17) (u16_u32_cast iw (Nat.lt_trans hiw (by decide)))
+  have hc18 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 18)) (.int ⟨32, false⟩ ih) :=
+    EvE.cast (EvE.var hl18) (u16_u32_cast ih (Nat.lt_trans hih (by decide)))
+  have heq17 : EvE Gen.prog s
+      (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0)))
+      (boolVal false) :=
+    EvE.bin hc17 (EvE.const _) (by
+      rw [bin_u32_eq]; simp [boolVal, IntTy.i32,
+        decide_eq_false (by omega : ¬ iw = 0)])
+  have heq18 : EvE Gen.prog s
+      (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0)))
+      (boolVal false) :=
+    EvE.bin hc18 (EvE.const _) (by
+      rw [bin_u32_eq]; simp [boolVal, IntTy.i32,
+        decide_eq_false (by omega : ¬ ih = 0)])
+  have hdimsF : EvE Gen.prog s
+      (.lor
+        (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0))))
+      (boolVal false) :=
+    EvE.lor_false heq17 (truthy_boolVal false) heq18 (truthy_boolVal false)
+  have hdims : ExS Gen.prog s
+      (.ite (.lor
+        (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) .normal s :=
+    ExS.ite hdimsF (truthy_boolVal false) ExS.skip
+  -- packed flag
+  have hcastP : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 19)) (.int ⟨32, false⟩ packed) :=
+    EvE.cast (EvE.var hl19) (by
+      have hp : packed < 4294967296 := by omega
+      simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hp])
+  have hband : EvE Gen.prog s
+      (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+        (.const (.int ⟨32, false⟩ 128)))
+      (.int ⟨32, false⟩ (packed &&& 128)) :=
+    EvE.bin hcastP (EvE.const _) (bin_u32_band packed 128)
+  by_cases hmsb : packed &&& 128 ≠ 0
+  · -- local color table
+    have hmsbT : (packed &&& 128) ≠ 0 := hmsb
+    have hneT : EvE Gen.prog s
+        (.bin .ne (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 128)))
+          (.const (.int ⟨32, false⟩ 0))) (boolVal true) :=
+      EvE.bin hband (EvE.const _) (by
+        rw [bin_u32_ne]
+        simp [boolVal, IntTy.i32, decide_eq_true hmsbT])
+    -- shift amount
+    have hband7 : EvE Gen.prog s
+        (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+          (.const (.int ⟨32, false⟩ 7))) (.int ⟨32, false⟩ (packed &&& 7)) :=
+      EvE.bin hcastP (EvE.const _) (bin_u32_band packed 7)
+    have hadd1 : EvE Gen.prog s
+        (.bin .add (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 7)))
+          (.const (.int ⟨32, false⟩ 1)))
+        (.int ⟨32, false⟩ ((packed &&& 7) + 1)) :=
+      EvE.bin hband7 (EvE.const _) (gif_bin_u32_add (packed &&& 7) 1 (by have := Nat.and_le_right (n := packed) (m := 7); omega))
+    have hshl : EvE Gen.prog s
+        (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+          (.bin .add (some ⟨32, false⟩)
+            (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+              (.const (.int ⟨32, false⟩ 7)))
+            (.const (.int ⟨32, false⟩ 1))))
+        (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) :=
+      EvE.bin (EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega))) hadd1
+        (bin_u64_shl_one ((packed &&& 7) + 1) (by have := Nat.and_le_right (n := packed) (m := 7); omega))
+    have hset20 : ExS Gen.prog s
+        (.set 20 (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+          (.bin .add (some ⟨32, false⟩)
+            (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+              (.const (.int ⟨32, false⟩ 7)))
+            (.const (.int ⟨32, false⟩ 1))))) .normal
+        { s with locals := s.locals.upd 20 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) } :=
+      ExS.set (v := .int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) hshl
+    let sL : State := { s with locals := s.locals.upd 20 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) }
+    have hleL : lEntries = 2 ^ ((packed &&& 7) + 1) := by simpa [hmsb] using hle
+    have hl20L : sL.locals 20 = some (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) := by simp [sL]
+    have hleL0 : lEntries ≠ 0 := by
+      rw [hleL]
+      exact (Nat.pos_iff_ne_zero.mp (Nat.pow_pos (by decide : 0 < 2)))
+    have hne20T : EvE Gen.prog sL
+        (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+        (boolVal true) :=
+      EvE.bin (EvE.var hl20L)
+        (EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega)))
+        (by rw [bin_u64_ne]; simp [boolVal, decide_eq_true hleL0])
+    have hl3L : sL.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [sL] using hl3
+    have hl1L : sL.locals 1 = some (.int ⟨64, false⟩ size) := by simpa [sL] using hl1
+    have hbound : off + lEntries * 3 ≤ size := by
+      simpa [hleL] using hlocal hmsb
+    have hmul : EvE Gen.prog sL
+        (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))
+        (.int ⟨64, false⟩ (lEntries * 3)) :=
+      EvE.bin (EvE.var (v := .int ⟨64, false⟩ lEntries) (by rw [hleL]; exact hl20L))
+        (EvE.cast (EvE.const _) (u32_u64_cast 3 (by omega)))
+        (by
+          have : lEntries * 3 < 18446744073709551616 := by
+            rw [hleL]
+            have hk : (packed &&& 7) + 1 ≤ 8 := by
+              have := Nat.and_le_right (n := packed) (m := 7); omega
+            have hp : 2 ^ ((packed &&& 7) + 1) ≤ 256 := by
+              have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
+              simpa using this
+            omega
+          exact bin_u64_mul lEntries 3 this)
+    have hadd : EvE Gen.prog sL
+        (.bin .add (some ⟨64, false⟩) (.var 3)
+          (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+        (.int ⟨64, false⟩ (off + lEntries * 3)) :=
+      EvE.bin (EvE.var hl3L) hmul (by
+        have := hoffl64; exact bin_u64_add off (lEntries * 3) (by simpa [hleL] using this))
+    have hgtF : EvE Gen.prog sL
+        (.bin .gt (some ⟨64, false⟩)
+          (.bin .add (some ⟨64, false⟩) (.var 3)
+            (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+          (.var 1)) (boolVal false) :=
+      EvE.bin hadd (EvE.var hl1L) (by
+        rw [bin_u64_gt]
+        simp [boolVal, decide_eq_false (by omega : ¬ off + lEntries * 3 > size)])
+    have hgate9 : ExS Gen.prog sL
+        (.ite (.bin .gt (some ⟨64, false⟩)
+          (.bin .add (some ⟨64, false⟩) (.var 3)
+            (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+          (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) .normal sL :=
+      ExS.ite hgtF (truthy_boolVal false) ExS.skip
+    have hset21 : ExS Gen.prog sL (.set 21 (.var 3)) .normal
+        { sL with locals := sL.locals.upd 21 (.int ⟨64, false⟩ off) } :=
+      ExS.set (v := .int ⟨64, false⟩ off) (EvE.var hl3L)
+    let s21 : State := { sL with locals := sL.locals.upd 21 (.int ⟨64, false⟩ off) }
+    have hl20_21 : s21.locals 20 = some (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) :=
+      locals_upd_extract 21 (.int ⟨64, false⟩ off) 20 (by decide) hl20L
+    have hset22 : ExS Gen.prog s21 (.set 22 (.var 20)) .normal
+        { s21 with locals := s21.locals.upd 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) } :=
+      ExS.set (v := .int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) (EvE.var hl20_21)
+    let s22 : State := { s21 with locals := s21.locals.upd 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) }
+    have hl3_22 : s22.locals 3 = some (.int ⟨64, false⟩ off) :=
+      locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) 3 (by decide) (locals_upd_extract 21 (.int ⟨64, false⟩ off) 3 (by decide) hl3L)
+    have hl20_22 : s22.locals 20 = some (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) :=
+      locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) 20 (by decide) hl20_21
+    have hmul22 : EvE Gen.prog s22
+        (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))
+        (.int ⟨64, false⟩ (lEntries * 3)) :=
+      EvE.bin (EvE.var (v := .int ⟨64, false⟩ lEntries) (by rw [hleL]; exact hl20_22))
+        (EvE.cast (EvE.const _) (u32_u64_cast 3 (by omega)))
+        (by
+          have : lEntries * 3 < 18446744073709551616 := by
+            rw [hleL]; have hk : (packed &&& 7) + 1 ≤ 8 := by
+              have := Nat.and_le_right (n := packed) (m := 7); omega
+            have hp : 2 ^ ((packed &&& 7) + 1) ≤ 256 := by
+              have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
+              simpa using this
+            omega
+          exact bin_u64_mul lEntries 3 this)
+    have hadd22 : EvE Gen.prog s22
+        (.bin .add (some ⟨64, false⟩) (.var 3)
+          (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))
+        (.int ⟨64, false⟩ (off + lEntries * 3)) :=
+      EvE.bin (EvE.var hl3_22) hmul22 (by
+        exact bin_u64_add off (lEntries * 3) (by simpa [hleL] using hoffl64))
+    have hset23 : ExS Gen.prog s22
+        (.set 23 (.bin .add (some ⟨64, false⟩) (.var 3)
+          (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))
+        .normal { s22 with locals := s22.locals.upd 23 (.int ⟨64, false⟩ (off + lEntries * 3)) } :=
+      ExS.set (v := .int ⟨64, false⟩ (off + lEntries * 3)) hadd22
+    let s23 : State := { s22 with locals := s22.locals.upd 23 (.int ⟨64, false⟩ (off + lEntries * 3)) }
+    have hl22_23 : s23.locals 22 = some (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) :=
+      locals_upd_extract 23 (.int ⟨64, false⟩ (off + lEntries * 3)) 22 (by decide)
+        (by simp [s23, s22])
+    have hpowne : 2 ^ ((packed &&& 7) + 1) ≠ 0 :=
+      Nat.pos_iff_ne_zero.mp (Nat.pow_pos (by decide : 0 < 2))
+    have hne22F : EvE Gen.prog s23
+        (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+        (boolVal false) :=
+      EvE.bin (EvE.var (v := .int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) hl22_23)
+        (EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega)))
+        (by
+          show evalBin .eq (some ⟨64, false⟩) (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1)))
+            (.int ⟨64, false⟩ 0) = .ok (boolVal false)
+          rw [bin_u64_eq]
+          simp [boolVal, IntTy.i32, decide_eq_false hpowne])
+    have hgate22 : ExS Gen.prog s23
+        (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+          (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) .normal s23 :=
+      ExS.ite hne22F (truthy_boolVal false) ExS.skip
+    have hl23_23 : s23.locals 23 = some (.int ⟨64, false⟩ (off + lEntries * 3)) := by simp [s23]
+    have hl1_23 : s23.locals 1 = some (.int ⟨64, false⟩ size) :=
+      locals_upd_extract 23 (.int ⟨64, false⟩ (off + lEntries * 3)) 1 (by decide)
+        (locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) 1 (by decide)
+          (locals_upd_extract 21 (.int ⟨64, false⟩ off) 1 (by decide) hl1L))
+    have hl21_21 : s21.locals 21 = some (.int ⟨64, false⟩ off) := by simp [s21]
+    have hl21_22 : s22.locals 21 = some (.int ⟨64, false⟩ off) :=
+      locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) 21 (by decide) hl21_21
+    have hl21_23 : s23.locals 21 = some (.int ⟨64, false⟩ off) :=
+      locals_upd_extract 23 (.int ⟨64, false⟩ (off + lEntries * 3)) 21 (by decide) hl21_22
+    have hoffAfter : off + lEntries * 3 < size := by
+      rw [hafter] at hafterLt
+      simpa [hleL0] using hafterLt
+    have hgeF : EvE Gen.prog s23
+        (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (boolVal false) :=
+      EvE.bin (EvE.var hl23_23) (EvE.var hl1_23)
+        (bin_u64_ge_false (off + lEntries * 3) size hoffAfter)
+    have hgate23 : ExS Gen.prog s23
+        (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1))
+          (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) .normal s23 :=
+      ExS.ite hgeF (truthy_boolVal false) ExS.skip
+    have hcOffL : cOff = off := by rw [hcOff]; simp [hleL0]
+    have hcEntL : cEntries = 2 ^ ((packed &&& 7) + 1) := by
+      rw [hcEnt]; simp [hleL0]; exact hleL
+    have hafterL : after = off + lEntries * 3 := by rw [hafter]; simp [hleL0]
+    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · unfold gifDescGates
+      exact ExS.seq hdims (ExS.seq (ExS.ite hneT (truthy_boolVal true) hset20)
+        (ExS.seq (ExS.ite hne20T (truthy_boolVal true)
+          (ExS.seq hgate9 (ExS.seq hset21 (ExS.seq hset22 hset23))))
+          (ExS.seq hgate22 hgate23)))
+    · rw [hcOffL]; exact hl21_23
+    · rw [hcEntL]; exact hl22_23
+    · rw [hafterL]; exact hl23_23
+    · rfl
+    · simp [s23, s22, s21, sL, hro]
+  · -- no local color table
+    have hmsbF : (packed &&& 128) = 0 := by omega
+    have hneF : EvE Gen.prog s
+        (.bin .ne (some ⟨32, false⟩)
+          (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19))
+            (.const (.int ⟨32, false⟩ 128)))
+          (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
+      EvE.bin hband (EvE.const _) (by
+        rw [bin_u32_ne]
+        simp [boolVal, IntTy.i32,
+          decide_eq_false (by omega : ¬ (packed &&& 128) ≠ 0)])
+    let sL : State := s
+    have hleF : lEntries = 0 := by simpa [hmsb] using hle
+    have hne20F : EvE Gen.prog s
+        (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+        (boolVal false) :=
+      EvE.bin (EvE.var hl20)
+        (EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega)))
+        (by rw [bin_u64_ne]; simp [boolVal, decide_eq_false (by omega)])
+    have hset21 : ExS Gen.prog s (.set 21 (.var 4)) .normal
+        { s with locals := s.locals.upd 21 (.int ⟨64, false⟩ gctOff) } :=
+      ExS.set (v := .int ⟨64, false⟩ gctOff) (EvE.var hl4)
+    let s21 : State := { s with locals := s.locals.upd 21 (.int ⟨64, false⟩ gctOff) }
+    have hset22 : ExS Gen.prog s21 (.set 22 (.var 5)) .normal
+        { s21 with locals := s21.locals.upd 22 (.int ⟨64, false⟩ gctEntries) } :=
+      ExS.set (v := .int ⟨64, false⟩ gctEntries)
+        (EvE.var (locals_upd_extract 21 (.int ⟨64, false⟩ gctOff) 5 (by decide) hl5))
+    let s22 : State := { s21 with locals := s21.locals.upd 22 (.int ⟨64, false⟩ gctEntries) }
+    have hset23 : ExS Gen.prog s22 (.set 23 (.var 3)) .normal
+        { s22 with locals := s22.locals.upd 23 (.int ⟨64, false⟩ off) } :=
+      ExS.set (v := .int ⟨64, false⟩ off)
+        (EvE.var (locals_upd_extract 22 (.int ⟨64, false⟩ (2 ^ ((packed &&& 7) + 1))) 3 (by decide)
+          (locals_upd_extract 21 (.int ⟨64, false⟩ gctOff) 3 (by decide) hl3)))
+    let s23 : State := { s22 with locals := s22.locals.upd 23 (.int ⟨64, false⟩ off) }
+    have hcentG : gctEntries ≠ 0 := by
+      rw [hleF] at hcEnt
+      simpa [hcEnt] using hcent0
+    have hl22_23 : s23.locals 22 = some (.int ⟨64, false⟩ gctEntries) := by
+      simp [s23, s22, s21]
+    have hpowne : 2 ^ ((packed &&& 7) + 1) ≠ 0 :=
+      Nat.pos_iff_ne_zero.mp (Nat.pow_pos (by decide : 0 < 2))
+    have hne22F : EvE Gen.prog s23
+        (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+        (boolVal false) :=
+      EvE.bin (EvE.var hl22_23)
+        (EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega)))
+        (by rw [bin_u64_eq]; simp [boolVal, IntTy.i32,
+          decide_eq_false (by omega : ¬ gctEntries = 0)])
+    have hgate22 : ExS Gen.prog s23
+        (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+          (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) .normal s23 :=
+      ExS.ite hne22F (truthy_boolVal false) ExS.skip
+    have hl23_23 : s23.locals 23 = some (.int ⟨64, false⟩ off) := by simp [s23, s22, s21]
+    have hl1_23 : s23.locals 1 = some (.int ⟨64, false⟩ size) :=
+      locals_upd_extract 23 (.int ⟨64, false⟩ off) 1 (by decide)
+        (locals_upd_extract 22 (.int ⟨64, false⟩ gctEntries) 1 (by decide)
+          (locals_upd_extract 21 (.int ⟨64, false⟩ gctOff) 1 (by decide) hl1))
+    have hoffLt : off < size := by
+      simpa [hleF, hafter] using hafterLt
+    have hgeF : EvE Gen.prog s23
+        (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (boolVal false) :=
+      EvE.bin (EvE.var hl23_23) (EvE.var hl1_23)
+        (bin_u64_ge_false off size hoffLt)
+    have hgate23 : ExS Gen.prog s23
+        (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1))
+          (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) .normal s23 :=
+      ExS.ite hgeF (truthy_boolVal false) ExS.skip
+    refine ⟨s23, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · dsimp [gifDescGates]
+      exact ExS.seq hdims (ExS.seq (ExS.ite hneF (truthy_boolVal false) ExS.skip)
+        (ExS.seq (ExS.ite hne20F (truthy_boolVal false)
+          (ExS.seq hset21 (ExS.seq hset22 hset23)))
+          (ExS.seq hgate22 hgate23)))
+    · rw [hleF] at hcOff; simp [s23, s22, s21, hleF]; exact hcOff.symm ▸ rfl
+    · rw [hleF] at hcEnt; simpa [s23, s22, s21, hleF] using hcEnt.symm
+    · simpa [s23, s22, s21, hleF, hafter] using rfl
+    · rfl
+    · simp [s23, s22, s21, hro]
 
 theorem ni_gif_header_desc_stores_exs
     (bd info size iw ih off tIdx hasT packed cOff cEntries after : Nat)
