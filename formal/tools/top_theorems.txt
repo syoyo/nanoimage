@@ -81,3 +81,5 @@ NANO.C.Proofs.ni_bmp_decode_into_palette_index_exs
 # GIF descriptor spec layer
 NANO.gifFindImage_desc_ok
 NANO.gifFindImage_desc_fields
+NANO.C.Proofs.ni_gif_header_loop1_exs
+NANO.C.Proofs.ni_gif_header_ok_exs

@@ -21,6 +21,7 @@ import NANO.C.Proofs.NiTgaWritePixel
 import NANO.C.Proofs.NiTgaDecode
 import NANO.C.Proofs.NiTgaLoadCompose
 import NANO.C.Proofs.NiGifHeader
+import NANO.C.Proofs.NiGifHeaderOk
 import NANO.Gif
 import NANO.C.Proofs.NiPngPassSize
 import NANO.C.Proofs.NiPngCrc
@@ -128,3 +129,5 @@ import NANO.C.Proofs.NiJpegLoad
 
 #print axioms NANO.gifFindImage_desc_ok
 #print axioms NANO.gifFindImage_desc_fields
+#print axioms NANO.C.Proofs.ni_gif_header_loop1_exs
+#print axioms NANO.C.Proofs.ni_gif_header_ok_exs

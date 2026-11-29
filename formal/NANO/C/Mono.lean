@@ -546,4 +546,43 @@ theorem ExS.seq_assoc_iff {p : Prog} {s : State} {a b c : Stmt}
     ExS p s (.seq (.seq a b) c) r s' ↔ ExS p s (.seq a (.seq b c)) r s' :=
   ⟨ExS.seq_assoc, ExS.seq_assoc_symm⟩
 
+theorem ExS.seq_congr_right {p : Prog} {s : State} {a b1 b2 : Stmt}
+    {r : Outcome} {s' : State}
+    (hb : ∀ s1 r1 s2, ExS p s1 b1 r1 s2 → ExS p s1 b2 r1 s2)
+    (h : ExS p s (.seq a b1) r s') :
+    ExS p s (.seq a b2) r s' := by
+  obtain ⟨K, hK⟩ := h
+  have hrun := hK (K + 1) (by omega)
+  change Res.bind (execStmt p K s a)
+      (fun x => match x.1 with
+        | .normal => execStmt p K x.2 b1
+        | o => .ok (o, x.2)) = .ok (r, s') at hrun
+  cases ha : execStmt p K s a with
+  | ub => simp [ha] at hrun
+  | timeout => simp [ha] at hrun
+  | ok resA =>
+      rcases resA with ⟨oa, sa⟩
+      have haE : ExS p s a oa sa :=
+        ⟨K, fun m hm => execStmt_mono p K s a oa sa ha m hm⟩
+      rw [ha] at hrun
+      simp only [Res.bind_ok] at hrun
+      cases oa with
+      | normal =>
+          have hb1 : execStmt p K sa b1 = .ok (r, s') := by simpa using hrun
+          have hb1E : ExS p sa b1 r s' :=
+            ⟨K, fun m hm => execStmt_mono p K sa b1 r s' hb1 m hm⟩
+          exact ExS.seq haE (hb sa r s' hb1E)
+      | brk =>
+          have heq : (.brk, sa) = (r, s') := by simpa using hrun
+          cases heq
+          exact ExS.seq_brk haE
+      | cont =>
+          have heq : (.cont, sa) = (r, s') := by simpa using hrun
+          cases heq
+          exact ExS.seq_cont' haE
+      | ret v =>
+          have heq : (.ret v, sa) = (r, s') := by simpa using hrun
+          cases heq
+          exact ExS.seq_ret haE
+
 end NANO.C

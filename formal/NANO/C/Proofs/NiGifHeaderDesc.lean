@@ -2687,4 +2687,15 @@ theorem ni_gif_loop_desc_spec_exs
 
   · simp [h10] at hspec
 
+theorem ExS_seqPush_of_seq {p : Prog} {s : State} (a b : Stmt)
+    {r : Outcome} {s' : State}
+    (h : ExS p s (.seq a b) r s') :
+    ExS p s (seqPush a b) r s' := by
+  induction a generalizing s r s' with
+  | seq x y _ ihy =>
+      have hassoc : ExS p s (.seq x (.seq y b)) r s' := ExS.seq_assoc h
+      exact ExS.seq_congr_right (fun _ _ _ h1 => ihy h1) hassoc
+  | skip | set _ _ | store _ _ _ | ite _ _ _ | loop _ _ | brk | cont | ret _ | call _ _ _ | eval _ =>
+      exact h
+
 end NANO.C.Proofs
