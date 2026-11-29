@@ -535,7 +535,7 @@ theorem ni_gif_header_desc_stores_exs
     (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
     (hl2 : s.locals 2 = some (.ptr info 0))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
-    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
     (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
     (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
@@ -845,7 +845,7 @@ theorem ni_gif_header_desc_tail_exs
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
-    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hl17 : s.locals 17 = some (.int ⟨16, false⟩ iw))
     (hl18 : s.locals 18 = some (.int ⟨16, false⟩ ih))
     (hl19 : s.locals 19 = some (.int ⟨8, false⟩ packed))
@@ -880,7 +880,7 @@ theorem ni_gif_header_desc_tail_exs
   have hframe2 := hframe 2 (.ptr info 0) (by decide) (by decide) (by decide) (by decide) hl2
   have hframe3 := hframe 3 (.int ⟨64, false⟩ off) (by decide) (by decide) (by decide) (by decide) hl3
   have hframe6 := hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) (by decide) hl6
-  have hframe7 := hframe 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) (by decide) (by decide) hl7
+  have hframe7 := hframe 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) (by decide) (by decide) hl7
   have hframe17 := hframe 17 (.int ⟨16, false⟩ iw) (by decide) (by decide) (by decide) (by decide) hl17
   have hframe18 := hframe 18 (.int ⟨16, false⟩ ih) (by decide) (by decide) (by decide) (by decide) hl18
   have hframe19 := hframe 19 (.int ⟨8, false⟩ packed) (by decide) (by decide) (by decide) (by decide) hl19
@@ -1983,7 +1983,7 @@ theorem ni_gif_header_desc_body_exs
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
-    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hsize0 : off0 + 9 ≤ size) (hsl : size ≤ d.length)
     (hiwv : iw = rd16le d (off0 + 4)) (hihv : ih = rd16le d (off0 + 6))
     (hpackv : packed = byteAt d (off0 + 8))
@@ -2013,7 +2013,7 @@ theorem ni_gif_header_desc_body_exs
   have hl4_5 := hframeP 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) (by decide) (by decide) (by decide) hl4
   have hl5_5 := hframeP 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) (by decide) (by decide) (by decide) hl5
   have hl6_5 := hframeP 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) (by decide) (by decide) hl6
-  have hl7_5 := hframeP 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) (by decide) (by decide) (by decide) hl7
+  have hl7_5 := hframeP 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) (by decide) (by decide) (by decide) hl7
   have hmemBd5 : s5.mem bd = some d := by rw [hmem5]; exact hmemBd
   have hmemInfo5 : s5.mem info = some infoBlk := by rw [hmem5]; exact hmemInfo
   obtain ⟨sG, hg, hl21G, hl22G, hl23G, hframeG, hmemG, hroG, hcpsG⟩ :=
@@ -2027,7 +2027,7 @@ theorem ni_gif_header_desc_body_exs
   have hframe2 := hframeG 2 (.ptr info 0) (by decide) (by decide) (by decide) (by decide) hl2_5
   have hframe3 := hframeG 3 (.int ⟨64, false⟩ (off0 + 9)) (by decide) (by decide) (by decide) (by decide) hl3_5
   have hframe6 := hframeG 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) (by decide) hl6_5
-  have hframe7 := hframeG 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) (by decide) (by decide) hl7_5
+  have hframe7 := hframeG 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) (by decide) (by decide) hl7_5
   have hframe17 := hframeG 17 (.int ⟨16, false⟩ iw) (by decide) (by decide) (by decide) (by decide) (by rw [hiwv]; exact hl17_5)
   have hframe18 := hframeG 18 (.int ⟨16, false⟩ ih) (by decide) (by decide) (by decide) (by decide) (by rw [hihv]; exact hl18_5)
   have hframe19 := hframeG 19 (.int ⟨8, false⟩ packed) (by decide) (by decide) (by decide) (by decide) (by rw [hpackv]; exact hl19_5)
@@ -2058,7 +2058,7 @@ theorem ni_gif_loop_desc_step_exs
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
-    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hlt : off < size) (hsize : size ≤ d.length) (hbyte : byteAt d off = 0x2c)
     (hiwv : iw = rd16le d ((off + 1) + 4)) (hihv : ih = rd16le d ((off + 1) + 6))
     (hpackv : packed = byteAt d ((off + 1) + 8))
@@ -2097,8 +2097,8 @@ theorem ni_gif_loop_desc_step_exs
     hframe3 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5
   have hl6_3 : s3.locals 6 = some (.int ⟨8, false⟩ tIdx) :=
     hframe3 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6
-  have hl7_3 : s3.locals 7 = some (.int ⟨32, false⟩ hasT) :=
-    hframe3 7 (.int ⟨32, false⟩ hasT) (by decide) (by decide) hl7
+  have hl7_3 : s3.locals 7 = some (.int ⟨32, true⟩ hasT) :=
+    hframe3 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7
   have hmemBd3 : s3.mem bd = some d := by rw [hmem3]; exact hmemBd
   have hmemInfo3 : s3.mem info = some infoBlk := by rw [hmem3]; exact hmemInfo
   obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro'⟩ :=
@@ -2558,7 +2558,7 @@ theorem ni_gif_loop_desc_spec_exs
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
     (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
-    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hhasT : hasT = 0 ∨ hasT = 1) (htIdx : tIdx < 256)
     (hro : s.ro = false) (hgOff : gctOff < 18446744073709551616)
     (hgEnt : gctEntries < 18446744073709551616)
