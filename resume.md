@@ -147,6 +147,39 @@ Remaining steps:
 `make lean-diff` already has `png_header` and `png_decode_raw` harnesses
 (`CDiff.lean:401-458`), so both refinements are differentially backed for free.
 
+### PNG M4 progress (newest checkpoint)
+
+Landed since the last hand-off (`0098cdd` and the four commits before it):
+
+- Chunk-dispatch **gate expressions** (`NiPngHeaderGates.lean`): every arm's
+  guard as `EvE` — IHDR 4–7, PLTE 8–10, CgBI 11, tRNS 12–13, IDAT 14, IEND 16.
+- **All six arm bodies** (`png_{ihdr,plte,cgbi,trns,idat,iend}_body_exs`) as
+  `ExS`, each stating the resulting local values.
+- `png_kind_bridge`: the C 4-byte kind test ≡ the spec's
+  `(d.drop (off+4)).take 4 = [...]` equality (via `take4_eq_lit`).
+- Supporting: `png_load_u32be_set`, `png_load_byte_set`, the Bool-level
+  combinators (`png_lor_evE`, `png_land_evE`, `png_flag_evE`, …).
+
+**Next step is the `pngStep` correspondence**, and it has a specific obstacle
+worth knowing about: `pngStep` desugars to a nested `do`/`Except.bind` chain
+that is expensive for the kernel to reduce. Two things work:
+
+1. The *statement* `pngStep d ⟨cIHDR, …⟩ st = <gate chain>` elaborates fine.
+2. `unfold pngStep; simp only [ite_true, throw, throwThe, MonadExceptOf.throw,
+   Except.bind, bind, pure, Except.pure]` followed by nested `split` does
+   unfold it to plain `if`s. What remains is only the field-offset mismatch:
+   `pngStep` reads `dataOff + 10` etc. (i.e. `off + 8 + 10`), while the arm
+   bodies use `off + 16`. Bridge with explicit arithmetic
+   (`show … ; omega`) or by stating the arm lemmas at `dataOff`-relative
+   offsets from the start.
+
+Do **not** use `repeat' (first | rfl | split | …)`: it recurses past the kernel
+limit (`maxRecDepth` does not help — the recursion is in the reduction, not the
+tactic). Bound the `split` nesting explicitly.
+
+After the correspondence: the loop induction over `pngHeaderLoop` fuel, then
+the prologue/epilogue and `ni_png_header_exs`.
+
 ## Milestones (full details in the approved plan)
 
 Ordered; commit at each checkpoint.
