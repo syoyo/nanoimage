@@ -1344,14 +1344,16 @@ theorem ni_gif_loop0_body_nonzero_exs
 
 
 theorem ni_gif_header_loop0_exs :
-    ∀ (n bd info size off gctOff gctEntries : Nat) (d : List UInt8) (s : State),
+    ∀ (n bd info size off gctOff gctEntries tIdx hasT : Nat) (d : List UInt8) (s : State),
     s.mem bd = some d → d.length < 18446744073709551616 → size ≤ d.length →
     s.locals 0 = some (.ptr bd 0) →
     s.locals 1 = some (.int ⟨64, false⟩ size) →
     s.locals 2 = some (.ptr info 0) →
     s.locals 3 = some (.int ⟨64, false⟩ off) →
     s.locals 4 = some (.int ⟨64, false⟩ gctOff) →
-    s.locals 5 = some (.int ⟨64, false⟩ gctEntries) → s.ro = false →
+    s.locals 5 = some (.int ⟨64, false⟩ gctEntries) →
+    s.locals 6 = some (.int ⟨8, false⟩ tIdx) →
+    s.locals 7 = some (.int ⟨32, true⟩ hasT) → s.ro = false →
     ∀ o, gifSkipSubblocks n d size off = some o →
     ∃ s', ExS Gen.prog s Gen.ni_gif_header_loop0 .normal s' ∧
       s'.locals 3 = some (.int ⟨64, false⟩ o) ∧
@@ -1359,12 +1361,13 @@ theorem ni_gif_header_loop0_exs :
       s'.mem = s.mem ∧ s'.ro = false ∧
       s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧
       s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧
-      s'.locals 5 = s.locals 5
-  | 0, bd, info, size, off, gctOff, gctEntries, d, s,
-      hm, hd, hsize, hl0, hl1, hl2, hl3, hl4, hl5, hro, o, hspec => by
+      s'.locals 5 = s.locals 5 ∧ s'.locals 6 = s.locals 6 ∧
+      s'.locals 7 = s.locals 7
+  | 0, bd, info, size, off, gctOff, gctEntries, tIdx, hasT, d, s,
+      hm, hd, hsize, hl0, hl1, hl2, hl3, hl4, hl5, hl6, hl7, hro, o, hspec => by
       simp [gifSkipSubblocks] at hspec
-  | n + 1, bd, info, size, off, gctOff, gctEntries, d, s,
-      hm, hd, hsize, hl0, hl1, hl2, hl3, hl4, hl5, hro, o, hspec => by
+  | n + 1, bd, info, size, off, gctOff, gctEntries, tIdx, hasT, d, s,
+      hm, hd, hsize, hl0, hl1, hl2, hl3, hl4, hl5, hl6, hl7, hro, o, hspec => by
       simp only [gifSkipSubblocks] at hspec
       by_cases hlt : off < size
       · rw [if_pos hlt] at hspec
@@ -1381,7 +1384,9 @@ theorem ni_gif_header_loop0_exs :
             by rw [hl1]; exact hframeZ 1 (.int ⟨64, false⟩ size) (by decide) (by decide) (by decide) hl1,
             by rw [hl2]; exact hframeZ 2 (.ptr info 0) (by decide) (by decide) (by decide) hl2,
             by rw [hl4]; exact hframeZ 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) (by decide) hl4,
-            by rw [hl5]; exact hframeZ 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) (by decide) hl5⟩
+            by rw [hl5]; exact hframeZ 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) (by decide) hl5,
+            by rw [hl6]; exact hframeZ 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) (by decide) hl6,
+            by rw [hl7]; exact hframeZ 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) (by decide) hl7⟩
         · rw [if_neg hz] at hspec
           by_cases hble : off + 1 + byteAt d off ≤ size
           · rw [if_pos hble] at hspec
@@ -1401,9 +1406,11 @@ theorem ni_gif_header_loop0_exs :
             have hl5' : s'.locals 5 = some (.int ⟨64, false⟩ gctEntries) :=
               hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5
             have hmem' : s'.mem bd = some d := by rw [hmem]; exact hm
-            obtain ⟨s'', hloop, h3'', h15'', hmem'', hro'', hf0, hf1, hf2, hf4, hf5⟩ :=
+            obtain ⟨s'', hloop, h3'', h15'', hmem'', hro'', hf0, hf1, hf2, hf4, hf5, hf6, hf7⟩ :=
               ni_gif_header_loop0_exs n bd info size (off + 1 + byteAt d off) gctOff gctEntries
-                d s' hmem' hd hsize hl0' hl1' hl2' h3 hl4' hl5' hro' o hrec
+                tIdx hasT d s' hmem' hd hsize hl0' hl1' hl2' h3 hl4' hl5'
+                (hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6)
+                (hframe 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7) hro' o hrec
             have hstep : ExS Gen.prog s' .skip .normal s' := ExS.skip
             have hloop0 : ExS Gen.prog s Gen.ni_gif_header_loop0 .normal s'' := by
               dsimp [Gen.ni_gif_header_loop0]
@@ -1413,7 +1420,9 @@ theorem ni_gif_header_loop0_exs :
               by rw [hf1, hl1]; exact hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1,
               by rw [hf2, hl2]; exact hframe 2 (.ptr info 0) (by decide) (by decide) hl2,
               by rw [hf4, hl4]; exact hframe 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) hl4,
-              by rw [hf5, hl5]; exact hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5⟩
+              by rw [hf5, hl5]; exact hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5,
+              by rw [hf6, hl6]; exact hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6,
+              by rw [hf7, hl7]; exact hframe 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7⟩
           · rw [if_neg hble] at hspec
             exact absurd hspec (by simp)
       · rw [if_neg hlt] at hspec
@@ -2243,7 +2252,7 @@ theorem ni_gif_ext_gce_exs
     hmem', hro', hf0', hf1', hf2', hf4', hf5'⟩
 
 theorem ni_gif_ext_tail_sub_exs
-    (bd info size off o gctOff gctEntries : Nat) (d : List UInt8) (s : State)
+    (bd info size off o gctOff gctEntries tIdx hasT : Nat) (d : List UInt8) (s : State)
     (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
@@ -2251,6 +2260,8 @@ theorem ni_gif_ext_tail_sub_exs
     (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hl14 : s.locals 14 = some (.int ⟨8, false⟩ (byteAt d (off - 1))))
     (hne : byteAt d (off - 1) ≠ 0xf9)
     (hskip : gifSkipSubblocks size d size off = some o) (hsize : size ≤ d.length)
@@ -2261,7 +2272,8 @@ theorem ni_gif_ext_tail_sub_exs
       s'.mem = s.mem ∧ s'.ro = false ∧
       s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧
       s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧
-      s'.locals 5 = s.locals 5 := by
+      s'.locals 5 = s.locals 5 ∧ s'.locals 6 = s.locals 6 ∧
+      s'.locals 7 = s.locals 7 := by
   have hc14 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 14))
       (.int ⟨32, false⟩ (byteAt d (off - 1))) :=
     EvE.cast (EvE.var hl14) (by
@@ -2289,10 +2301,14 @@ theorem ni_gif_ext_tail_sub_exs
     locals_upd_extract 15 (.int ⟨32, true⟩ 0) 4 (by decide) hl4
   have hl5_1 : s1.locals 5 = some (.int ⟨64, false⟩ gctEntries) :=
     locals_upd_extract 15 (.int ⟨32, true⟩ 0) 5 (by decide) hl5
-  obtain ⟨s2, hloop0, h3_2, h15_2, hmem2, hro2, hf0, hf1, hf2, hf4, hf5⟩ :=
-    ni_gif_header_loop0_exs size bd info size off gctOff gctEntries d s1
+  have hl6_1 : s1.locals 6 = some (.int ⟨8, false⟩ tIdx) :=
+    locals_upd_extract 15 (.int ⟨32, true⟩ 0) 6 (by decide) hl6
+  have hl7_1 : s1.locals 7 = some (.int ⟨32, true⟩ hasT) :=
+    locals_upd_extract 15 (.int ⟨32, true⟩ 0) 7 (by decide) hl7
+  obtain ⟨s2, hloop0, h3_2, h15_2, hmem2, hro2, hf0, hf1, hf2, hf4, hf5, hf6, hf7⟩ :=
+    ni_gif_header_loop0_exs size bd info size off gctOff gctEntries tIdx hasT d s1
       (by simpa [s1] using hmemBd) hd hsize hl0_1 hl1_1 hl2_1 hl3_1 hl4_1 hl5_1
-      (by simp [s1, hro]) o hskip
+      hl6_1 hl7_1 (by simp [s1, hro]) o hskip
   have hc15 : EvE Gen.prog s2 (.var 15) (.int ⟨32, true⟩ 1) := EvE.var h15_2
   have hdoneF : EvE Gen.prog s2
       (.bin .eq (some ⟨32, true⟩) (.var 15) (.const (.int ⟨32, true⟩ 0)))
@@ -2318,12 +2334,14 @@ theorem ni_gif_ext_tail_sub_exs
     by rw [hf1, hl1]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 1 (by decide) hl1),
     by rw [hf2, hl2]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 2 (by decide) hl2),
     by rw [hf4, hl4]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 4 (by decide) hl4),
-    by rw [hf5, hl5]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 5 (by decide) hl5)⟩
+    by rw [hf5, hl5]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 5 (by decide) hl5),
+    by rw [hf6, hl6]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 6 (by decide) hl6),
+    by rw [hf7, hl7]; exact (locals_upd_extract 15 (.int ⟨32, true⟩ 0) 7 (by decide) hl7)⟩
   dsimp [gifExtTail]
   exact ExS.seq (ExS.ite hneF (truthy_boolVal false) (by simpa using helse)) hcont
 
 theorem ni_gif_ext_sub_exs
-    (bd info size off o gctOff gctEntries : Nat) (d : List UInt8) (s : State)
+    (bd info size off o gctOff gctEntries tIdx hasT : Nat) (d : List UInt8) (s : State)
     (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
@@ -2331,6 +2349,8 @@ theorem ni_gif_ext_sub_exs
     (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hlt : off < size) (hsize : size ≤ d.length)
     (hne : byteAt d off ≠ 0xf9)
     (hskip : gifSkipSubblocks size d size (off + 1) = some o)
@@ -2341,7 +2361,8 @@ theorem ni_gif_ext_sub_exs
       s'.mem = s.mem ∧ s'.ro = false ∧
       s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧
       s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧
-      s'.locals 5 = s.locals 5 := by
+      s'.locals 5 = s.locals 5 ∧ s'.locals 6 = s.locals 6 ∧
+      s'.locals 7 = s.locals 7 := by
   have hoff1 : off + 1 < 18446744073709551616 := by omega
   have hoff : off < 18446744073709551616 := by omega
   have hgeF : EvE Gen.prog s (.bin .ge (some ⟨64, false⟩) (.var 3) (.var 1))
@@ -2393,15 +2414,19 @@ theorem ni_gif_ext_sub_exs
     locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 4 (by decide) (locals_upd_extract 14 (.int ⟨8, false⟩ (byteAt d off)) 4 (by decide) hl4)
   have hl5_2 : s2.locals 5 = some (.int ⟨64, false⟩ gctEntries) :=
     locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 5 (by decide) (locals_upd_extract 14 (.int ⟨8, false⟩ (byteAt d off)) 5 (by decide) hl5)
+  have hl6_2 : s2.locals 6 = some (.int ⟨8, false⟩ tIdx) :=
+    locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 6 (by decide) (locals_upd_extract 14 (.int ⟨8, false⟩ (byteAt d off)) 6 (by decide) hl6)
+  have hl7_2 : s2.locals 7 = some (.int ⟨32, true⟩ hasT) :=
+    locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) 7 (by decide) (locals_upd_extract 14 (.int ⟨8, false⟩ (byteAt d off)) 7 (by decide) hl7)
   have hl14_2 : s2.locals 14 = some (.int ⟨8, false⟩ (byteAt d off)) := by simp [s2, s1]
-  obtain ⟨s', htail, h3', h15', hmem', hro', hf0', hf1', hf2', hf4', hf5'⟩ :=
-    ni_gif_ext_tail_sub_exs bd info size (off + 1) o gctOff gctEntries d s2 (by simpa [s2, s1] using hmemBd) hd
-      hl0_2 hl1_2 hl2_2 hl3_2 hl4_2 hl5_2 (by simpa [(by omega : off + 1 - 1 = off)] using hl14_2) hne
+  obtain ⟨s', htail, h3', h15', hmem', hro', hf0', hf1', hf2', hf4', hf5', hf6', hf7'⟩ :=
+    ni_gif_ext_tail_sub_exs bd info size (off + 1) o gctOff gctEntries tIdx hasT d s2 (by simpa [s2, s1] using hmemBd) hd
+      hl0_2 hl1_2 hl2_2 hl3_2 hl4_2 hl5_2 hl6_2 hl7_2 (by simpa [(by omega : off + 1 - 1 = off)] using hl14_2) hne
       (by simpa [(by omega : off + 1 = off + 1)] using hskip) hsize (by simp [s2, s1, hro])
   exact ⟨s', by
     dsimp [gifExtBranch]
     exact ExS.seq hgate (ExS.seq hset14 (ExS.seq hset3 htail)),
-    h3', h15', hmem', hro', hf0', hf1', hf2', hf4', hf5'⟩
+    h3', h15', hmem', hro', hf0', hf1', hf2', hf4', hf5', hf6', hf7'⟩
 
 
 
@@ -2482,7 +2507,7 @@ theorem ni_gif_loop_gce_step_exs
 
 
 theorem ni_gif_loop_sub_step_exs
-    (bd info size off o gctOff gctEntries : Nat) (d : List UInt8) (s : State)
+    (bd info size off o gctOff gctEntries tIdx hasT : Nat) (d : List UInt8) (s : State)
     (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
@@ -2490,6 +2515,8 @@ theorem ni_gif_loop_sub_step_exs
     (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
     (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
     (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, true⟩ hasT))
     (hlt : off < size) (hlt2 : off + 1 < size) (hsize : size ≤ d.length)
     (hintro : byteAt d off = 0x21)
     (hne : byteAt d (off + 1) ≠ 0xf9)
@@ -2501,7 +2528,8 @@ theorem ni_gif_loop_sub_step_exs
       s'.mem = s.mem ∧ s'.ro = false ∧
       s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧
       s'.locals 2 = s.locals 2 ∧ s'.locals 4 = s.locals 4 ∧
-      s'.locals 5 = s.locals 5 := by
+      s'.locals 5 = s.locals 5 ∧ s'.locals 6 = s.locals 6 ∧
+      s'.locals 7 = s.locals 7 := by
   obtain ⟨s2, hhead, hl3_2, hl13_2, hmem2, hro2, hframe, hcps⟩ :=
     ni_gif_head_pre_exs bd size off d s hmemBd hd hl0 hl1 hl3 hlt hsize hintro hro
   have hl0_2 : s2.locals 0 = some (.ptr bd 0) := hframe 0 (.ptr bd 0) (by decide) (by decide) hl0
@@ -2513,9 +2541,13 @@ theorem ni_gif_loop_sub_step_exs
     hframe 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) hl4
   have hl5_2 : s2.locals 5 = some (.int ⟨64, false⟩ gctEntries) :=
     hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5
+  have hl6_2 : s2.locals 6 = some (.int ⟨8, false⟩ tIdx) :=
+    hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6
+  have hl7_2 : s2.locals 7 = some (.int ⟨32, true⟩ hasT) :=
+    hframe 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7
   have hmemBd2 : s2.mem bd = some d := by rw [hmem2]; exact hmemBd
-  obtain ⟨s3, hbranch, h3', h15', hmem3, hro3, hf0, hf1, hf2, hf4, hf5⟩ :=
-    ni_gif_ext_sub_exs bd info size (off + 1) o gctOff gctEntries d s2 hmemBd2 hd hl0_2 hl1_2 hl2_2 hl3_2 hl4_2 hl5_2 hlt2 hsize
+  obtain ⟨s3, hbranch, h3', h15', hmem3, hro3, hf0, hf1, hf2, hf4, hf5, hf6, hf7⟩ :=
+    ni_gif_ext_sub_exs bd info size (off + 1) o gctOff gctEntries tIdx hasT d s2 hmemBd2 hd hl0_2 hl1_2 hl2_2 hl3_2 hl4_2 hl5_2 hl6_2 hl7_2 hlt2 hsize
       (by simpa [(by omega : off + 1 = off + 1)] using hne)
       (by simpa [(by omega : off + 1 + 1 = off + 2)] using hskip) hro2
   have hc13 : EvE Gen.prog s2 (.cast ⟨32, false⟩ (.var 13)) (.int ⟨32, false⟩ 0x21) :=
@@ -2542,7 +2574,9 @@ theorem ni_gif_loop_sub_step_exs
     by rw [hf1]; rw [hl1]; exact hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1,
     by rw [hf2]; rw [hl2]; exact hframe 2 (.ptr info 0) (by decide) (by decide) hl2,
     by rw [hf4]; rw [hl4]; exact hframe 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) hl4,
-    by rw [hf5]; rw [hl5]; exact hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5⟩
+    by rw [hf5]; rw [hl5]; exact hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5,
+    by rw [hf6]; rw [hl6]; exact hframe 6 (.int ⟨8, false⟩ tIdx) (by decide) (by decide) hl6,
+    by rw [hf7]; rw [hl7]; exact hframe 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7⟩
 
 
 theorem ni_gif_loop_desc_spec_exs
