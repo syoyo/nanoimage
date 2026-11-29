@@ -80,7 +80,7 @@ theorem png_clen_set_exS {s : State} {bd off : Nat} {d : List UInt8}
 
 theorem png_total_evE {s : State} {clen : Nat}
     (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
-    (hclen : clen < 4294967296) (hclen' : clen < 4294967296) :
+    (hclen : clen < 4294967296) :
     EvE Gen.prog s
       (.bin .add (some ⟨64, false⟩)
         (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))
@@ -90,7 +90,7 @@ theorem png_total_evE {s : State} {clen : Nat}
   have h8 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) :=
     EvE.cast (EvE.const _) (u32_u64_cast 8 (by omega))
   have hc : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 28)) (.int ⟨64, false⟩ clen) :=
-    EvE.cast (EvE.var l28) (u32_u64_cast clen (hclen' : clen < 4294967296))
+    EvE.cast (EvE.var l28) (u32_u64_cast clen hclen)
   have h4 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))) (.int ⟨64, false⟩ 4) :=
     EvE.cast (EvE.const _) (u32_u64_cast 4 (by omega))
   have hinn : EvE Gen.prog s
@@ -102,14 +102,14 @@ theorem png_total_evE {s : State} {clen : Nat}
 
 theorem png_total_set_exS {s : State} {clen : Nat}
     (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
-    (hclen : clen < 4294967296) (hclen' : clen < 4294967296) :
+    (hclen : clen < 4294967296) :
     ExS Gen.prog s
       (.set 29 (.bin .add (some ⟨64, false⟩)
         (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))
           (.cast ⟨64, false⟩ (.var 28)))
         (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))))
       .normal { s with locals := s.locals.upd 29 (.int ⟨64, false⟩ (8 + clen + 4)) } :=
-  ExS.set (png_total_evE l28 hclen hclen')
+  ExS.set (png_total_evE l28 hclen)
 
 /-! ### The truncation guard `off + total > size` -/
 

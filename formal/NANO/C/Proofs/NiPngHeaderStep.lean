@@ -22,6 +22,8 @@ import NANO.C.Lemmas
 import NANO.Png
 import NANO.C.Proofs.Core
 import NANO.C.Proofs.NiPngHeaderInv
+import NANO.C.Proofs.NiPngHeaderChunk
+import NANO.C.Proofs.NiPngCrc
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -175,5 +177,125 @@ theorem pngStep_iend (d : List UInt8) (off : Nat) (st : PngSt) (clen : Nat) :
   · simp [h1]
   · simp [h1]
 
+
+/-- `clen := ni_read_u32be(&bytes[off])` as part of the loop body, then the
+    truncation guard. -/
+theorem png_head_trunc {s : State} {bd off size : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (h12 : off + 12 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (htr : size < off + (8 + rd32be d off + 4))
+    (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 28 (.call 4 [(.index (.var 0) (.var 3) 1)]))
+        (.seq (.set 29 (.bin .add (some ⟨64, false⟩)
+            (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))
+              (.cast ⟨64, false⟩ (.var 28)))
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))))
+          (.ite (.bin .gt (some ⟨64, false⟩)
+              (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1))
+            (.ret (some (.const (.int ⟨32, true⟩ 2)))) .skip)))
+      (.ret (some (.int ⟨32, true⟩ 2))) s' := by
+  have hclen_lt : rd32be d off < 4294967296 := by
+    have := rd32be_lt d off; omega
+  have hset28 := png_clen_set_exS hm (by omega) hlen l0 l3
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have hset29 := png_total_set_exS l28_1 hclen_lt
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [s2, s1, Locals.upd_ne] using l3
+  have l29_2 : s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by simp [s2]
+  have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by simpa [s2, s1, Locals.upd_ne] using l1
+  have hcond : EvE Gen.prog s2
+      (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1))
+      (boolVal (decide (size < off + (8 + rd32be d off + 4)))) :=
+    png_trunc_evE l3_2 l29_2 l1_2 hoff
+  have htr' : truthy (boolVal (decide (size < off + (8 + rd32be d off + 4)))) = .ok true := by
+    rw [truthy_boolVal, decide_eq_true_eq.mpr htr]
+  have hit : ExS Gen.prog s2
+      (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1))
+        (.ret (some (.const (.int ⟨32, true⟩ 2)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 2))) s2 :=
+    ExS.ite hcond htr' (ExS.ret (EvE.const _))
+  exact ⟨s2, ExS.seq hset28 (ExS.seq hset29 hit)⟩
+/-- The CRC gate expression: `ni_png_crc32(&bytes[off+4], clen+4) !=
+    ni_read_u32be(&bytes[off+8+clen])`. -/
+theorem png_crc_gate_evE {s : State} {bd off clen : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d)
+    (hlo : off + 4 + (clen + 4) ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296)
+    (hdlen : off + 8 + clen + 4 ≤ d.length) :
+    EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩)
+        (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1),
+                   (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))])
+        (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)]))
+      (boolVal (pngCrc32 ((d.drop (off + 4)).take (clen + 4)) ≠ rd32be d (off + 8 + clen))) := by
+  -- index &bytes[off + 4]
+  have hk4 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))) (.int ⟨64, false⟩ 4) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 4 (by omega))
+  have hoff4 : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))
+      (.int ⟨64, false⟩ (off + 4)) :=
+    EvE.bin (EvE.var l3) hk4 (bin_u64_add off 4 (by omega))
+  have hidx4 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1)
+      (.ptr bd (off + 4)) := by
+    refine EvE.index (EvE.var l0) hoff4 ?_
+    simp [ptrAddN, hm, Nat.le_of_lt (by omega : off + 4 < d.length)]
+  -- number of bytes: clen + 4
+  have hc4 : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))
+      (.int ⟨64, false⟩ (clen + 4)) :=
+    EvE.bin (EvE.cast (EvE.var l28) (u32_u64_cast clen hclen)) hk4 (bin_u64_add clen 4 (by omega))
+  have hargs : EvArgs Gen.prog s
+      [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1),
+       (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))]
+      [(.ptr bd (off + 4) : Val), .int ⟨64, false⟩ (clen + 4)] :=
+    EvArgs.cons hidx4 (EvArgs.cons hc4 EvArgs.nil)
+  obtain ⟨sc, hbody, _, _⟩ := ni_png_crc32_at_exs s.mem bd (off + 4) d hm (clen + 4) hlo true (by omega)
+  have hcrc : EvE Gen.prog s
+      (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1),
+                 (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))])
+      (.int ⟨32, false⟩ (pngCrc32 ((d.drop (off + 4)).take (clen + 4)))) :=
+    EvE.call hargs (show Gen.prog 29 = some Gen.ni_png_crc32 from rfl)
+      (show Gen.ni_png_crc32.params.length = 2 from rfl)
+      (by
+        show ExS Gen.prog ⟨frameLocals [0, 1] [.ptr bd (off + 4), .int ⟨64, false⟩ (clen + 4)], s.mem, true⟩
+          Gen.ni_png_crc32.body _ sc
+        exact hbody)
+  -- the right-hand side: ni_read_u32be(&bytes[off + 8 + clen])
+  have hoff8 : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))
+        (.cast ⟨64, false⟩ (.var 28)))
+      (.int ⟨64, false⟩ (off + 8 + clen)) := by
+    refine EvE.bin ?_ (EvE.cast (EvE.var l28) (u32_u64_cast clen hclen)) (bin_u64_add (off + 8) clen (by omega))
+    exact EvE.bin (EvE.var l3) (EvE.cast (EvE.const _) (u32_u64_cast 8 (by omega))) (bin_u64_add off 8 (by omega))
+  have hidx8 : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)
+      (.ptr bd (off + 8 + clen)) := by
+    refine EvE.index (EvE.var l0) hoff8 ?_
+    simp [ptrAddN, hm, Nat.le_of_lt (by omega : off + 8 + clen < d.length)]
+  have hargs2 : EvArgs Gen.prog s
+      [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)]
+      [.ptr bd (off + 8 + clen)] :=
+    EvArgs.cons hidx8 EvArgs.nil
+  have hbodyR := ni_read_u32be_exs s.mem bd d hm (off + 8 + clen) (by omega) hlen true
+  have hr : EvE Gen.prog s
+      (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)])
+      (.int ⟨32, false⟩ (rd32be d (off + 8 + clen))) :=
+    EvE.call hargs2 (show Gen.prog 4 = some Gen.ni_read_u32be from rfl)
+      (show Gen.ni_read_u32be.params.length = 1 from rfl)
+      (by
+        show ExS Gen.prog ⟨frameLocals [0] [.ptr bd (off + 8 + clen)], s.mem, true⟩
+          Gen.ni_read_u32be.body _ ⟨frameLocals [0] [.ptr bd (off + 8 + clen)], s.mem, true⟩
+        exact hbodyR)
+  exact EvE.bin hcrc hr (by rw [bin_u32_ne])
 
 end NANO.C.Proofs
