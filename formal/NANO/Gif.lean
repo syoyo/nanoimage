@@ -66,7 +66,7 @@ def gifFindImage :
       else if intro = 0x21 then
         if off + 1 < size then
           if byteAt d (off + 1) = 0xf9 then
-            if off + 7 ≤ size ∧ byteAt d (off + 2) = 4 then
+            if off + 8 ≤ size ∧ byteAt d (off + 2) = 4 then
               if byteAt d (off + 7) = 0 then
                 gifFindImage n d size gctOff gctEntries
                   (byteAt d (off + 6))
