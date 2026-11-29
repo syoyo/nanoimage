@@ -168,6 +168,32 @@ Proven so far (all `sorry`-free, tree green):
   reads 10/11, stores 12/13, gates 5–7, stores 14 + flag); the other five arms
   have their gates grouped before the stores.
 
+**Loop-unfolding obstacle (found the hard way).** `rw [pngHeaderLoop]` /
+`conv_lhs => rw [pngHeaderLoop]` blows kernel recursion because the spec's
+`pngHeaderLoop` is not structurally recursive in `n` (the `let len/total`
+bindings sit in the way). Use the generated equation lemma instead:
+
+```lean
+pngHeaderLoop.eq_2 :
+  pngHeaderLoop n.succ x x_1 x_2 x_3 =
+    if x_2 + 12 ≤ x_1 then
+      have len := rd32be x x_2; have total := 8 + len + 4
+      if x_2 + total > x_1 then Except.error 2
+      else if (pngCrc32 (List.take (len+4) (List.drop (x_2+4) x)) != rd32be x (x_2+8+len)) = true
+        then Except.error 3
+      else match pngStep ... with
+           | .error e => .error e
+           | .ok st' => if chunk.kind = [0x49,0x45,0x4e,0x44] then .ok st' else recurse
+    else .ok st
+```
+
+State the per-iteration lemma with `∀ st', pngStep … = .ok st' →` (generalize
+the state *before* rewriting the body) and use `ite_true`/`ite_false` plus
+`Bool.false_eq_true` to discharge the `if`s. Rewriting the IEND `cIEND =
+[0x49,…]` test needs `by decide` (not `rfl`) — the literal is behind the
+`cIEND` definition — and the remaining statement must avoid `pngCrc32` over a
+chunk-kind-rewritten list to keep the kernel happy.
+
 Remaining in M4:
 
 1. **Loop induction** over `pngHeaderLoop` fuel. Invariant: `PngLocalsMatch
