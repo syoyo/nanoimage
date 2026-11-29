@@ -1112,6 +1112,14 @@ private theorem gif_u8_u32_cast (n : Nat) (h : n < 4294967296) :
   simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt h]
 
 
+private theorem ExS.seq_cont {p : Prog} {s : State} {a b : Stmt} {s1 : State}
+    (ha : ExS p s a .cont s1) : ExS p s (.seq a b) .cont s1 := by
+  obtain ⟨K, hK⟩ := ha
+  refine ⟨K + 1, ?_⟩
+  intro n hn
+  obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+  simp [execStmt, hK m (by omega)]
+
 private theorem ExS.cont {p : Prog} {s : State} : ExS p s .cont .cont s := by
   refine ⟨1, ?_⟩
   intro n hn
@@ -1416,7 +1424,9 @@ theorem ni_gif_head_pre_exs
       s'.locals 13 = some (.int ⟨8, false⟩ 0x21) ∧
       s'.mem = s.mem ∧ s'.ro = false ∧
       (∀ (i : Nat) (u : Val), i ≠ 3 → i ≠ 13 →
-        s.locals i = some u → s'.locals i = some u) := by
+        s.locals i = some u → s'.locals i = some u) ∧
+      (∀ (k : Stmt) (r : Outcome) (s'' : State),
+        ExS Gen.prog s' k r s'' → ExS Gen.prog s (seqPush gifHeadPre k) r s'') := by
   have hoff1 : off + 1 < 18446744073709551616 := by omega
   have hoff : off < 18446744073709551616 := Nat.lt_of_le_of_lt (Nat.le_add_right off 1) hoff1
   have hidx : EvE Gen.prog s (.index (.var 0) (.var 3) 1) (.ptr bd off) :=
@@ -1462,7 +1472,7 @@ theorem ni_gif_head_pre_exs
         (.const (.int ⟨32, false⟩ 59))) (.ret (some (.const (.int ⟨32, true⟩ 20)))) .skip)
       .normal s2 :=
     ExS.ite heq59 (truthy_boolVal false) ExS.skip
-  refine ⟨s2, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · dsimp [gifHeadPre]
     exact ExS.seq hset13 (ExS.seq hset3 hite)
   · simp [s2]
@@ -1472,6 +1482,9 @@ theorem ni_gif_head_pre_exs
   · intro i u h3 h13 hu
     exact locals_upd_extract 3 (.int ⟨64, false⟩ (off + 1)) i h3
       (locals_upd_extract 13 (.int ⟨8, false⟩ 0x21) i h13 hu)
+  · intro k r s'' hk
+    dsimp [gifHeadPre, seqPush]
+    exact ExS.seq hset13 (ExS.seq hset3 (ExS.seq hite hk))
 
 theorem ni_gif_loop_head21_exs
     (bd size off : Nat) (d : List UInt8) (s : State)
@@ -1805,6 +1818,9 @@ def gifLoopHead : Stmt :=
 
 def gifLoopBranch : Stmt :=
   (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13)) (.const (.int ⟨32, false⟩ 44))) (.seq (.set 20 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 9)))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.call (some 17) 0 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1)]) (.seq (.call (some 18) 0 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1)]) (.seq (.set 19 (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1))) (.seq (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 9))))))) (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 17)) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 18)) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 128))) (.const (.int ⟨32, false⟩ 0))) (.set 20 (.bin .shl (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))) (.bin .add (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 7))) (.const (.int ⟨32, false⟩ 1))))) .skip) (.seq (.ite (.bin .ne (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.set 21 (.var 3)) (.seq (.set 22 (.var 20)) (.set 23 (.bin .add (some ⟨64, false⟩) (.var 3) (.bin .mul (some ⟨64, false⟩) (.var 20) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))))) (.seq (.set 21 (.var 4)) (.seq (.set 22 (.var 5)) (.set 23 (.var 3))))) (.seq (.ite (.bin .eq (some ⟨64, false⟩) (.var 22) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.seq (.ite (.bin .ge (some ⟨64, false⟩) (.var 23) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 0) (.bin .mul (some ⟨64, false⟩) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 17)) (.cast ⟨64, false⟩ (.var 18))) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 8) (.var 21)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 16) (.var 22)) (.seq (.store (.int ⟨64, false⟩) (.field (.var 2) 24) (.bin .add (some ⟨64, false⟩) (.var 23) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 32) (.var 17)) (.seq (.store (.int ⟨16, false⟩) (.field (.var 2) 34) (.var 18)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 36) (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 23) 1))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 37) (.var 6)) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 38) (.cast ⟨8, false⟩ (.var 7))) (.seq (.store (.int ⟨8, false⟩) (.field (.var 2) 39) (.cast ⟨8, false⟩ (.bin .ne (some ⟨32, false⟩) (.bin .band (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 19)) (.const (.int ⟨32, false⟩ 64))) (.const (.int ⟨32, false⟩ 0))))) (.ret (some (.const (.int ⟨32, true⟩ 0))))))))))))))))))))))))) .skip)
+
+def gifLoopTail : Stmt :=
+  .seq gifLoopBranch (.ret (some (.const (.int ⟨32, true⟩ 19))))
 
 def gifLoopBodyStmt : Stmt :=
   .seq gifLoopHead (.seq gifLoopBranch (.ret (some (.const (.int ⟨32, true⟩ 19)))))
@@ -2311,5 +2327,6 @@ theorem ni_gif_ext_sub_exs
     dsimp [gifExtBranch]
     exact ExS.seq hgate (ExS.seq hset14 (ExS.seq hset3 htail)),
     h3', h15', hmem', hro'⟩
+
 
 end NANO.C.Proofs
