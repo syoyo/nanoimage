@@ -71,8 +71,10 @@ rejection path but not the image-descriptor success path.
 
 **PNG** — `ni_png_pass_size_exs` (`NiPngPassSize.lean`),
 `ni_png_crc32_exs` (`NiPngCrc.lean`, inner 8-round + byte loops over
-`d.take n`), `ni_png_unfilter_row_exs` (`NiPngUnfilter.lean`, filters 0–4
-including Up/Sub/Average/Paeth with in-place patching).
+`d.take n`), `ni_png_crc32_at_exs` (same helper called with an interior pointer
+`&bytes[off]`, the form the header's CRC gate uses), `ni_png_unfilter_row_exs`
+(`NiPngUnfilter.lean`, filters 0–4 including Up/Sub/Average/Paeth with in-place
+patching).
 
 **JPEG** — `ni_jpeg_idct_{acc_i16,acc_i64,finish,pass1,pass2,block}_exs`
 (`NiJpegIdct*.lean`), `ni_jpeg_br_fill_exs`, `ni_jpeg_br_get_bits_exs`,

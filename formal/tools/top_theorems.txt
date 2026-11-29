@@ -48,6 +48,7 @@ NANO.C.Proofs.ni_gif_header_trailer_exs
 # PNG
 NANO.C.Proofs.ni_png_pass_size_exs
 NANO.C.Proofs.ni_png_crc32_exs
+NANO.C.Proofs.ni_png_crc32_at_exs
 NANO.C.Proofs.ni_png_unfilter_row_exs
 
 # JPEG

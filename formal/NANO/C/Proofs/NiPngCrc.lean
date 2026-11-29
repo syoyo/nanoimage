@@ -243,34 +243,6 @@ theorem crc_round_evE {s : State} {c mask : Nat} (hc : c < 4294967296)
     EvE.bin hshr hband (by rfl)
   simpa [crcBitStep_eq] using hx
 
-theorem crc_byte_evE {s : State} {bd i c : Nat} {d : List UInt8}
-    (hm : s.mem bd = some d) (hi : i < d.length) (hc : c < 4294967296)
-    (l0 : s.locals 0 = some (.ptr bd 0))
-    (l2 : s.locals 2 = some (.int ⟨32, false⟩ c))
-    (l3 : s.locals 3 = some (.int ⟨64, false⟩ i)) :
-    EvE Gen.prog s crcByteExpr (.int ⟨32, false⟩ (c ^^^ byteAt d i)) := by
-  have hidx : EvE Gen.prog s (.index (.var 0) (.var 3) 1) (.ptr bd i) := by
-    refine EvE.index (EvE.var l0) (EvE.var l3) ?_
-    simpa [ptrAddN, hm, Nat.le_of_lt hi]
-  have hload : EvE Gen.prog s
-      (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))
-      (.int ⟨8, false⟩ (byteAt d i)) :=
-    EvE.load hidx (load_byte_dyn s.mem bd d hm i hi)
-  have hc1 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 2)) (.int ⟨32, false⟩ c) :=
-    EvE.cast (EvE.var l2) (crc_evalCast_u32_u32 c hc)
-  have hb1 : EvE Gen.prog s
-      (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
-      (.int ⟨32, false⟩ (byteAt d i)) :=
-    EvE.cast hload (crc_evalCast_u8_u32 _ (by have := byteAt_lt d i; omega))
-  have hb2 : EvE Gen.prog s
-      (.cast ⟨32, false⟩ (.cast ⟨32, false⟩
-        (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))))
-      (.int ⟨32, false⟩ (byteAt d i)) :=
-    EvE.cast hb1 (crc_evalCast_u32_u32 _ (by have := byteAt_lt d i; omega))
-  exact EvE.cast (EvE.bin hc1 hb2 (by rfl))
-    (crc_evalCast_u32_u32 _ (Nat.xor_lt_two_pow (n := 32) hc
-      (by have := byteAt_lt d i; omega)))
-
 /-! ### The inner eight-round loop -/
 
 theorem crc_loop0_exs :
@@ -357,27 +329,55 @@ theorem crc_loop0_exs :
       · simpa [s3, s2, s1] using hmem
       · simpa [s3, s2, s1] using hro
 
-/-! ### The outer byte loop -/
+/-! ### Top-level refinement -/
 
-theorem crc_loop1_exs :
-    ∀ (cnt i c : Nat) (s : State) (m : Mem) (bd : Nat) (d : List UInt8) (n : Nat),
+theorem crc_byte_at_evE {s : State} {bd off i c : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hi : off + i < d.length) (hc : c < 4294967296)
+    (l0 : s.locals 0 = some (.ptr bd off))
+    (l2 : s.locals 2 = some (.int ⟨32, false⟩ c))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ i)) :
+    EvE Gen.prog s crcByteExpr (.int ⟨32, false⟩ (c ^^^ byteAt d (off + i))) := by
+  have hidx : EvE Gen.prog s (.index (.var 0) (.var 3) 1) (.ptr bd (off + i)) := by
+    refine EvE.index (EvE.var l0) (EvE.var l3) ?_
+    simpa [ptrAddN, hm, Nat.le_of_lt hi]
+  have hload : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))
+      (.int ⟨8, false⟩ (byteAt d (off + i))) :=
+    EvE.load hidx (load_byte_dyn s.mem bd d hm (off + i) hi)
+  have hc1 : EvE Gen.prog s (.cast ⟨32, false⟩ (.var 2)) (.int ⟨32, false⟩ c) :=
+    EvE.cast (EvE.var l2) (crc_evalCast_u32_u32 c hc)
+  have hb1 : EvE Gen.prog s
+      (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1)))
+      (.int ⟨32, false⟩ (byteAt d (off + i))) :=
+    EvE.cast hload (crc_evalCast_u8_u32 _ (by have := byteAt_lt d (off + i); omega))
+  have hb2 : EvE Gen.prog s
+      (.cast ⟨32, false⟩ (.cast ⟨32, false⟩
+        (.load (.int ⟨8, false⟩) (.index (.var 0) (.var 3) 1))))
+      (.int ⟨32, false⟩ (byteAt d (off + i))) :=
+    EvE.cast hb1 (crc_evalCast_u32_u32 _ (by have := byteAt_lt d (off + i); omega))
+  exact EvE.cast (EvE.bin hc1 hb2 (by rfl))
+    (crc_evalCast_u32_u32 _ (Nat.xor_lt_two_pow (n := 32) hc
+      (by have := byteAt_lt d (off + i); omega)))
+
+theorem crc_loop1_at_exs :
+    ∀ (cnt i c : Nat) (s : State) (m : Mem) (bd off : Nat) (d : List UInt8) (n : Nat),
       m bd = some d → s.mem bd = some d →
       i + cnt = n → n < 18446744073709551616 → i < 18446744073709551616 →
-      n ≤ d.length → i ≤ d.length → c < 4294967296 →
-      c = (d.take i).foldl crcByteStep 4294967295 →
-      s.locals 0 = some (.ptr bd 0) →
+      off + n ≤ d.length → off + i ≤ d.length → c < 4294967296 →
+      c = ((d.drop off).take i).foldl crcByteStep 4294967295 →
+      s.locals 0 = some (.ptr bd off) →
       s.locals 1 = some (.int ⟨64, false⟩ n) →
       s.locals 2 = some (.int ⟨32, false⟩ c) →
       s.locals 3 = some (.int ⟨64, false⟩ i) →
       ∃ s', ExS Gen.prog s Gen.ni_png_crc32_loop1 .normal s' ∧
-        s'.locals 2 = some (.int ⟨32, false⟩ ((d.take n).foldl crcByteStep 4294967295)) ∧
+        s'.locals 2 = some (.int ⟨32, false⟩ (((d.drop off).take n).foldl crcByteStep 4294967295)) ∧
         s'.locals 3 = some (.int ⟨64, false⟩ n) ∧
         (∀ k, k ≠ 2 → k ≠ 3 → k ≠ 4 → k ≠ 5 → s'.locals k = s.locals k) ∧
         s'.mem = s.mem ∧ s'.ro = s.ro := by
   intro cnt
   induction cnt with
   | zero =>
-      intro i c s m bd d n hm hs_mem hcnt hn64 hi64 hn_len hi_len hc hc_eq l0 l1 l2 l3
+      intro i c s m bd off d n hm hs_mem hcnt hn64 hi64 hn_len hi_len hc hc_eq l0 l1 l2 l3
       have hin : i = n := by omega
       subst i
       have hcond : EvE Gen.prog s
@@ -396,39 +396,42 @@ theorem crc_loop1_exs :
       · intro k hk2 hk3 hk4 hk5
         rfl
   | succ cnt ih =>
-      intro i c s m bd d n hm hs_mem hcnt hn64 hi64 hn_len hi_len hc hc_eq l0 l1 l2 l3
+      intro i c s m bd off d n hm hs_mem hcnt hn64 hi64 hn_len hi_len hc hc_eq l0 l1 l2 l3
       have hi_lt_n : i < n := by omega
-      have hi_lt_len : i < d.length := by omega
+      have hi_lt_len : off + i < d.length := by omega
+      have hi_drop_lt : i < (d.drop off).length := by simp [List.length_drop]; omega
       have hcond : EvE Gen.prog s
           (.bin .lt (some ⟨64, false⟩) (.var 3) (.var 1)) (boolVal true) := by
         refine EvE.bin (EvE.var l3) (EvE.var l1) ?_
         rw [bin_u64_lt]
         rw [decide_eq_true_eq.mpr hi_lt_n]
       have hset2 : ExS Gen.prog s (.set 2 crcByteExpr) .normal
-          { s with locals := s.locals.upd 2 (.int ⟨32, false⟩ (c ^^^ byteAt d i)) } :=
-        ExS.set (crc_byte_evE hs_mem hi_lt_len hc l0 l2 l3)
-      let s1 : State := { s with locals := s.locals.upd 2 (.int ⟨32, false⟩ (c ^^^ byteAt d i)) }
+          { s with locals := s.locals.upd 2 (.int ⟨32, false⟩ (c ^^^ byteAt d (off + i))) } :=
+        ExS.set (crc_byte_at_evE hs_mem hi_lt_len hc l0 l2 l3)
+      let s1 : State := { s with locals := s.locals.upd 2 (.int ⟨32, false⟩ (c ^^^ byteAt d (off + i))) }
       have hset4 : ExS Gen.prog s1 (.set 4 (.const (.int ⟨32, true⟩ 0))) .normal
           { s1 with locals := s1.locals.upd 4 (.int ⟨32, true⟩ 0) } :=
         ExS.set (EvE.const _)
       let s2 : State := { s1 with locals := s1.locals.upd 4 (.int ⟨32, true⟩ 0) }
-      have l0_2 : s2.locals 0 = some (.ptr bd 0) := by simpa [s2, s1] using l0
+      have l0_2 : s2.locals 0 = some (.ptr bd off) := by simpa [s2, s1] using l0
       have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ n) := by simpa [s2, s1] using l1
-      have l2_2 : s2.locals 2 = some (.int ⟨32, false⟩ (c ^^^ byteAt d i)) := by
+      have l2_2 : s2.locals 2 = some (.int ⟨32, false⟩ (c ^^^ byteAt d (off + i))) := by
         simp [s2, s1]
       have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ i) := by simpa [s2, s1] using l3
       have j0_2 : s2.locals 4 = some (.int ⟨32, true⟩ 0) := by simp [s2]
-      have hxor_lt : c ^^^ byteAt d i < 4294967296 := by
-        exact Nat.xor_lt_two_pow (n := 32) hc (by have := byteAt_lt d i; omega)
+      have hxor_lt : c ^^^ byteAt d (off + i) < 4294967296 := by
+        exact Nat.xor_lt_two_pow (n := 32) hc (by have := byteAt_lt d (off + i); omega)
       obtain ⟨s3, hloop0, hl2_3, _hl4_3, _hother3, hmem3, hro3⟩ :=
-        crc_loop0_exs 8 0 (c ^^^ byteAt d i) s2 (by omega) (by omega) hxor_lt l2_2 j0_2
-      let c' : Nat := crcFold 8 (c ^^^ byteAt d i)
+        crc_loop0_exs 8 0 (c ^^^ byteAt d (off + i)) s2 (by omega) (by omega) hxor_lt l2_2 j0_2
+      let c' : Nat := crcFold 8 (c ^^^ byteAt d (off + i))
       have hc' : c' < 4294967296 := crcFold_lt 8 _ hxor_lt
-      have hc'_eq : c' = (d.take (i + 1)).foldl crcByteStep 4294967295 := by
+      have hc'_eq : c' = ((d.drop off).take (i + 1)).foldl crcByteStep 4294967295 := by
         unfold c'
         rw [hc_eq]
-        rw [foldl_take_succ crcByteStep d i 4294967295 hi_lt_len]
-        simp [crcByteStep, getElem_toNat_byteAt d i hi_lt_len]
+        rw [foldl_take_succ crcByteStep (d.drop off) i 4294967295 hi_drop_lt]
+        have hget : (d[off + i]).toNat = byteAt d (off + i) := by
+          simp [byteAt, List.getD_eq_getElem?_getD, hi_lt_len]
+        simp [crcByteStep, List.getElem_drop, hget]
       have hb : ExS Gen.prog s
           (.ite (.bin .lt (some ⟨64, false⟩) (.var 3) (.var 1))
             (.seq (.set 2 crcByteExpr)
@@ -445,8 +448,8 @@ theorem crc_loop1_exs :
           .normal { s3 with locals := s3.locals.upd 3 (.int ⟨64, false⟩ (i + 1)) } :=
         crc_inc_i (by omega) l3_3
       let s4 : State := { s3 with locals := s3.locals.upd 3 (.int ⟨64, false⟩ (i + 1)) }
-      have l0_4 : s4.locals 0 = some (.ptr bd 0) := by
-        change s3.locals 0 = some (.ptr bd 0)
+      have l0_4 : s4.locals 0 = some (.ptr bd off) := by
+        change s3.locals 0 = some (.ptr bd off)
         rw [_hother3 0 (by omega) (by omega) (by omega)]
         exact l0
       have l1_4 : s4.locals 1 = some (.int ⟨64, false⟩ n) := by
@@ -459,10 +462,9 @@ theorem crc_loop1_exs :
       have hs4_mem : s4.mem bd = some d := by
         change s3.mem bd = some d
         rw [hmem3]
-        change s.mem bd = some d
         exact hs_mem
       obtain ⟨s', hloop, hl2, hl3, hother, hmem', hro'⟩ :=
-        ih (i + 1) c' s4 m bd d n hm hs4_mem (by omega) hn64 (by omega) hn_len (by omega)
+        ih (i + 1) c' s4 m bd off d n hm hs4_mem (by omega) hn64 (by omega) hn_len (by omega)
           hc' hc'_eq l0_4 l1_4 l2_4 l3_4
       refine ⟨s', ExS.loop_next hb (Or.inl rfl) hsinc hloop, hl2, hl3, ?_, ?_, ?_⟩
       · intro k hk2 hk3 hk4 hk5
@@ -483,17 +485,15 @@ theorem crc_loop1_exs :
           _ = s2.ro := hro3
           _ = s.ro := rfl
 
-/-! ### Top-level refinement -/
-
-theorem ni_png_crc32_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
-    (n : Nat) (hn : n ≤ d.length) (ro : Bool)
+theorem ni_png_crc32_at_exs (m : Mem) (bd off : Nat) (d : List UInt8) (hm : m bd = some d)
+    (n : Nat) (hn : off + n ≤ d.length) (ro : Bool)
     (hn64 : n < 18446744073709551616) :
     ∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1] [.ptr bd 0, .int ⟨64, false⟩ n], m, ro⟩
+      ⟨frameLocals [0, 1] [.ptr bd off, .int ⟨64, false⟩ n], m, ro⟩
       Gen.ni_png_crc32.body
-      (.ret (some (.int ⟨32, false⟩ (pngCrc32 (d.take n))))) s' ∧
+      (.ret (some (.int ⟨32, false⟩ (pngCrc32 ((d.drop off).take n))))) s' ∧
       s'.mem = m ∧ s'.ro = ro := by
-  let s0 : State := ⟨frameLocals [0, 1] [.ptr bd 0, .int ⟨64, false⟩ n], m, ro⟩
+  let s0 : State := ⟨frameLocals [0, 1] [.ptr bd off, .int ⟨64, false⟩ n], m, ro⟩
   have hset2 : ExS Gen.prog s0
       (.set 2 (.const (.int ⟨32, false⟩ 4294967295))) .normal
       { s0 with locals := s0.locals.upd 2 (.int ⟨32, false⟩ 4294967295) } :=
@@ -504,15 +504,15 @@ theorem ni_png_crc32_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some
       { s1 with locals := s1.locals.upd 3 (.int ⟨64, false⟩ 0) } :=
     ExS.set (EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega)))
   let s2 : State := { s1 with locals := s1.locals.upd 3 (.int ⟨64, false⟩ 0) }
-  have hf0 : (d.take 0).foldl crcByteStep 4294967295 = 4294967295 := by rfl
+  have hf0 : ((d.drop off).take 0).foldl crcByteStep 4294967295 = 4294967295 := by rfl
   obtain ⟨s3, hloop, hl2, _hl3, _hother, hmem, hro⟩ :=
-    crc_loop1_exs n 0 4294967295 s2 m bd d n hm (by simp [s2, s1, s0, hm])
+    crc_loop1_at_exs n 0 4294967295 s2 m bd off d n hm (by simp [s2, s1, s0, hm])
       (by omega) hn64 (by omega) hn (by omega) (by omega) (by simpa [hf0])
       (by rfl) (by rfl)
       (by simp [s2, s1, s0]) (by rfl)
   have hret : EvE Gen.prog s3
       (.bin .bxor (some ⟨32, false⟩) (.var 2) (.const (.int ⟨32, false⟩ 4294967295)))
-      (.int ⟨32, false⟩ (pngCrc32 (d.take n))) := by
+      (.int ⟨32, false⟩ (pngCrc32 ((d.drop off).take n))) := by
     refine EvE.bin (EvE.var hl2) (EvE.const _) ?_
     rw [bin_u32_xor]
     rw [← pngCrc32_eq_fold]
@@ -520,5 +520,15 @@ theorem ni_png_crc32_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some
     ExS.seq hset2 (ExS.seq (ExS.seq hset3 hloop) (ExS.ret hret)), ?_, ?_⟩
   · rw [hmem]
   · rw [hro]
+
+theorem ni_png_crc32_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
+    (n : Nat) (hn : n ≤ d.length) (ro : Bool)
+    (hn64 : n < 18446744073709551616) :
+    ∃ s', ExS Gen.prog
+      ⟨frameLocals [0, 1] [.ptr bd 0, .int ⟨64, false⟩ n], m, ro⟩
+      Gen.ni_png_crc32.body
+      (.ret (some (.int ⟨32, false⟩ (pngCrc32 (d.take n))))) s' ∧
+      s'.mem = m ∧ s'.ro = ro := by
+  simpa using ni_png_crc32_at_exs m bd 0 d hm n (by simpa using hn) ro hn64
 
 end NANO.C.Proofs

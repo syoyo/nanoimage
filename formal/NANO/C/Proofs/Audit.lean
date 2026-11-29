@@ -92,6 +92,7 @@ import NANO.C.Proofs.NiJpegLoad
 
 #print axioms NANO.C.Proofs.ni_png_pass_size_exs
 #print axioms NANO.C.Proofs.ni_png_crc32_exs
+#print axioms NANO.C.Proofs.ni_png_crc32_at_exs
 #print axioms NANO.C.Proofs.ni_png_unfilter_row_exs
 
 /-! ### JPEG -/
