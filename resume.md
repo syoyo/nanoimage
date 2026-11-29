@@ -3,20 +3,24 @@
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
 
-- Gates: `make verify` green at `340e583` — `lean-check`, `cdiff` 8100/0,
-  audit 62 theorems, `make test`.
+## ⚠ Read the manifest, not the prose
+
+The single source of truth for what is proven is
+`formal/tools/top_theorems.txt` (mirrored by `#print axioms` lines in
+`formal/NANO/C/Proofs/Audit.lean`). Counts and milestone ticks below can drift;
+the manifest cannot. `make lean-audit` cross-checks the two.
+
+- Gates: `make verify` = `make test` + `make lean-check` + `make lean-diff` +
+  `make lean-audit`.
+- Baseline at the last checkpoint: `make lean-check` green, `cdiff` 8100 cases
+  0 mismatches, audit **65 theorems**, axioms ⊆
+  `{propext, Classical.choice, Quot.sound}`, `make test` green.
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
-- Assurance gate: `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`).
-- All work described below is committed at the current HEAD (branch is ahead of
-  `origin/main`, not pushed). Baseline gates: `make test`, `make lean-check`
-  (`lake build` + `c2lean --check`), `make lean-diff` (8100 cases, 0 mismatches),
-  `make lean-audit` (62 top theorems, standard axioms only).
 
-## ⚠ Mathlib setup (required for the JPEG IDCT proofs)
+## ⚠ Mathlib setup (required for the JPEG/PNG proof files)
 
-The JPEG IDCT refinement needs nonlinear integer arithmetic, which core Lean
-lacks. Mathlib v4.35.0 is a dependency of `formal/` (matching `lean-toolchain`),
-but the **root disk `/` is ~99% full**, so Mathlib lives off-root:
+Mathlib v4.35.0 is a dependency of `formal/` (matching `lean-toolchain`), but the
+**root disk `/` is ~99% full**, so Mathlib lives off-root:
 
 - `formal/lakefile.lean` has `require mathlib … @ "v4.35.0"`; `lake-manifest.json`
   is committed.
@@ -33,98 +37,115 @@ MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake update      # clones Mathlib + ca
 MATHLIB_CACHE_DIR=/mnt/data/mathlib-cache lake build
 ```
 
-Only the JPEG modules import Mathlib (for `nlinarith`/`ring`); PNG's unfilter
-proof imports it transitively. Other proof files must avoid Mathlib-only tactics.
+Only the JPEG modules and the PNG proof files import Mathlib. Other proof files
+must avoid Mathlib-only tactics.
 
-## Current state (HEAD 340e583)
+## Current state
 
 **Verified end-to-end (protocol → pixels), axioms
 `[propext, Classical.choice, Quot.sound]` unless noted:**
 
 - **Phase 1 helpers** — readers, size math, clamp, scale, packed bits, Paeth,
   plus `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar`
-  (`NiCoreBuffers.lean`; the new whole-buffer cdiff arms bring the suite to
-  8100 cases).
+  (`NiCoreBuffers.lean`; whole-buffer cdiff arms bring the suite to 8100 cases).
 - **BMP** — complete for the indexed path: header, decode, load, the four
   pre-loop failure theorems, and the mid-loop palette-index failure (code 11)
   end-to-end (`NiBmpDecodeFail2.ni_bmp_decode_into_palette_index_exs`). The
   direct 24/32-bit path still lacks its own failure induction.
 - **TGA** — complete: header, write-pixel, loop1 rle/rne, decode, composed load
   (`ni_tga_write_pixel_exs` needs only `[propext, Quot.sound]`).
+- **GIF** — **header success refinement complete** (`a688671`, M6):
+  `ni_gif_header_loop1_exs` + `ni_gif_header_ok_exs` (`NiGifHeaderOk.lean`),
+  on top of the whole descriptor / GCE / sub-block step library in
+  `NiGifHeaderDesc.lean`. Error branches too (`NiGifHeader.lean`).
+  **Missing:** all of LZW decode / load (M7).
+- **PNG** — `ni_png_pass_size_exs`, `ni_png_crc32_exs`,
+  `ni_png_crc32_at_exs` (interior-pointer form the header gate needs),
+  `ni_png_unfilter_row_exs`. M4/M5 groundwork landed (see below); the header and
+  raw-decode top theorems are **not** proven yet.
 - **JPEG** — IDCT (all helpers + `ni_jpeg_idct_block_exs`), bit reader, Huffman,
   header **error** branches (`Final.ni_jpeg_header_exs`), decode loop stack and
   `Final.ni_jpeg_decode_into_exs`, and `ni_jpeg_load_exs`, but the decode/load
   top theorems are still **conditional** (see gaps).
-- **PNG** — `ni_png_pass_size_exs`, `ni_png_crc32_exs`,
-  `ni_png_unfilter_row_exs` only (`NiPngUnfilter` covers filters 0–4 in place).
-- **GIF** — header error branches plus the whole image-descriptor success path:
-  spec terminal descriptor, C descriptor prefix/gates/stores/tail/body, intro
-  head, branch, loop-body return, descriptor iteration, GCE extension step,
-  sub-block loop0 induction, both extension iteration steps, and the
-  loop-entry frame locals (0,1,2,4,5 on GCE; 0,1,2,4,5,6,7 on sub-block).
-  The descriptor spec branch is also derived (`ni_gif_loop_desc_spec_exs`).
-  Local 7 (hasT) is consistently signed i32.
-  **Missing:** the `gifFindImage` loop induction (blocked on a body-association
-  bridge), header prologue, final `gifHeader`, and all of LZW decode/load.
 
-**Real remaining gaps (not what older notes said):**
+**Real remaining gaps:**
 
-1. **JPEG header success branch is not closed.** `Final.ni_jpeg_header_exs` is
-   error-only. `SuccessFull.ni_jpeg_header_exs_ok` is conditional on a concrete
-   SOS location and does not conclude the info-block invariant `InfoMatches`.
-   DQT/SOF preservation lemmas exist; **SOS and DHT preservation are now proven**
-   (`NiJpegHeaderSosInv.sos_preserves_info`, `NiJpegHeaderDhtInv.dht_seg_preserves_info`,
-   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info`). **All spec-side
-   preservation layers are done.** The remaining work is the C-trace producer:
-   `WalkTraceSuccessG` (currently only an assumption of
-   `ni_jpeg_header_exs_ok`) must be constructed from `jpegHeaderLoop = .ok`,
-   which requires (a) adding an `InfoMatches` field to `WalkSegG`/`WalkSosG`,
-   (b) filling it in `dri/sof/dht_segment_ok` (their final blocks are already
-   explicit), (c) exposing `blkF = (dqtRunFrom …).2` for the DQT constructor
-   (`ni_jpeg_header_dqt_exs_long` currently hides the block existentially), and
-   (d) constructing `WalkSosG` from `sos_success_full_exs`; then
-   `jpegHeaderOkExs_of_spec`.
-2. **JPEG decode is conditional.** `Final.ni_jpeg_decode_into_exs` takes
-   `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
-   `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … (see
-   `NiJpegLoad.lean:102-211`). No file constructs the bundles or instantiates
-   the state sequences.
-3. **JPEG load is conditional.** `ni_jpeg_load_exs` consumes `JpegHeaderOkExs` /
-   `JpegDecodeOkExs`, which have no producers.
-4. **PNG header and raw decode are unproven** (`ni_png_header`,
-   `ni_png_decode_raw_into`).
-5. **GIF header success is one bridge away; LZW decode is untouched.**
-   Proven in `NiGifHeaderDesc.lean` / `NiGifHeaderLoop` work:
-   `gifFindImage_desc_ok`, `ni_gif_header_desc_prefix_exs`,
-   `ni_gif_header_desc_gates_exs`, `ni_gif_header_desc_stores_exs`,
-   `ni_gif_header_desc_tail_exs`, `ni_gif_header_desc_body_exs`,
-   `ni_gif_loop_head_exs`, `ni_gif_loop_branch_exs`,
-   `ni_gif_loop_body_desc_exs`, `ni_gif_loop_desc_step_exs`,
-   `ni_gif_loop_desc_spec_exs`, `ni_gif_gce_exs`,
-   `ni_gif_header_loop0_exs` (with body zero/nonzero cases),
-   `ni_gif_ext_gce_exs`, `ni_gif_ext_sub_exs`,
-   `ni_gif_loop_gce_step_exs`, `ni_gif_loop_sub_step_exs`, plus CPS heads
-   (`ni_gif_head_pre_exs` CPS conjunct), `ExS.seq_cont`, `seqPush`, and the
-   seven-local frames.
-   **Blocker:** `gifLoopBodyStmt` (composed `(c0∘c1∘c2∘c3)∘tail`) is not
-   definitionally the generated loop body (`c0∘(c1∘(c2∘(c3∘tail)))`), so
-   `ExS.loop_next` rejects the recursion. Resolve by either
-   (a) proving a general `ExS.seqPush` bridge (fuel-indexed
-   `execStmt` equality at depth ≥ `stmtDepth a`), or
-   (b) rebuilding the descriptor body proof against the generated literal with a
-   0x2c CPS head and defining `gifLoopBodyStmt` as that literal.
-   Then write `ni_gif_header_loop1_exs` (descriptor/GCE/sub cases using the
-   existing steps), the header prologue composition, and `gifHeader`.
-   The whole LZW dictionary/stack/pixel path (`ni_gif_decode_into`) is unproven.
-6. **BMP mid-loop palette-index failure (11) is proven end-to-end.**
-   Spec: `mapM_row_error_first`/`mapM_rows_error_first`/
-   `bmpPixels_error_of_first`/`bmpPixel_8bit_error`. C: inner-loop failure
-   (`ni_bmp_loop0_iter_fail`), loop1 prologue/success/failure steps, loop1
-   failure induction (`ni_bmp_loop1_iter_fail`), and the composed
-   `ni_bmp_decode_into_palette_index_exs` (`NiBmpDecodeFail2.lean`). Other
-   mid-decode failure codes remain cdiff-only.
-7. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
+1. **JPEG header success branch is not closed** (M2). `Final.ni_jpeg_header_exs`
+   is error-only; `SuccessFull.ni_jpeg_header_exs_ok` is conditional on a
+   `WalkTraceSuccessG` that has to be constructed from `jpegHeaderLoop = .ok`.
+   All spec-side preservation layers are done (DQT/SOS/DHT/`dhtSpecApply`).
+   Remaining: add `InfoMatches` to `WalkSegG`/`WalkSosG`, fill it in
+   `dri/sof/dht_segment_ok`, expose `blkF = (dqtRunFrom …).2`, construct
+   `WalkSosG`, then `jpegHeaderOkExs_of_spec`.
+2. **JPEG decode is conditional** (M3): `Final.ni_jpeg_decode_into_exs` takes
+   `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`,
+   `hColData`, `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … No file
+   constructs the bundles or the state sequences. `ni_jpeg_load_exs` then
+   consumes the still-unproduced `JpegHeaderOkExs`/`JpegDecodeOkExs`.
+3. **PNG header (M4) and raw decode + load (M5)** — see the next section.
+4. **GIF LZW decode / load (M7)** — untouched.
+5. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
+
+## PNG M4/M5 checkpoint (where to resume)
+
+Scope decisions already taken: **do M4 then M5**, and the CRC layer stays
+**unified on the offset form** (the offset-0 theorem is a corollary).
+
+Landed so far:
+
+- **Offset CRC** (`cf36d94`): `ni_png_crc32_at_exs` over
+  `(d.drop off).take n`, plus `crc_byte_at_evE` / `crc_loop1_at_exs`. This is
+  required because `ni_png_header` calls
+  `ni_png_crc32(&bytes[off + 4u], clen + 4u)` — an interior pointer.
+- **Invariant layer** (`28470cd`, `NiPngHeaderInv.lean`):
+  `pngInfoFields` / `pngInfoBytes` (the 64-byte `ni_png_info` layout),
+  `PngInfoAgrees` (per-field slice predicate), `PngLocalsMatch` (C locals
+  3..19 vs the spec `PngSt`), `PngRanges`, `pngRanges_init`, `jbrPatch_slice`,
+  and the chunk-kind bridge `take4_eq_lit`.
+- **Chunk expressions** (`28470cd`, `NiPngHeaderChunk.lean`): `EvE` facts for
+  the loop guard, `clen`, `total`, the truncation test, the per-byte compare
+  `png_byte_eq_evE`, the `land3`/`land4` compositions, and `pngKindTest` /
+  `png_kind_evE`.
+
+Key structural fact — **this is why PNG is easier than JPEG**: the chunk loop
+`ni_png_header_loop0` writes **no memory**. It only `set`s locals and calls the
+pure readers `ni_read_u32be` / `ni_png_crc32`; the `ni_png_info` block is
+written once, in the epilogue. So do **not** build a `WalkTraceRelaxed`-style
+inductive — use the GIF-style recursion on the spec fuel
+(`intro n; induction n`, as `NiGifHeaderOk.lean` does for `gifFindImage`).
+
+Remaining steps:
+
+1. **Per-chunk dispatch** — one lemma per arm (IHDR 4–7, PLTE 8–10, CgBI 11,
+   tRNS 12–13, IDAT 14, IEND 16), each an `EvE`/`ExS` pair in both polarities,
+   plus the statement that the whole 6-way `ite` returns code `e` exactly when
+   `pngStep d chunk st = .error e` and otherwise continues with `st'`
+   (locally: set the PngLocalsMatch fields). The generated shape is in
+   `Gen.lean:252`; note the IHDR arm's `(.call (some 10) 4 …)` /
+   `(.call (some 11) 4 …)` are `ni_read_u32be` reads of width/height at
+   `off+8` / `off+12`, not calls to `ni_paeth` (the fid is the *second* field).
+2. **Loop induction** on `pngHeaderLoop` fuel, carrying `PngLocalsMatch`,
+   `PngRanges`, `s.mem = m`, `s.ro = false`; exits are the guard-false `.ok st`,
+   truncation `.error 2`, CRC `.error 3`, IEND `.ok st'`; each recursive step
+   advances `off := off + total` with `total ≥ 12` for termination.
+3. **Prologue + epilogue** (`NiPngHeaderTop.lean`): null/signature (→1),
+   missing (→17), the `pngBaseChannels` matrix (18–25), geometry
+   (`bpp`/`bpf`/`out_ch`/`osb`/`output_size`/`row_bytes`), the 7-pass Adam7
+   `rawSize` loop via `ni_png_pass_size_exs`, then the 16 stores and
+   `pngInfoBlock`. Final theorem mirroring `ni_gif_header_ok_exs`:
+   `s'.mem ob = some (pngInfoBlock h)` on the success branch, plus an error
+   companion (or a single disjunctive theorem over codes 1–25).
+4. **M5**: `ni_png_decode_raw_into_exs` (innermost-out over
+   `loop2`/`loop1`/`loop0`, reusing `NiPngUnfilter.lean`'s `patch`/`outPrefix`
+   machinery and the `hPixelData`-style bundle device from `NiJpegLoad.lean`),
+   then `ni_png_load_exs`. **`src/nanoimage_png.c` is not translated** (not in
+   `c2lean.py` `SRC_FILES`), so the load must be a hand-written composed
+   statement with the zlib inflate as a declared oracle, exactly like
+   `NiJpegLoad.lean`'s `jpegLoadStmt` / `JpegDecodeOkExs`.
+
+`make lean-diff` already has `png_header` and `png_decode_raw` harnesses
+(`CDiff.lean:401-458`), so both refinements are differentially backed for free.
 
 ## Milestones (full details in the approved plan)
 
@@ -132,25 +153,21 @@ Ordered; commit at each checkpoint.
 
 - [x] **M0** — docs truth-up, `Audit.lean` + `top_theorems.txt`, `gate.py`,
   `make lean-audit` / `make verify`, hoist `bin_u32_{gt,band}` into
-  `NANO.C.Lemmas` so the whole tree imports into one audit environment.
-- [x] **M1** — prove `ni_zero_bytes`, `ni_copy_bytes`,
-  `ni_row_add_u8_scalar` (`NiCoreBuffers.lean`) + whole-buffer cdiff arms
-  (`zero_bytes`, `copy_bytes`, `row_add`; suite now 8100 cases).
-- [ ] **M2** — JPEG header success: DQT/SOS/DHT preservation layers are done;
-  remaining is the `WalkTraceSuccessG` producer, `InfoMatches` conclusion, and
-  `jpegHeaderOkExs_of_spec`.
-- [ ] **M3** — JPEG decode instantiation: construct all six bundles and the
-  `hcond*`/`hScanAll3` facts, instantiate `localsAt`/`memAt`, replace the load
-  contracts with spec-only premises.
-- [ ] **M4** — PNG header refinement (`ni_png_header_exs` vs `pngHeader`). Not started.
-- [ ] **M5** — PNG raw decode + oracle-bounded load (`ni_png_decode_raw_into_exs`,
-  `ni_png_load_exs`).
-- [ ] **M6 (mostly done)** — descriptor success, gates/stores/body, loop head,
-  GCE/sub extension paths, loop0, iteration steps and frames are proven. Remaining:
-  body-association bridge, `gifFindImage` induction, prologue, final header.
-- [ ] **M7** — GIF LZW decode + load (optionally add the core sub-block collector
-  so `gifDecode` is spec-complete).
-- [x] **M8** — BMP mid-loop palette-index failure (composed in `NiBmpDecodeFail2.lean`).
+  `NANO.C.Lemmas`.
+- [x] **M1** — `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` + the
+  whole-buffer cdiff arms (suite 8100 cases).
+- [ ] **M2** — JPEG header success: preservation layers done; remaining is the
+  `WalkTraceSuccessG` producer, `InfoMatches` conclusion, `jpegHeaderOkExs_of_spec`.
+- [ ] **M3** — JPEG decode instantiation: all six bundles, the
+  `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`, spec-only load premises.
+- [ ] **M4 (in progress)** — PNG header refinement. Groundwork landed; remaining
+  is the dispatch/step lemma, the loop induction, prologue+epilogue,
+  `ni_png_header_exs`.
+- [ ] **M5** — PNG raw decode + oracle-bounded load.
+- [x] **M6** — GIF header success refinement (`a688671`).
+- [ ] **M7** — GIF LZW decode + load (optionally add the core sub-block
+  collector so `gifDecode` is spec-complete).
+- [x] **M8** — BMP mid-loop palette-index failure.
 - [ ] **M9** — final audit coverage, targeted cdiff cases, final docs.
 
 Need a refresher after editing a core C function:
@@ -159,41 +176,24 @@ Need a refresher after editing a core C function:
 
 ## Resuming prompt (copy/paste)
 
-> Continue formalizing/validating nanoimage. Work from the filesystem, not old
-> summaries. Current HEAD should be `340e583` (or later). First run
-> `make verify` and `git status`.
+> Continue formalizing/validating nanoimage. Work from the filesystem and
+> `formal/tools/top_theorems.txt`, not old summaries. First run `make verify`
+> and `git status`.
 >
-> Goal: finish the GIF header, then PNG M4–M5.
+> Goal: finish PNG M4 (header) then M5 (raw decode + oracle-bounded load).
+> GIF's header is already done — do not redo it.
 >
-> GIF next steps (all step lemmas exist in `formal/NANO/C/Proofs/NiGifHeaderDesc.lean`):
-> 1. Resolve the loop-body association blocker before the induction:
->    - Preferred: prove general `ExS.seqPush` from an `execStmt` equality at
->      sufficient fuel (`stmtDepth a ≤ n`), then bridge
->      `ExS … (a.seq b) → ExS … (seqPush a b)`.
->    - Alternative: rebuild the 0x2c descriptor body proof against the generated
->      literal using a CPS head, then define `gifLoopBodyStmt` as the generated
->      body.
-> 2. Prove `ni_gif_header_loop1_exs` by recursion on `gifFindImage`:
->    - descriptor → `ni_gif_loop_desc_spec_exs` + `ExS.loop_ret`;
->    - GCE → `ni_gif_loop_gce_step_exs` + IH + `ExS.ite` + `ExS.loop_next`;
->    - sub-block → option extraction `cases h : gifSkipSubblocks …` with
->      `⟨o, rfl⟩`, then `ni_gif_loop_sub_step_exs` + IH;
->    - errors → `simp [gifFindImage] at hspec`.
->    The GCE path exposes frames 0,1,2,4,5 and locals 3,6,7; the sub path exposes
->    0,1,2,4,5,6,7 and local 3. Local 7 is signed i32.
-> 3. Compose the header prologue (null/size/signature/dimensions/GCT) to the
->    loop entry, then prove `gifHeader`.
+> Start from `formal/NANO/C/Proofs/NiPngHeaderChunk.lean` and
+> `NiPngHeaderInv.lean`. The chunk loop writes no memory (see above), so use a
+> fuel recursion with `PngLocalsMatch`, not a trace inductive. The 6-way
+> dispatch arms, the `pngStep` correspondence, the loop induction, the
+> prologue/epilogue and `ni_png_header_exs` are all still to write. Then M5.
 >
-> PNG M4–M5 (not started): `ni_png_header_exs` vs `pngHeader`; then
-> `ni_png_decode_raw_into_exs` / `ni_png_load_exs` with DEFLATE as the declared
-> oracle. Existing base: `NiPngCrc.lean`, `NiPngPassSize.lean`,
-> `NiPngUnfilter.lean`.
->
-> Rules: no `sorry`/`admit`/`native_decide`; audit axioms limited to
-> `propext`, `Classical.choice`, `Quot.sound`; one clean commit per verified
-> layer; run `make lean-check`, `make lean-diff`, `make lean-audit`, `make test`
-> before committing. Never claim completion unless every remaining milestone is
-> proven and `make verify` is green.
+> Rules: no `sorry`/`admit`/`native_decide`; axioms limited to `propext`,
+> `Classical.choice`, `Quot.sound`; one clean commit per verified layer; run
+> `make lean-check`, `make lean-diff`, `make lean-audit`, `make test` before
+> committing. Never claim completion unless every remaining milestone is proven
+> and `make verify` is green.
 
 ## Key constraints & lessons
 
@@ -206,9 +206,8 @@ Need a refresher after editing a core C function:
   replace with `rw [if_pos hb]`.
 - **Multi-line structure literals** `{ s with … }` fail to parse — keep on one
   line or use single-field `let` chains.
-- Core (non-Mathlib) files lack `push_neg`/`ring`/`linarith`; only
-  `Int.mul_le_mul` and `Int.le_natAbs` exist. Put nonlinear needs in a
-  Mathlib-importing file.
+- Core (non-Mathlib) files lack `push_neg`/`ring`/`linarith`; put nonlinear
+  needs in a Mathlib-importing file.
 - `omega` treats `a*b` and `b*a` as different atoms; `nlinarith` (Mathlib files)
   handles products. `if_pos`/`if_neg` deprecated → `ite_eq_left`/`ite_eq_right`.
 - `frameLocals` reduces by plain `rfl` for literal frames.
@@ -216,6 +215,13 @@ Need a refresher after editing a core C function:
   expressions: `ro=true` expression calls make stores UB).
 - C wraps `size_t`/`uint32_t` while specs use Nat: add explicit no-overflow
   premises instead of weakening the spec.
+- **Dependent list indices are hostile**: state bridges over `List.getD`
+  (which is what `byteAt` is), not `l[i]`. `take4_eq_lit` in
+  `NiPngHeaderInv.lean` is the worked example.
+- The generated `.call (some d) f [args]` has the destination *first*; `f` is
+  the fid. Don't read the pretty-printer's field order as `(fid, dst)`.
+- Parse dumps of `Gen.lean` statements with a small paren-aware pretty-printer
+  before matching shapes by hand — the one-line literals are unreadable raw.
 
 ## Useful commands
 
