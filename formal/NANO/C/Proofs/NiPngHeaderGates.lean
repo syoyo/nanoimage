@@ -277,4 +277,151 @@ theorem png_ihdr_body_exs {s : State} {bd off clen : Nat} {d : List UInt8}
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals simp [s6, s5, s4, s3, s2, s1]
 
+/-- PLTE arm body: `pal_off`, `pal_entries`, then `saw_plte := 1`. -/
+theorem png_plte_body_exs {s : State} {off clen : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) (hoff : off + 8 < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
+        (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))))
+          (.set 5 (.const (.int ⟨32, true⟩ 1)))))
+      .normal s' ∧
+      s'.locals 15 = some (.int ⟨64, false⟩ (off + 8)) ∧
+      s'.locals 16 = some (.int ⟨32, false⟩ (clen / 3)) ∧
+      s'.locals 5 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  have h8 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 8 (by omega))
+  have hset15 : ExS Gen.prog s
+      (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
+      .normal { s with locals := s.locals.upd 15 (.int ⟨64, false⟩ (off + 8)) } := by
+    refine ExS.set ?_
+    exact EvE.bin (EvE.var l3) h8 (bin_u64_add off 8 (by omega))
+  let s1 : State := { s with locals := s.locals.upd 15 (.int ⟨64, false⟩ (off + 8)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ clen) := by simpa [s1, Locals.upd_ne] using l28
+  have hset16 : ExS Gen.prog s1
+      (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))))
+      .normal { s1 with locals := s1.locals.upd 16 (.int ⟨32, false⟩ (clen / 3)) } := by
+    refine ExS.set ?_
+    exact EvE.bin (EvE.var l28_1) (EvE.const _) (png_bin_u32_div clen 3 (by omega))
+  let s2 : State := { s1 with locals := s1.locals.upd 16 (.int ⟨32, false⟩ (clen / 3)) }
+  have hset5 : ExS Gen.prog s2 (.set 5 (.const (.int ⟨32, true⟩ 1))) .normal
+      { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
+  let s3 : State := { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) }
+  refine ⟨s3, ExS.seq hset15 (ExS.seq hset16 hset5), ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [s3, s2, s1]
+/-- CgBI arm body: just `is_cgbi := 1`. -/
+theorem png_cgbi_body_exs {s : State} :
+    ∃ s', ExS Gen.prog s (.set 9 (.const (.int ⟨32, true⟩ 1))) .normal s' ∧
+      s'.locals 9 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  refine ⟨_, ExS.set (EvE.const _), ?_, rfl, rfl⟩
+  simp
+
+/-- tRNS arm body: `trns_off`, `trns_count`, then `saw_trns := 1`. -/
+theorem png_trns_body_exs {s : State} {off clen : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) (hoff : off + 8 < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
+        (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1)))))
+      .normal s' ∧
+      s'.locals 17 = some (.int ⟨64, false⟩ (off + 8)) ∧
+      s'.locals 18 = some (.int ⟨32, false⟩ clen) ∧
+      s'.locals 6 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  have h8 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 8 (by omega))
+  have hset17 : ExS Gen.prog s
+      (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
+      .normal { s with locals := s.locals.upd 17 (.int ⟨64, false⟩ (off + 8)) } := by
+    refine ExS.set ?_
+    exact EvE.bin (EvE.var l3) h8 (bin_u64_add off 8 (by omega))
+  let s1 : State := { s with locals := s.locals.upd 17 (.int ⟨64, false⟩ (off + 8)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ clen) := by simpa [s1, Locals.upd_ne] using l28
+  have hset18 : ExS Gen.prog s1 (.set 18 (.var 28)) .normal
+      { s1 with locals := s1.locals.upd 18 (.int ⟨32, false⟩ clen) } :=
+    ExS.set (EvE.var l28_1)
+  let s2 : State := { s1 with locals := s1.locals.upd 18 (.int ⟨32, false⟩ clen) }
+  have hset6 : ExS Gen.prog s2 (.set 6 (.const (.int ⟨32, true⟩ 1))) .normal
+      { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
+  let s3 : State := { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) }
+  refine ⟨s3, ExS.seq hset17 (ExS.seq hset18 hset6), ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [s3, s2, s1]
+
+/-- IDAT arm body: `idat_size += (u64)clen`, then `saw_idat := 1`. -/
+theorem idat_test {s : State} {clen isz : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l19 : s.locals 19 = some (.int ⟨64, false⟩ isz))
+    (hclen : clen < 4294967296) (hisz : isz < 18446744073709551616)
+    (hsum : isz + clen < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19))
+        (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))))))
+        (.set 7 (.const (.int ⟨32, true⟩ 1))))
+      .normal s' ∧
+      s'.locals 19 = some (.int ⟨64, false⟩ (isz + clen)) ∧
+      s'.locals 7 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  have hset19 : ExS Gen.prog s
+      (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19))
+        (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))))))
+      .normal { s with locals := s.locals.upd 19 (.int ⟨64, false⟩ (isz + clen)) } := by
+    refine ExS.set ?_
+    have hc19 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 19)) (.int ⟨64, false⟩ isz) :=
+      EvE.cast (EvE.var l19) (crc_evalCast_u64_id isz (by omega))
+    have hc28 : EvE Gen.prog s (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))) (.int ⟨64, false⟩ clen) :=
+      EvE.cast (EvE.cast (EvE.var l28) (u32_u64_cast clen hclen))
+        (crc_evalCast_u64_id clen (by omega))
+    exact EvE.cast (EvE.bin hc19 hc28 (bin_u64_add isz clen hsum))
+      (crc_evalCast_u64_id _ (by omega))
+  let s1 : State := { s with locals := s.locals.upd 19 (.int ⟨64, false⟩ (isz + clen)) }
+  have hset7 : ExS Gen.prog s1 (.set 7 (.const (.int ⟨32, true⟩ 1))) .normal
+      { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
+  let s2 : State := { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) }
+  refine ⟨s2, ExS.seq hset19 hset7, ?_, ?_, ?_, ?_⟩
+  all_goals simp [s2, s1]
+/-- IDAT arm body: `idat_size += clen`, then `saw_idat := 1`. -/
+theorem png_idat_body_exs {s : State} {clen isz : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l19 : s.locals 19 = some (.int ⟨64, false⟩ isz))
+    (hclen : clen < 4294967296) (hisz : isz < 18446744073709551616)
+    (hsum : isz + clen < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19))
+        (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))))))
+        (.set 7 (.const (.int ⟨32, true⟩ 1))))
+      .normal s' ∧
+      s'.locals 19 = some (.int ⟨64, false⟩ (isz + clen)) ∧
+      s'.locals 7 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  have hset19 : ExS Gen.prog s
+      (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19))
+        (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))))))
+      .normal { s with locals := s.locals.upd 19 (.int ⟨64, false⟩ (isz + clen)) } := by
+    refine ExS.set ?_
+    have hc19 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 19)) (.int ⟨64, false⟩ isz) :=
+      EvE.cast (EvE.var l19) (crc_evalCast_u64_id isz (by omega))
+    have hc28 : EvE Gen.prog s (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))) (.int ⟨64, false⟩ clen) :=
+      EvE.cast (EvE.cast (EvE.var l28) (u32_u64_cast clen hclen))
+        (crc_evalCast_u64_id clen (by omega))
+    exact EvE.cast (EvE.bin hc19 hc28 (bin_u64_add isz clen hsum))
+      (crc_evalCast_u64_id _ (by omega))
+  let s1 : State := { s with locals := s.locals.upd 19 (.int ⟨64, false⟩ (isz + clen)) }
+  have hset7 : ExS Gen.prog s1 (.set 7 (.const (.int ⟨32, true⟩ 1))) .normal
+      { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
+  let s2 : State := { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) }
+  refine ⟨s2, ExS.seq hset19 hset7, ?_, ?_, ?_, ?_⟩
+  all_goals simp [s2, s1]
+/-- IEND arm body: `saw_iend := 1`, then `break`. -/
+theorem png_iend_body_exs {s : State} :
+    ∃ s', ExS Gen.prog s (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk) .brk s' ∧
+      s'.locals 8 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  refine ⟨_, ExS.seq (ExS.set (EvE.const _)) ExS.brk, ?_, rfl, rfl⟩
+  simp
+
+
 end NANO.C.Proofs
