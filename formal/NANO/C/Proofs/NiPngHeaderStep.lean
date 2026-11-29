@@ -649,4 +649,41 @@ theorem png_iend_arm_exs {s : State} {clen : Nat}
   refine ⟨_, ExS.seq hg' (ExS.seq hset ExS.brk), ?_, rfl, rfl⟩
   simp
 
+/-- Frame condition for a chain of `locals.upd`s: a local outside the touched
+    set is unchanged.  Each `upd` step is discharged by `Locals.upd_ne`. -/
+theorem png_frame_one {s s' : State} {i : Nat} {v : Val}
+    (h : s' = { s with locals := s.locals.upd i v }) {k : Nat} (hk : k ≠ i) :
+    s'.locals k = s.locals k := by
+  subst h; simp [Locals.upd_ne _ _ hk]
+
+/-- If `s'` is `s` with locals from a list of updates, any `k` not in the list
+    is unchanged.  Stated as a fold so arm lemmas can use it directly. -/
+theorem png_frame_fold : ∀ (s : State) (ups : List (Nat × Val)) {k : Nat},
+    (∀ p ∈ ups, k ≠ p.1) →
+    (ups.foldl (fun (st : State) p => { st with locals := st.locals.upd p.1 p.2 }) s).locals k
+      = s.locals k
+  | _, [], _, _ => rfl
+  | s, (i, v) :: rest, k, hk => by
+    simp only [List.foldl_cons]
+    have h1 : k ≠ i := hk (i, v) (List.mem_cons_self ..)
+    have ih : (rest.foldl (fun (st : State) p => { st with locals := st.locals.upd p.1 p.2 })
+        { s with locals := s.locals.upd i v }).locals k = ({ s with locals := s.locals.upd i v }).locals k :=
+      png_frame_fold _ rest (k := k) (fun p hp => hk p (List.mem_cons_of_mem _ hp))
+    rw [ih]
+    simp [Locals.upd_ne _ _ h1]
+/-- If the IHDR kind test is true, the dispatch takes the IHDR branch. -/
+theorem png_dispatch_ihdr {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cIHDR) :
+    EvE Gen.prog s (pngKindTest 73 72 68 82) (boolVal true) := by
+  have h := png_kind_bridge hm ho hlen l0 l3 73 72 68 82
+    (by decide) (by decide) (by decide) (by decide)
+  rw [show ([Nat.toUInt8 73, Nat.toUInt8 72, Nat.toUInt8 68, Nat.toUInt8 82] : List UInt8)
+      = cIHDR from rfl] at h
+  rw [hk] at h
+  simpa using h
+
 end NANO.C.Proofs
