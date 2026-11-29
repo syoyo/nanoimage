@@ -424,4 +424,58 @@ theorem png_iend_body_exs {s : State} :
   simp
 
 
+/-! ### The dispatch bridge: C kind bytes ↔ spec `PngChunk.kind`
+
+The chunk loop dispatches on `(d.drop (off+4)).take 4`.  `png_kind_bridge`
+states the C kind test for a literal quadruple as exactly the spec's
+`(d.drop (off+4)).take 4 = [...]` equality, so an arm lemma proved against
+`pngKindTest` can be used against `pngStep`'s `c.kind = cXXX`. -/
+
+theorem png_kind_bridge {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (b0 b1 b2 b3 : Nat) (h0 : b0 < 256) (h1 : b1 < 256) (h2 : b2 < 256) (h3 : b3 < 256) :
+    EvE Gen.prog s (pngKindTest b0 b1 b2 b3)
+      (boolVal (decide ((d.drop (off + 4)).take 4 = [b0.toUInt8, b1.toUInt8, b2.toUInt8, b3.toUInt8]))) := by
+  have hk := png_kind_evE hm ho hlen l0 l3 b0 b1 b2 b3 h0 h1 h2 h3
+  have hlit := take4_eq_lit d (off + 4) b0.toUInt8 b1.toUInt8 b2.toUInt8 b3.toUInt8 (by omega)
+  by_cases hb : byteAt d (off + 4) = b0 ∧ byteAt d (off + 5) = b1 ∧
+      byteAt d (off + 6) = b2 ∧ byteAt d (off + 7) = b3
+  · have t0 : b0.toUInt8.toNat = b0 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h0]
+    have t1 : b1.toUInt8.toNat = b1 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h1]
+    have t2 : b2.toUInt8.toNat = b2 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h2]
+    have t3 : b3.toUInt8.toNat = b3 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h3]
+    obtain ⟨hb0, hb1, hb2, hb3⟩ := hb
+    have hl : decide ((d.drop (off + 4)).take 4 = [b0.toUInt8, b1.toUInt8, b2.toUInt8, b3.toUInt8]) = true := by
+      rw [decide_eq_true_eq, hlit]
+      rw [t0, t1, t2, t3]
+      exact ⟨hb0, hb1, hb2, hb3⟩
+    rw [hl]
+    simpa [hb0, hb1, hb2, hb3] using hk
+  · have t0 : b0.toUInt8.toNat = b0 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h0]
+    have t1 : b1.toUInt8.toNat = b1 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h1]
+    have t2 : b2.toUInt8.toNat = b2 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h2]
+    have t3 : b3.toUInt8.toNat = b3 := by simp [Nat.toUInt8, Nat.mod_eq_of_lt h3]
+    have hl : decide ((d.drop (off + 4)).take 4 = [b0.toUInt8, b1.toUInt8, b2.toUInt8, b3.toUInt8]) = false := by
+      rw [decide_eq_false_iff_not, hlit]
+      rw [t0, t1, t2, t3]
+      exact hb
+    rw [hl]
+    simpa [hb] using hk
+
+
+
+/-- The six spec chunk-kind literals, spelled out. -/
+theorem png_spec_kind_lits :
+    cIHDR = [ 0x49, 0x48, 0x44, 0x52 ] ∧
+    cPLTE = [ 0x50, 0x4c, 0x54, 0x45 ] ∧
+    cCgBI = [ 0x43, 0x67, 0x42, 0x49 ] ∧
+    ctRNS = [ 0x74, 0x52, 0x4e, 0x53 ] ∧
+    cIDAT = [ 0x49, 0x44, 0x41, 0x54 ] ∧
+    cIEND = [ 0x49, 0x45, 0x4e, 0x44 ] := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rfl
+
+
 end NANO.C.Proofs
