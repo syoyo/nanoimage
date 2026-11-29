@@ -2544,4 +2544,113 @@ theorem ni_gif_loop_sub_step_exs
     by rw [hf4]; rw [hl4]; exact hframe 4 (.int ⟨64, false⟩ gctOff) (by decide) (by decide) hl4,
     by rw [hf5]; rw [hl5]; exact hframe 5 (.int ⟨64, false⟩ gctEntries) (by decide) (by decide) hl5⟩
 
+
+theorem ni_gif_loop_desc_spec_exs
+    (n bd info size gctOff gctEntries tIdx hasT off : Nat)
+    (d infoBlk : List UInt8) (s : State) (g : GifInfo)
+    (hmemBd : s.mem bd = some d) (hmemInfo : s.mem info = some infoBlk)
+    (hinfoLen : infoBlk.length = 40) (hne : bd ≠ info)
+    (hd : d.length < 18446744073709551616) (hsize : size ≤ d.length)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl2 : s.locals 2 = some (.ptr info 0))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hl4 : s.locals 4 = some (.int ⟨64, false⟩ gctOff))
+    (hl5 : s.locals 5 = some (.int ⟨64, false⟩ gctEntries))
+    (hl6 : s.locals 6 = some (.int ⟨8, false⟩ tIdx))
+    (hl7 : s.locals 7 = some (.int ⟨32, false⟩ hasT))
+    (hhasT : hasT = 0 ∨ hasT = 1) (htIdx : tIdx < 256)
+    (hro : s.ro = false) (hgOff : gctOff < 18446744073709551616)
+    (hgEnt : gctEntries < 18446744073709551616)
+    (hlt : off < size) (h2c : byteAt d off = 0x2c)
+    (hspec : gifFindImage (n + 1) d size gctOff gctEntries tIdx hasT off = .ok g) :
+    ∃ s' blk, ExS Gen.prog s gifLoopBodyStmt
+        (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+  simp [gifFindImage, hlt, h2c] at hspec
+  by_cases h10 : off + 10 ≤ size
+  · simp [h10] at hspec
+    by_cases hdims : rd16le d (off + 5) = 0 ∨ rd16le d (off + 7) = 0
+    · simp [hdims] at hspec
+    · simp [hdims] at hspec
+      by_cases hltbl : gifTableEntries (byteAt d (off + 9)) ≠ 0 ∧
+          off + 10 + gifTableEntries (byteAt d (off + 9)) * 3 > size
+      · simp [hltbl] at hspec
+      · simp [hltbl] at hspec
+        by_cases hcent : (if gifTableEntries (byteAt d (off + 9)) = 0 then gctEntries
+            else gifTableEntries (byteAt d (off + 9))) = 0
+        · simp [hcent] at hspec
+        · simp [hcent] at hspec
+          by_cases hafter : (if gifTableEntries (byteAt d (off + 9)) = 0 then off + 10
+              else off + 10 + gifTableEntries (byteAt d (off + 9)) * 3) ≥ size
+          · simp [hafter] at hspec
+          · let lEntries := gifTableEntries (byteAt d (off + 9))
+            have hiw0 : rd16le d (off + 5) ≠ 0 := by intro h; exact hdims (Or.inl h)
+            have hih0 : rd16le d (off + 7) ≠ 0 := by intro h; exact hdims (Or.inr h)
+            have hiwle : rd16le d (off + 5) ≤ 65535 := by have := rd16le_lt d (off + 5); omega
+            have hihle : rd16le d (off + 7) ≤ 65535 := by have := rd16le_lt d (off + 7); omega
+            have hprod : rd16le d (off + 5) * rd16le d (off + 7) < 18446744073709551616 := by
+              have hle : rd16le d (off + 5) * rd16le d (off + 7) ≤ 65535 * 65535 :=
+                Nat.mul_le_mul hiwle hihle
+              have : (65535 : Nat) * 65535 < 18446744073709551616 := by decide
+              omega
+            have hv0 : rd16le d (off + 5) * rd16le d (off + 7) * 4 < 18446744073709551616 := by
+              have hle : rd16le d (off + 5) * rd16le d (off + 7) * 4 ≤ 65535 * 65535 * 4 := by
+                exact Nat.mul_le_mul (Nat.mul_le_mul hiwle hihle) (by omega : 4 ≤ 4)
+              have : (65535 : Nat) * 65535 * 4 < 18446744073709551616 := by decide
+              omega
+            have hle256 : lEntries ≤ 256 := by
+              dsimp [lEntries, gifTableEntries]
+              by_cases hm : byteAt d (off + 9) &&& 128 ≠ 0
+              · simp [hm]
+                have hk : (byteAt d (off + 9) &&& 7) + 1 ≤ 8 := by
+                  have := Nat.and_le_right (n := byteAt d (off + 9)) (m := 7); omega
+                have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
+                simpa using this
+              · simp [hm]
+            have hcOff64 : (if lEntries = 0 then gctOff else off + 10) < 18446744073709551616 := by
+              by_cases hz : lEntries = 0
+              · simp [hz]; exact hgOff
+              · simp [hz]; omega
+            have hcEnt64 : (if lEntries = 0 then gctEntries else lEntries) < 18446744073709551616 := by
+              by_cases hz : lEntries = 0
+              · simp [hz]; exact hgEnt
+              · simp [hz]; omega
+            have hafterLt : (if lEntries = 0 then off + 10
+                else off + 10 + lEntries * 3) < size := by
+              have := Nat.lt_of_not_le hafter
+              simpa using this
+            have hcent0 : (if lEntries = 0 then gctEntries else lEntries) ≠ 0 := hcent
+            have hlocal : byteAt d (off + 9) &&& 128 ≠ 0 →
+                (off + 1 + 9) + lEntries * 3 ≤ size := by
+              intro hm
+              by_cases hle : (off + 1 + 9) + lEntries * 3 ≤ size
+              · exact hle
+              · exfalso
+                have hlnz : lEntries ≠ 0 := by
+                  dsimp [lEntries, gifTableEntries]
+                  simp [hm]
+                exact hltbl ⟨by simpa [lEntries] using hlnz, by omega⟩
+            have hoff64 : off + 1 + 9 < 18446744073709551616 := by omega
+            have hl3_64 : lEntries * 3 < 18446744073709551616 := by omega
+            have hoffl64 : (off + 1 + 9) + lEntries * 3 < 18446744073709551616 := by omega
+            exact ni_gif_loop_desc_step_exs bd info size off gctOff gctEntries
+              (rd16le d (off + 5)) (rd16le d (off + 7)) (byteAt d (off + 9)) lEntries
+              tIdx hasT (if lEntries = 0 then gctOff else off + 10)
+              (if lEntries = 0 then gctEntries else lEntries)
+              (if lEntries = 0 then off + 10 else off + 10 + lEntries * 3)
+              d infoBlk s hmemBd hmemInfo hinfoLen hne hd hl0 hl1 hl2 hl3 hl4 hl5 hl6 hl7
+              hlt hsize h2c
+              (by simpa [(by omega : off + 1 + 4 = off + 5)])
+              (by simpa [(by omega : off + 1 + 6 = off + 7)])
+              (by simpa [(by omega : off + 1 + 8 = off + 9)])
+              (by simpa [(by omega : off + 1 + 9 = off + 10)] using h10)
+              hiw0 hih0 (by have := rd16le_lt d (off + 5); exact this) (by have := rd16le_lt d (off + 7); exact this) hprod hv0
+              (by omega) hcOff64 hcEnt64 htIdx hhasT (by exact byteAt_lt d (off + 9))
+              hafterLt rfl rfl rfl rfl hcent0
+              (by simpa [(by omega : off + 1 + 9 = off + 10)] using hlocal)
+              hoff64 hl3_64 hoffl64 hro
+
+  · simp [h10] at hspec
+
 end NANO.C.Proofs
