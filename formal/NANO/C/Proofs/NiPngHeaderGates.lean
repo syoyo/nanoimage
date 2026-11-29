@@ -1,0 +1,226 @@
+/-
+  Per-chunk gates of the `ni_png_header` chunk loop (M4).
+
+  One lemma per dispatch arm of `Gen.ni_png_header_loop0` (see `Gen.lean:252`:
+  IHDR → PLTE → CgBI → tRNS → IDAT → IEND), each stated at the `EvE` level for
+  the arm's guard expression, in the exact generated nesting.  The errors these
+  guards raise are codes 4–16 (see `NI_PNG_ERR_*` in `src/nanoimage_core.h`).
+
+  All of these are pure: the arms compare locals and loaded bytes, and only
+  `set` locals (no memory writes), so `EvE` is the right level.
+-/
+import Mathlib
+import NANO.C.Gen
+import NANO.C.Semantics
+import NANO.C.Logic
+import NANO.C.Lemmas
+import NANO.Png
+import NANO.C.Proofs.Core
+import NANO.C.Proofs.NiBmpDecode
+import NANO.C.Proofs.NiPngHeaderInv
+import NANO.C.Proofs.NiPngHeaderChunk
+
+set_option linter.unusedVariables false
+set_option linter.unusedSimpArgs false
+set_option maxRecDepth 10000000
+set_option maxHeartbeats 6000000
+
+namespace NANO.C.Proofs
+open NANO NANO.C
+
+/-! ### Arithmetic helpers for the PLTE / tRNS gates -/
+
+theorem png_bin_u32_mod (a b : Nat) (hb : b ≠ 0) :
+    evalBin .mod (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ b)
+      = .ok (.int ⟨32, false⟩ (a % b)) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, hb]
+
+theorem png_bin_u32_div (a b : Nat) (hb : b ≠ 0) :
+    evalBin .div (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ b)
+      = .ok (.int ⟨32, false⟩ (a / b)) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus, hb]
+
+theorem png_bin_u32_gt (a b : Nat) :
+    evalBin .gt (some ⟨32, false⟩) (.int ⟨32, false⟩ a) (.int ⟨32, false⟩ b)
+      = .ok (boolVal (a > b)) := by
+  simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus]
+
+/-! ### IHDR gates (codes 4–7) -/
+
+/-- Code 4: `saw_ihdr || clen != 13`. -/
+theorem png_ihdr_clen_gate {s : State} {clen saw : Nat} (hsaw : saw = 0 ∨ saw = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ saw))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) :
+    EvE Gen.prog s
+      (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13))))
+      (boolVal ((saw ≠ 0) || (clen ≠ 13))) :=
+  png_lor_evE (png_flag_evE hsaw l4) (png_u32_ne_lit_evE hclen l28)
+
+/-- Code 5: `width == 0 || height == 0`. -/
+theorem png_ihdr_dims_gate {s : State} {w h : Nat}
+    (l10 : s.locals 10 = some (.int ⟨32, false⟩ w))
+    (l11 : s.locals 11 = some (.int ⟨32, false⟩ h))
+    (hw : w < 4294967296) (hh : h < 4294967296) :
+    EvE Gen.prog s
+      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+            (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+      (boolVal (w = 0 || h = 0)) :=
+  png_lor_evE (png_u32_eq_lit_evE hw l10) (png_u32_eq_lit_evE hh l11)
+
+/-- Code 6: `bytes[18] != 0 || bytes[19] != 0` (compression/filter method). -/
+theorem png_ihdr_method_gate {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 20 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) :
+    EvE Gen.prog s
+      (.lor
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1)))
+          (.const (.int ⟨32, false⟩ 0))))
+      (boolVal (byteAt d (off + 18) ≠ 0 || byteAt d (off + 19) ≠ 0)) :=
+  png_lor_evE
+    (png_byte_ne_zero_evE (k := 18) hm (by omega) hlen l0 l3 (by omega))
+    (png_byte_ne_zero_evE (k := 19) hm (by omega) hlen l0 l3 (by omega))
+
+/-- Code 7: `bytes[20] != 0 && bytes[20] != 1` (interlace). -/
+theorem png_ihdr_interlace_gate {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 21 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) :
+    EvE Gen.prog s
+      (.land
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+          (.const (.int ⟨32, false⟩ 1))))
+      (boolVal (byteAt d (off + 20) ≠ 0 && byteAt d (off + 20) ≠ 1)) :=
+  png_land_evE
+    (png_byte_ne_zero_evE (k := 20) hm (by omega) hlen l0 l3 (by omega))
+    (png_byte_ne_lit_evE (k := 20) (lit := 1) hm (by omega) hlen l0 l3 (by omega) (by omega))
+
+/-! ### PLTE gates (codes 8–10) -/
+
+/-- Code 8: `!saw_ihdr || saw_plte || saw_idat || clen == 0 || clen % 3 != 0`. -/
+theorem png_plte_order_gate {s : State} {clen sihdr splte sidat : Nat}
+    (hihdr : sihdr = 0 ∨ sihdr = 1) (hplte : splte = 0 ∨ splte = 1)
+    (hidat : sidat = 0 ∨ sidat = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l5 : s.locals 5 = some (.int ⟨32, true⟩ splte))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) :
+    EvE Gen.prog s
+      (.lor (.lor (.lor (.lor
+        (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0)))
+        (.var 5)) (.var 7))
+        (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
+        (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))
+          (.const (.int ⟨32, false⟩ 0))))
+      (boolVal (sihdr = 0 || splte ≠ 0 || sidat ≠ 0 || clen = 0 || clen % 3 ≠ 0)) := by
+  have h4 : EvE Gen.prog s (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0)))
+      (boolVal (sihdr = 0)) := png_flag_eq_zero_evE hihdr l4
+  have h5 : EvE Gen.prog s (.var 5) (boolVal (splte ≠ 0)) := png_flag_evE hplte l5
+  have h7 : EvE Gen.prog s (.var 7) (boolVal (sidat ≠ 0)) := png_flag_evE hidat l7
+  have h0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))
+      (boolVal (clen = 0)) := png_u32_eq_lit_evE hclen l28
+  have hm : EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))
+        (.const (.int ⟨32, false⟩ 0)))
+      (boolVal (clen % 3 ≠ 0)) :=
+    EvE.bin (EvE.bin (EvE.var l28) (EvE.const _) (png_bin_u32_mod clen 3 (by omega)))
+      (EvE.const _) (bin_u32_ne (clen % 3) 0)
+  exact png_lor_evE (png_lor_evE (png_lor_evE (png_lor_evE h4 h5) h7) h0) hm
+
+/-- Code 9: `colorType != 2 && colorType != 3 && colorType != 6`. -/
+theorem png_plte_type_gate {s : State} {ct : Nat}
+    (l13 : s.locals 13 = some (.int ⟨32, false⟩ ct)) (hct : ct < 4294967296) :
+    EvE Gen.prog s
+      (.land (.land
+        (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2)))
+        (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))))
+        (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6))))
+      (boolVal (ct ≠ 2 && ct ≠ 3 && ct ≠ 6)) :=
+  png_land_evE
+    (png_land_evE (png_u32_ne_lit_evE hct l13) (png_u32_ne_lit_evE hct l13))
+    (png_u32_ne_lit_evE hct l13)
+
+/-- Code 10: `clen / 3 > 256`. -/
+theorem png_plte_size_gate {s : State} {clen : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen)) (hclen : clen < 4294967296) :
+    EvE Gen.prog s
+      (.bin .gt (some ⟨32, false⟩)
+        (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))
+        (.const (.int ⟨32, false⟩ 256)))
+      (boolVal (256 < clen / 3)) :=
+  EvE.bin (EvE.bin (EvE.var l28) (EvE.const _) (png_bin_u32_div clen 3 (by omega)))
+    (EvE.const _) (png_bin_u32_gt (clen / 3) 256)
+
+/-! ### CgBI gate (code 11) -/
+
+/-- Code 11: `saw_ihdr || is_cgbi`. -/
+theorem png_cgbi_gate {s : State} {sihdr scgbi : Nat}
+    (hihdr : sihdr = 0 ∨ sihdr = 1) (hcgbi : scgbi = 0 ∨ scgbi = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l9 : s.locals 9 = some (.int ⟨32, true⟩ scgbi)) :
+    EvE Gen.prog s (.lor (.var 4) (.var 9))
+      (boolVal (sihdr ≠ 0 || scgbi ≠ 0)) :=
+  png_lor_evE (png_flag_evE hihdr l4) (png_flag_evE hcgbi l9)
+
+/-! ### tRNS gates (codes 12–13) -/
+
+/-- Code 12: `!saw_ihdr || saw_trns || saw_idat`. -/
+theorem png_trns_order_gate {s : State} {sihdr strns sidat : Nat}
+    (hihdr : sihdr = 0 ∨ sihdr = 1) (htrns : strns = 0 ∨ strns = 1)
+    (hidat : sidat = 0 ∨ sidat = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l6 : s.locals 6 = some (.int ⟨32, true⟩ strns))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat)) :
+    EvE Gen.prog s
+      (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7))
+      (boolVal (sihdr = 0 || strns ≠ 0 || sidat ≠ 0)) := by
+  have h4 : EvE Gen.prog s (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0)))
+      (boolVal (sihdr = 0)) := png_flag_eq_zero_evE hihdr l4
+  exact png_lor_evE (png_lor_evE h4 (png_flag_evE htrns l6)) (png_flag_evE hidat l7)
+
+/-- Code 13: `colorType == 3 && (palEntries == 0 || clen > palEntries)`. -/
+theorem png_trns_size_gate {s : State} {ct pe clen : Nat}
+    (l13 : s.locals 13 = some (.int ⟨32, false⟩ ct))
+    (l16 : s.locals 16 = some (.int ⟨32, false⟩ pe))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hct : ct < 4294967296) (hpe : pe < 4294967296) (hclen : clen < 4294967296) :
+    EvE Gen.prog s
+      (.land
+        (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))
+        (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0)))
+              (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16))))
+      (boolVal (ct = 3 && (pe = 0 || pe < clen))) :=
+  png_land_evE (png_u32_eq_lit_evE hct l13)
+    (png_lor_evE (png_u32_eq_lit_evE hpe l16) (png_u32_gt_evE l28 l16))
+
+/-! ### IDAT gate (code 14) -/
+
+/-- Code 14: `saw_ihdr == 0`. -/
+theorem png_idat_order_gate {s : State} {sihdr : Nat} (hihdr : sihdr = 0 ∨ sihdr = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr)) :
+    EvE Gen.prog s (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0)))
+      (boolVal (sihdr = 0)) := png_flag_eq_zero_evE hihdr l4
+
+/-! ### IEND gate (code 16) -/
+
+/-- Code 16: `clen != 0`. -/
+theorem png_iend_gate {s : State} {clen : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen)) (hclen : clen < 4294967296) :
+    EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))
+      (boolVal (clen ≠ 0)) :=
+  png_u32_ne_lit_evE hclen l28
+
+end NANO.C.Proofs

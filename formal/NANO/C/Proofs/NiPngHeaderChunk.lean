@@ -249,4 +249,150 @@ theorem png_kind_evE {s : State} {bd off : Nat} {d : List UInt8}
   exact png_land4_evE (a := pngKindByte 4 b0) (b := pngKindByte 5 b1)
     (c := pngKindByte 6 b2) (d := pngKindByte 7 b3) e4 e5 e6 e7
 
+/-! ### Bool-level combinators (avoid `decide`/`Prop` friction) -/
+
+/-- `lor` of two Bool-valued `EvE`s. -/
+theorem png_lor_evE {s : State} {A B : Expr} {ba bb : Bool}
+    (hA : EvE Gen.prog s A (boolVal ba)) (hB : EvE Gen.prog s B (boolVal bb)) :
+    EvE Gen.prog s (.lor A B) (boolVal (ba || bb)) := by
+  cases ba
+  · exact EvE.lor_false hA (truthy_boolVal false) hB (truthy_boolVal bb)
+  · exact EvE.lor_true hA (truthy_boolVal true)
+
+/-- `land` of two Bool-valued `EvE`s. -/
+theorem png_land_evE {s : State} {A B : Expr} {ba bb : Bool}
+    (hA : EvE Gen.prog s A (boolVal ba)) (hB : EvE Gen.prog s B (boolVal bb)) :
+    EvE Gen.prog s (.land A B) (boolVal (ba && bb)) := by
+  cases ba
+  · exact EvE.land_false hA (truthy_boolVal false)
+  · exact EvE.land_true hA (truthy_boolVal true) hB (truthy_boolVal bb)
+
+/-- The generated `(i32)flag == 0` test, as `boolVal (flag = 0)`. -/
+theorem png_flag_eq_zero_evE {s : State} {i saw : Nat} (h : saw = 0 ∨ saw = 1)
+    (l : s.locals i = some (.int ⟨32, true⟩ saw)) :
+    EvE Gen.prog s (.bin .eq (some ⟨32, true⟩) (.var i) (.const (.int ⟨32, true⟩ 0)))
+      (boolVal (saw = 0)) := by
+  rcases h with h' | h'
+  · subst h'
+    exact EvE.bin (EvE.var l) (EvE.const _)
+      (by simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.toInt])
+  · subst h'
+    exact EvE.bin (EvE.var l) (EvE.const _)
+      (by simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.toInt])
+
+/-- A 0/1 flag local is `boolVal (saw ≠ 0)`.  The 0/1 fact is exactly what
+    `PngLocalsMatch` supplies for every `saw_*` field. -/
+theorem png_flag_evE {s : State} {i saw : Nat} (h : saw = 0 ∨ saw = 1)
+    (l : s.locals i = some (.int ⟨32, true⟩ saw)) :
+    EvE Gen.prog s (.var i) (boolVal (saw ≠ 0)) := by
+  have key : (.int ⟨32, true⟩ saw) = boolVal (saw ≠ 0) := by
+    rcases h with h' | h'
+    · subst h'; rfl
+    · subst h'; rfl
+  have hv : EvE Gen.prog s (.var i) (.int ⟨32, true⟩ saw) := EvE.var l
+  rw [key] at hv
+  exact hv
+
+/-- A u32 local compared to a literal, as `boolVal`. -/
+theorem png_u32_ne_lit_evE {s : State} {i x k : Nat} (hx : x < 4294967296)
+    (l : s.locals i = some (.int ⟨32, false⟩ x)) :
+    EvE Gen.prog s (.bin .ne (some ⟨32, false⟩) (.var i) (.const (.int ⟨32, false⟩ k)))
+      (boolVal (x ≠ k)) :=
+  EvE.bin (EvE.var l) (EvE.const _) (bin_u32_ne x k)
+
+/-- A u32 local equal to a literal, as `boolVal`. -/
+theorem png_u32_eq_lit_evE {s : State} {i x k : Nat} (hx : x < 4294967296)
+    (l : s.locals i = some (.int ⟨32, false⟩ x)) :
+    EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var i) (.const (.int ⟨32, false⟩ k)))
+      (boolVal (x = k)) :=
+  EvE.bin (EvE.var l) (EvE.const _) (bin_u32_eq x k)
+
+/-- A u64 local compared with `gt` to another u64 local. -/
+theorem png_u64_gt_evE {s : State} {i j x y : Nat}
+    (li : s.locals i = some (.int ⟨64, false⟩ x)) (lj : s.locals j = some (.int ⟨64, false⟩ y)) :
+    EvE Gen.prog s (.bin .gt (some ⟨64, false⟩) (.var i) (.var j)) (boolVal (y < x)) :=
+  EvE.bin (EvE.var li) (EvE.var lj) (bin_u64_gt x y)
+
+/-- The C byte compare `(u32)(u8)bytes[off + k] != 0` as an `EvE`. -/
+theorem png_byte_ne_zero_evE {s : State} {bd off k : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hk : off + k < d.length) (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk32 : k < 4294967296) :
+    EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)))
+        (.const (.int ⟨32, false⟩ 0)))
+      (boolVal (byteAt d (off + k) ≠ 0)) := by
+  have hkc : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))) (.int ⟨64, false⟩ k) :=
+    EvE.cast (EvE.const _) (u32_u64_cast k hk32)
+  have hix : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))))
+      (.int ⟨64, false⟩ (off + k)) :=
+    EvE.bin (EvE.var l3) hkc (bin_u64_add off k (by omega))
+  have hidx : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)
+      (.ptr bd (off + k)) := by
+    refine EvE.index (EvE.var l0) hix ?_
+    simp [ptrAddN, hm, Nat.le_of_lt hk]
+  have hload : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1))
+      (.int ⟨8, false⟩ (byteAt d (off + k))) :=
+    EvE.load hidx (load_byte_dyn s.mem bd d hm (off + k) hk)
+  have hcast : EvE Gen.prog s
+      (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)))
+      (.int ⟨32, false⟩ (byteAt d (off + k))) :=
+    EvE.cast hload (by simp [evalCast, IntTy.modulus])
+  exact EvE.bin hcast (EvE.const _) (by rw [bin_u32_ne])
+
+/-- The C byte compare `(u32)(u8)bytes[off + k] != lit` as an `EvE`. -/
+theorem png_byte_ne_lit_evE {s : State} {bd off k lit : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hk : off + k < d.length) (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk32 : k < 4294967296) (hlit : lit < 4294967296) :
+    EvE Gen.prog s
+      (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)))
+        (.const (.int ⟨32, false⟩ lit)))
+      (boolVal (byteAt d (off + k) ≠ lit)) := by
+  have hkc : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))) (.int ⟨64, false⟩ k) :=
+    EvE.cast (EvE.const _) (u32_u64_cast k hk32)
+  have hix : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))))
+      (.int ⟨64, false⟩ (off + k)) :=
+    EvE.bin (EvE.var l3) hkc (bin_u64_add off k (by omega))
+  have hidx : EvE Gen.prog s
+      (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)
+      (.ptr bd (off + k)) := by
+    refine EvE.index (EvE.var l0) hix ?_
+    simp [ptrAddN, hm, Nat.le_of_lt hk]
+  have hload : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1))
+      (.int ⟨8, false⟩ (byteAt d (off + k))) :=
+    EvE.load hidx (load_byte_dyn s.mem bd d hm (off + k) hk)
+  have hcast : EvE Gen.prog s
+      (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)))
+      (.int ⟨32, false⟩ (byteAt d (off + k))) :=
+    EvE.cast hload (by simp [evalCast, IntTy.modulus])
+  exact EvE.bin hcast (EvE.const _) (by rw [bin_u32_ne])
+
+/-- A u32 local compared with `gt` to another u32 local. -/
+theorem png_u32_gt_evE {s : State} {i j x y : Nat}
+    (li : s.locals i = some (.int ⟨32, false⟩ x)) (lj : s.locals j = some (.int ⟨32, false⟩ y)) :
+    EvE Gen.prog s (.bin .gt (some ⟨32, false⟩) (.var i) (.var j)) (boolVal (y < x)) :=
+  EvE.bin (EvE.var li) (EvE.var lj)
+    (by simp [evalBin, evalBinInt, binInt, intOf, isPtr, IntTy.modulus])
+
+/-- The C local-vs-zero flag compare `(u32)local != 0` as an `EvE`. -/
+theorem png_u32_ne_zero_evE {s : State} {i x : Nat} (hx : x < 4294967296)
+    (l : s.locals i = some (.int ⟨32, false⟩ x)) :
+    EvE Gen.prog s (.bin .ne (some ⟨32, false⟩) (.var i) (.const (.int ⟨32, false⟩ 0)))
+      (boolVal (x ≠ 0)) :=
+  EvE.bin (EvE.var l) (EvE.const _) (bin_u32_ne x 0)
+
 end NANO.C.Proofs
