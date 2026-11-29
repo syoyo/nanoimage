@@ -395,4 +395,60 @@ theorem png_u32_ne_zero_evE {s : State} {i x : Nat} (hx : x < 4294967296)
       (boolVal (x ≠ 0)) :=
   EvE.bin (EvE.var l) (EvE.const _) (bin_u32_ne x 0)
 
+/-- `local[dst] := ni_read_u32be(&bytes[off + k])`. -/
+theorem png_load_u32be_set {s : State} {bd off dst k : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + k + 4 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) (hk32 : k < 4294967296) :
+    ExS Gen.prog s
+      (.call (some dst) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)])
+      .normal { s with locals := s.locals.upd dst (.int ⟨32, false⟩ (rd32be d (off + k))) } := by
+  have hkc : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))) (.int ⟨64, false⟩ k) :=
+    EvE.cast (EvE.const _) (u32_u64_cast k hk32)
+  have hix : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))))
+      (.int ⟨64, false⟩ (off + k)) :=
+    EvE.bin (EvE.var l3) hkc (bin_u64_add off k (by omega))
+  have hidx : EvE Gen.prog s (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3)
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1) (.ptr bd (off + k)) := by
+    refine EvE.index (EvE.var l0) hix ?_
+    simp [ptrAddN, hm, Nat.le_of_lt (by omega : off + k < d.length)]
+  have hargs : EvArgs Gen.prog s
+      [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1)]
+      [.ptr bd (off + k)] :=
+    EvArgs.cons hidx EvArgs.nil
+  have hbody := ni_read_u32be_exs s.mem bd d hm (off + k) ho hlen s.ro
+  exact ExS.call_dst (d := dst) (s' := ⟨frameLocals [0] [.ptr bd (off + k)], s.mem, s.ro⟩)
+    hargs (show Gen.prog 4 = some Gen.ni_read_u32be from rfl)
+    (show Gen.ni_read_u32be.params.length = 1 from rfl) hbody
+
+/-- `local[dst] := (u32)(u8)bytes[off + k]`. -/
+theorem png_load_byte_set {s : State} {bd off dst k : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hk : off + k < d.length) (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) (hk32 : k < 4294967296) :
+    ExS Gen.prog s
+      (.set dst (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1))))
+      .normal { s with locals := s.locals.upd dst (.int ⟨32, false⟩ (byteAt d (off + k))) } := by
+  have hkc : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))) (.int ⟨64, false⟩ k) :=
+    EvE.cast (EvE.const _) (u32_u64_cast k hk32)
+  have hix : EvE Gen.prog s
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k))))
+      (.int ⟨64, false⟩ (off + k)) :=
+    EvE.bin (EvE.var l3) hkc (bin_u64_add off k (by omega))
+  have hidx : EvE Gen.prog s (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3)
+      (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1) (.ptr bd (off + k)) := by
+    refine EvE.index (EvE.var l0) hix ?_
+    simp [ptrAddN, hm, Nat.le_of_lt hk]
+  have hload : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ k)))) 1))
+      (.int ⟨8, false⟩ (byteAt d (off + k))) :=
+    EvE.load hidx (load_byte_dyn s.mem bd d hm (off + k) hk)
+  exact ExS.set
+    (EvE.cast hload (by simp [evalCast, IntTy.modulus]))
+
 end NANO.C.Proofs

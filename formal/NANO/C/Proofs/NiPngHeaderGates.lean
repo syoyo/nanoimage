@@ -223,4 +223,58 @@ theorem png_iend_gate {s : State} {clen : Nat}
       (boolVal (clen ≠ 0)) :=
   png_u32_ne_lit_evE hclen l28
 
+/-- IHDR arm body: the five stores and the `saw_ihdr` flag.
+    The gates (codes 4–7) are discharged by the spec's success hypothesis, so
+    this is the pure store sequence of the arm. -/
+theorem png_ihdr_body_exs {s : State} {bd off clen : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (ho : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) (hclen13 : clen = 13) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.call (some 10) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1)])
+        (.seq (.call (some 11) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12)))) 1)])
+          (.seq (.set 12 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 16)))) 1))))
+            (.seq (.set 13 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 17)))) 1))))
+              (.seq (.set 14 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))))
+                (.set 4 (.const (.int ⟨32, true⟩ 1))))))))
+      .normal s' ∧
+      s'.locals 10 = some (.int ⟨32, false⟩ (rd32be d (off + 8))) ∧
+      s'.locals 11 = some (.int ⟨32, false⟩ (rd32be d (off + 12))) ∧
+      s'.locals 12 = some (.int ⟨32, false⟩ (byteAt d (off + 16))) ∧
+      s'.locals 13 = some (.int ⟨32, false⟩ (byteAt d (off + 17))) ∧
+      s'.locals 14 = some (.int ⟨32, false⟩ (byteAt d (off + 20))) ∧
+      s'.locals 4 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
+  let s1 : State := { s with locals := s.locals.upd 10 (.int ⟨32, false⟩ (rd32be d (off + 8))) }
+  have hm1 : s1.mem bd = some d := by simpa [s1] using hm
+  have l0_1 : s1.locals 0 = some (.ptr bd 0) := by simpa [s1, Locals.upd_ne] using l0
+  have l3_1 : s1.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [s1, Locals.upd_ne] using l3
+  have hh := png_load_u32be_set (dst := 11) (k := 12) hm1 (by omega) hlen l0_1 l3_1 (by omega)
+  let s2 : State := { s1 with locals := s1.locals.upd 11 (.int ⟨32, false⟩ (rd32be d (off + 12))) }
+  have hm2 : s2.mem bd = some d := by simpa [s2] using hm1
+  have l0_2 : s2.locals 0 = some (.ptr bd 0) := by simpa [s2, Locals.upd_ne] using l0_1
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [s2, Locals.upd_ne] using l3_1
+  have h12 := png_load_byte_set (dst := 12) (k := 16) hm2 (by omega) hlen l0_2 l3_2 (by omega)
+  let s3 : State := { s2 with locals := s2.locals.upd 12 (.int ⟨32, false⟩ (byteAt d (off + 16))) }
+  have hm3 : s3.mem bd = some d := by simpa [s3] using hm2
+  have l0_3 : s3.locals 0 = some (.ptr bd 0) := by simpa [s3, Locals.upd_ne] using l0_2
+  have l3_3 : s3.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [s3, Locals.upd_ne] using l3_2
+  have h13 := png_load_byte_set (dst := 13) (k := 17) hm3 (by omega) hlen l0_3 l3_3 (by omega)
+  let s4 : State := { s3 with locals := s3.locals.upd 13 (.int ⟨32, false⟩ (byteAt d (off + 17))) }
+  have hm4 : s4.mem bd = some d := by simpa [s4] using hm3
+  have l0_4 : s4.locals 0 = some (.ptr bd 0) := by simpa [s4, Locals.upd_ne] using l0_3
+  have l3_4 : s4.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [s4, Locals.upd_ne] using l3_3
+  have h14 := png_load_byte_set (dst := 14) (k := 20) hm4 (by omega) hlen l0_4 l3_4 (by omega)
+  let s5 : State := { s4 with locals := s4.locals.upd 14 (.int ⟨32, false⟩ (byteAt d (off + 20))) }
+  have h4 : ExS Gen.prog s5 (.set 4 (.const (.int ⟨32, true⟩ 1))) .normal
+      { s5 with locals := s5.locals.upd 4 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
+  let s6 : State := { s5 with locals := s5.locals.upd 4 (.int ⟨32, true⟩ 1) }
+  refine ⟨s6, ExS.seq hw (ExS.seq hh (ExS.seq h12 (ExS.seq h13 (ExS.seq h14 h4)))),
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp [s6, s5, s4, s3, s2, s1]
+
 end NANO.C.Proofs
