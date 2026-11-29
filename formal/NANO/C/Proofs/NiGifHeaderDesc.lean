@@ -2329,4 +2329,110 @@ theorem ni_gif_ext_sub_exs
     h3', h15', hmem', hro'⟩
 
 
+
+theorem ni_gif_loop_gce_step_exs
+    (bd size off : Nat) (d : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hlt : off < size) (hlt2 : off + 1 < size) (hsize : size ≤ d.length)
+    (hintro : byteAt d off = 0x21)
+    (hlabel : byteAt d (off + 1) = 0xf9)
+    (h4 : byteAt d (off + 2) = 4)
+    (h7 : off + 1 + 7 ≤ size) (h0 : byteAt d (off + 7) = 0)
+    (hro : s.ro = false) :
+    ∃ s', ExS Gen.prog s gifLoopBodyStmt .cont s' ∧
+      s'.locals 3 = some (.int ⟨64, false⟩ (off + 8)) ∧
+      s'.locals 6 = some (.int ⟨8, false⟩ (byteAt d (off + 6))) ∧
+      s'.locals 7 = some (.int ⟨32, true⟩
+        (if (byteAt d (off + 3)) &&& 1 ≠ 0 then 1 else 0)) ∧
+      s'.mem = s.mem ∧ s'.ro = false := by
+  obtain ⟨s2, hhead, hl3_2, hl13_2, hmem2, hro2, hframe, hcps⟩ :=
+    ni_gif_head_pre_exs bd size off d s hmemBd hd hl0 hl1 hl3 hlt hsize hintro hro
+  have hl0_2 : s2.locals 0 = some (.ptr bd 0) := hframe 0 (.ptr bd 0) (by decide) (by decide) hl0
+  have hl1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) :=
+    hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1
+  have hmemBd2 : s2.mem bd = some d := by rw [hmem2]; exact hmemBd
+  have h4' : byteAt d ((off + 1) + 1) = 4 := by
+    simpa [(by omega : off + 1 + 1 = off + 2)] using h4
+  have h7' : (off + 1) + 1 + 6 ≤ size := by
+    simpa [(by omega : off + 1 + 1 + 6 = off + 8)] using h7
+  have h0' : byteAt d ((off + 1) + 6) = 0 := by
+    simpa [(by omega : off + 1 + 6 = off + 7)] using h0
+  obtain ⟨s3, hbranch, h3', h6', h7b, hmem3, hro3⟩ :=
+    ni_gif_ext_gce_exs bd size (off + 1) d s2 hmemBd2 hd hl0_2 hl1_2 hl3_2 hlt2 hsize
+      hlabel h4' h7' h0' hro2
+  have hc13 : EvE Gen.prog s2 (.cast ⟨32, false⟩ (.var 13)) (.int ⟨32, false⟩ 0x21) :=
+    EvE.cast (EvE.var hl13_2) (by
+      have h : 0x21 < 4294967296 := by omega
+      simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt h])
+  have heq : EvE Gen.prog s2
+      (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13)) (.const (.int ⟨32, false⟩ 33)))
+      (boolVal true) :=
+    EvE.bin hc13 (EvE.const _) (by
+      rw [bin_u32_eq]; simp [boolVal, IntTy.i32, decide_eq_true (by decide : 0x21 = 33)])
+  dsimp [gifExtBranch] at hbranch
+  have hite : ExS Gen.prog s2
+      (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13))
+        (.const (.int ⟨32, false⟩ 33))) gifExtBranch .skip) .cont s3 :=
+    ExS.ite heq (truthy_boolVal true) hbranch
+  dsimp [gifExtBranch] at hite
+  have hhead3 := hcps _ .cont s3 hite
+  have hbody : ExS Gen.prog s gifLoopBodyStmt .cont s3 := by
+    simpa [gifLoopBodyStmt, gifLoopTail, gifLoopHead, gifHeadPre, seqPush]
+      using ExS.seq_cont hhead3
+  exact ⟨s3, hbody,
+    by simpa [(by omega : off + 1 + 7 = off + 8)] using h3',
+    by simpa [(by omega : off + 1 + 5 = off + 6)] using h6',
+    by simpa [(by omega : off + 1 + 2 = off + 3)] using h7b,
+    by rw [hmem3, hmem2], hro3⟩
+
+
+theorem ni_gif_loop_sub_step_exs
+    (bd size off o : Nat) (d : List UInt8) (s : State)
+    (hmemBd : s.mem bd = some d) (hd : d.length < 18446744073709551616)
+    (hl0 : s.locals 0 = some (.ptr bd 0))
+    (hl1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hl3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hlt : off < size) (hlt2 : off + 1 < size) (hsize : size ≤ d.length)
+    (hintro : byteAt d off = 0x21)
+    (hne : byteAt d (off + 1) ≠ 0xf9)
+    (hskip : gifSkipSubblocks size d size (off + 2) = some o)
+    (hro : s.ro = false) :
+    ∃ s', ExS Gen.prog s gifLoopBodyStmt .cont s' ∧
+      s'.locals 3 = some (.int ⟨64, false⟩ o) ∧
+      s'.locals 15 = some (.int ⟨32, true⟩ 1) ∧
+      s'.mem = s.mem ∧ s'.ro = false := by
+  obtain ⟨s2, hhead, hl3_2, hl13_2, hmem2, hro2, hframe, hcps⟩ :=
+    ni_gif_head_pre_exs bd size off d s hmemBd hd hl0 hl1 hl3 hlt hsize hintro hro
+  have hl0_2 : s2.locals 0 = some (.ptr bd 0) := hframe 0 (.ptr bd 0) (by decide) (by decide) hl0
+  have hl1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) :=
+    hframe 1 (.int ⟨64, false⟩ size) (by decide) (by decide) hl1
+  have hmemBd2 : s2.mem bd = some d := by rw [hmem2]; exact hmemBd
+  obtain ⟨s3, hbranch, h3', h15', hmem3, hro3⟩ :=
+    ni_gif_ext_sub_exs bd size (off + 1) o d s2 hmemBd2 hd hl0_2 hl1_2 hl3_2 hlt2 hsize
+      (by simpa [(by omega : off + 1 = off + 1)] using hne)
+      (by simpa [(by omega : off + 1 + 1 = off + 2)] using hskip) hro2
+  have hc13 : EvE Gen.prog s2 (.cast ⟨32, false⟩ (.var 13)) (.int ⟨32, false⟩ 0x21) :=
+    EvE.cast (EvE.var hl13_2) (by
+      have h : 0x21 < 4294967296 := by omega
+      simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt h])
+  have heq : EvE Gen.prog s2
+      (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13)) (.const (.int ⟨32, false⟩ 33)))
+      (boolVal true) :=
+    EvE.bin hc13 (EvE.const _) (by
+      rw [bin_u32_eq]; simp [boolVal, IntTy.i32, decide_eq_true (by decide : 0x21 = 33)])
+  dsimp [gifExtBranch] at hbranch
+  have hite : ExS Gen.prog s2
+      (.ite (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 13))
+        (.const (.int ⟨32, false⟩ 33))) gifExtBranch .skip) .cont s3 :=
+    ExS.ite heq (truthy_boolVal true) hbranch
+  dsimp [gifExtBranch] at hite
+  have hhead3 := hcps _ .cont s3 hite
+  have hbody : ExS Gen.prog s gifLoopBodyStmt .cont s3 := by
+    simpa [gifLoopBodyStmt, gifLoopTail, gifLoopHead, gifHeadPre, seqPush]
+      using ExS.seq_cont hhead3
+  exact ⟨s3, hbody, h3', h15', by rw [hmem3, hmem2], hro3⟩
+
 end NANO.C.Proofs
