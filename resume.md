@@ -149,36 +149,47 @@ Remaining steps:
 
 ### PNG M4 progress (newest checkpoint)
 
-Landed since the last hand-off (`0098cdd` and the four commits before it):
+Proven so far (all `sorry`-free, tree green):
 
-- Chunk-dispatch **gate expressions** (`NiPngHeaderGates.lean`): every arm's
-  guard as `EvE` — IHDR 4–7, PLTE 8–10, CgBI 11, tRNS 12–13, IDAT 14, IEND 16.
-- **All six arm bodies** (`png_{ihdr,plte,cgbi,trns,idat,iend}_body_exs`) as
-  `ExS`, each stating the resulting local values.
-- `png_kind_bridge`: the C 4-byte kind test ≡ the spec's
-  `(d.drop (off+4)).take 4 = [...]` equality (via `take4_eq_lit`).
-- Supporting: `png_load_u32be_set`, `png_load_byte_set`, the Bool-level
-  combinators (`png_lor_evE`, `png_land_evE`, `png_flag_evE`, …).
+- **Chunk-dispatch gate expressions** (`NiPngHeaderGates.lean`): every arm's
+  guard as `EvE`, in the exact generated nesting (IHDR 4–7, PLTE 8–10,
+  CgBI 11, tRNS 12–13, IDAT 14, IEND 16).
+- **`pngStep` per kind** (`NiPngHeaderStep.lean`): `pngStep_XXX` reduces the
+  spec on each concrete chunk kind to its gate chain. Proof shape:
+  `unfold pngStep`, one `simp only [throw, …, Except.bind, …]` plus the kind
+  pairwise-distinctness lemmas, then one `by_cases` per gate. **Do not** drive
+  this with `repeat' (first | rfl | split …)` — kernel recursion, and
+  `maxRecDepth` does not help.
+- **Chunk head**: `png_head_trunc` (`clen`, `total`, truncation→2) and
+  `png_crc_gate_evE` (the CRC compare, first consumer of
+  `ni_png_crc32_at_exs`).
+- **All six arm steps** in generated order: `png_{ihdr,plte,cgbi,trns,idat,iend}_arm_exs`.
+  Note the generator *interleaves* the IHDR gates with the loads (gate 4,
+  reads 10/11, stores 12/13, gates 5–7, stores 14 + flag); the other five arms
+  have their gates grouped before the stores.
 
-**Next step is the `pngStep` correspondence**, and it has a specific obstacle
-worth knowing about: `pngStep` desugars to a nested `do`/`Except.bind` chain
-that is expensive for the kernel to reduce. Two things work:
+Remaining in M4:
 
-1. The *statement* `pngStep d ⟨cIHDR, …⟩ st = <gate chain>` elaborates fine.
-2. `unfold pngStep; simp only [ite_true, throw, throwThe, MonadExceptOf.throw,
-   Except.bind, bind, pure, Except.pure]` followed by nested `split` does
-   unfold it to plain `if`s. What remains is only the field-offset mismatch:
-   `pngStep` reads `dataOff + 10` etc. (i.e. `off + 8 + 10`), while the arm
-   bodies use `off + 16`. Bridge with explicit arithmetic
-   (`show … ; omega`) or by stating the arm lemmas at `dataOff`-relative
-   offsets from the start.
+1. **Loop induction** over `pngHeaderLoop` fuel. Invariant: `PngLocalsMatch
+   off st s` (already defined) + `PngRanges st` + `s.mem = m` + `s.ro = false`.
+   Exits: guard-false `.ok st`, truncation `.error 2`, CRC `.error 3`,
+   IEND `.ok st'`. Per iteration dispatch on which arm the chunk kind selects
+   (use `png_kind_bridge` to turn the C byte test into the spec kind test),
+   run that arm's `_arm_exs`, then recurse at `off + total`.
+   `PngLocalsMatch` transfer through an arm: see the pattern in
+   `pngMatch_of_eq` (locals ≥ 20 are unconstrained).
+2. **Prologue + epilogue** (`NiPngHeaderTop.lean`): null/signature→1,
+   missing→17, `pngBaseChannels` matrix 18–25, geometry
+   (`bpp`/`bpf`/`out_ch`/`osb`/`output_size`/`row_bytes`), the 7-pass Adam7
+   word-size loop via `ni_png_pass_size_exs`, then the 16 stores into
+   `pngInfoBlock`. Final theorem mirroring `ni_gif_header_ok_exs`.
 
-Do **not** use `repeat' (first | rfl | split | …)`: it recurses past the kernel
-limit (`maxRecDepth` does not help — the recursion is in the reduction, not the
-tactic). Bound the `split` nesting explicitly.
-
-After the correspondence: the loop induction over `pngHeaderLoop` fuel, then
-the prologue/epilogue and `ni_png_header_exs`.
+Tactic notes that saved time here:
+- `decide`-instance rewrites on `boolVal (decide …)` are fragile; prefer
+  `by_cases` over the underlying Prop and `simp [h]`, or exhaustive
+  `by_cases` on the 0/1 flags.
+- `¬ (a ∨ b ∨ c)`-style hypotheses over `Bool = true` disjunctions: prove the
+  `= false` form by `by_cases` on each component, not by `tauto`/`simp only`.
 
 ## Milestones (full details in the approved plan)
 
