@@ -196,53 +196,46 @@ chunk-kind-rewritten list to keep the kernel happy.
 
 ## PNG M4: current position
 
-Everything below is proven and `sorry`-free; tree and all gates green.
+`make verify` green throughout. Everything below is proven, `sorry`-free.
 
-**Named loop body.** The 11 KB generated body is now a `def`:
+**Named everything.** The 11 KB generated body is `pngBody` (six pieces
+`pngB28/29/Trunc/Crc/Dispatch/Adv`), the six dispatch arms are
+`png{Ihdr,Plte,Cgbi,Trns,Idat,Iend}Arm`, and the dispatch suffix chains are
+`pngD{Plte,Cgbi,Trns,Idat,Iend}`. `pngLoop0_eq_loop` ties it to the generated
+`ni_png_header_loop0`. **Always work through these names**, never re-type the
+literal — see the bugs below.
 
-```
-pngLoopBody = .loop (.ite <guard> pngBody .brk) .skip
-pngBody     = .seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc
-                (.seq pngBDispatch pngBAdv))))
-```
+**Proven:**
+- `pngStep_XXX` for all six kinds; all six `png_XXX_arm_exs` (with frame
+  facts) stated against the arm defs.
+- `kindtest_false_of_ne` / `kindtest_true_of_eq`; `pngBDispatch_XXX_exS` for
+  all six kinds (the dispatch runs the matching arm).
+- Body pieces `pngB28_29_exS`, `pngBTrunc_exS/_ret`, `pngBCrc_exS`.
+- **Two complete iterations**: `pngBody_ihdr_exS`, `pngBody_plte_exS`,
+  each carrying `PngLocalsMatch` for the spec state and advancing `off`.
+  Rebuilders: `pngIhdrMatch`, `pngPlteMatch`, `pngAdvanceMatch`.
 
-with `pngLoop0_eq_loop : ni_png_header_loop0 = pngLoopBody`. **Always work
-against `pngBody`, never the raw literal** — two token-identical literals
-still failed `exact` in earlier attempts; the named def removes that class of
-problem entirely.
+**Bugs caught by insisting that arm statements equal the generated code:**
+1. IHDR inner gates were `.skip` where the generator returns 5/6/7.
+2. PLTE and tRNS arm literals were left-grouped (`.seq (.seq g8 …) …`) where
+   the generator emits right-nested (`.seq g8 (.seq g9 …)`).
+Both fixed; CgBI/IDAT verified token-identical to their defs.
 
-**One iteration, proven:** `pngBody_ihdr_exS` — head pieces, dispatch taking
-IHDR, arm, advance, carrying `PngLocalsMatch forward. Types are in
-`pngIhdrSt`/`pngPlteSt`/…, match rebuilders are `pngIhdrMatch` and
-`pngAdvanceMatch`.
+**Remaining (mechanical, PLTE is the template):**
+1. `pngBody_cgbi_exS`, `pngBody_trns_exS`, `pngBody_idat_exS` — copy PLTE's
+   shape (CgBI/IDAT have one gate+one/two stores; tRNS is like PLTE).
+2. `pngBody_iend_exS` — the terminator: outcome `.brk` not `.normal`, linked
+   to `pngHeaderLoop_iend`.
+3. Fuel induction over `pngHeaderLoop`, composing iterations with
+   `ExS.loop_next`/`loop_ret` and picking the path with
+   `pngHeaderLoop.{err,cont,iend}`.
+4. Prologue (null/sig/missing/baseChannels/geometry/Adam7) and the 16-store
+   epilogue into `pngInfoBlock`; then `ni_png_header_exs`.
 
-**Also proven per arm:** gate expressions, `pngStep_XXX`, arm bodies with
-frame facts, `pngStep` decomposition (`pngHeaderLoop_{err,cont,iend}`),
-`png_head_ok_exS`, `png_dispatch_ihdr`, `kindtest_false_of_ne`.
-
-**What remains (mechanical, same template):**
-
-1. The other five iterations: `pngBody_{plte,cgbi,trns,idat,iend}_exS`.
-   Each needs (a) that arm's frame fact (like the IHDR arm's — currently only
-   IHDR has one), (b) a `pngBDispatch_XXX_exS`, (c) a `<kind>Match` rebuild
-   analogue of `pngIhdrMatch`. IHDR is the worst case (interleaved gates);
-   the others group gates before stores, so they should be shorter.
-2. The IEND iteration terminates the walk rather than recursing, so it is a
-   `pngBody_iend_exS` returning `.brk`-through-`.normal`, plus the
-   `pngHeaderLoop_iend` spec link.
-3. Fuel induction composing the iterations with `ExS.loop_next`/`loop_ret`,
-   using `pngHeaderLoop.{err,cont,iend}` to pick the path.
-4. Prologue (null/sig/missing/`pngBaseChannels`/geometry/Adam7) and the 16-store
-   epilogue into `pngInfoBlock`, then `ni_png_header_exs`.
-
-**Tactic notes that mattered:**
-- `Locals.upd` goals: `simp only [s2, s1, Locals.upd]` then `by_cases` on the
-  index; `Locals.upd_ne` needs `k ≠ i` in the right direction (`¬k = i`, not
-  `k ≠ i` after `intro`).
-- Frame facts must exclude the loop-internal locals 28/29 explicitly when
-  composing from the pre-loop state (`s.locals 28` is unconstrained there).
-- State facts like `s7.mem = s.mem` and `s7.ro = false` need `show … ; unfold`;
-  plain `simp` does not close them.
+**Tactic traps:**
+- Frame facts must exclude 28/29 when composing from the pre-loop state.
+- `Locals.upd` goals: `simp only [s2, s1, Locals.upd]` then `by_cases`.
+- State facts (`s7.mem = s.mem`, `s7.ro = false`) need `show … ; unfold`.
 
 ## Milestones (full details in the approved plan)
 
