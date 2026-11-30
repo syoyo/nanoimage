@@ -299,6 +299,19 @@ theorem png_crc_gate_evE {s : State} {bd off clen : Nat} {d : List UInt8}
         exact hbodyR)
   exact EvE.bin hcrc hr (by rw [bin_u32_ne])
 
+/-- The IHDR dispatch branch as a named `Stmt`: the generated taken-branch of
+    the first `.ite` in the chunk dispatch. -/
+def pngIhdrArm : Stmt :=
+  (.seq (.call (some 10) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1)])
+        (.seq (.call (some 11) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12)))) 1)])
+          (.seq (.set 12 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 16)))) 1))))
+            (.seq (.set 13 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 17)))) 1))))
+              (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip)
+                (.seq (.ite (.lor (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 6)))) .skip)
+                  (.seq (.ite (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 1)))) (.ret (some (.const (.int ⟨32, true⟩ 7)))) .skip)
+                    (.seq (.set 14 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))))
+                      (.set 4 (.const (.int ⟨32, true⟩ 1)))))))))))
+
 /-- The IHDR arm, in the exact interleaved order the generator emits
     (gate 4, loads 10/11, stores 12/13, gates 5–7, stores 14 and the flag). -/
 theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
@@ -310,16 +323,7 @@ theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
     (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
     (hinter : ¬ (byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1)) :
     ∃ s', ExS Gen.prog s
-      (.seq (.call (some 10) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1)])
-        (.seq (.call (some 11) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12)))) 1)])
-          (.seq (.set 12 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 16)))) 1))))
-            (.seq (.set 13 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 17)))) 1))))
-              (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip)
-                (.seq (.ite (.lor (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 6)))) .skip)
-                  (.seq (.ite (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 1)))) (.ret (some (.const (.int ⟨32, true⟩ 7)))) .skip)
-                    (.seq (.set 14 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))))
-                      (.set 4 (.const (.int ⟨32, true⟩ 1)))))))))))
-      .normal s' ∧
+      pngIhdrArm .normal s' ∧
       s'.locals 10 = some (.int ⟨32, false⟩ (rd32be d (off + 8))) ∧
       s'.locals 11 = some (.int ⟨32, false⟩ (rd32be d (off + 12))) ∧
       s'.locals 12 = some (.int ⟨32, false⟩ (byteAt d (off + 16))) ∧
@@ -327,6 +331,7 @@ theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
       s'.locals 14 = some (.int ⟨32, false⟩ (byteAt d (off + 20))) ∧
       s'.locals 4 = some (.int ⟨32, true⟩ 1) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngIhdrArm
   have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
   let t1 : State := { s with locals := s.locals.upd 10 (.int ⟨32, false⟩ (rd32be d (off + 8))) }
   have hm1 : t1.mem bd = some d := by simpa [t1] using hm
@@ -872,5 +877,25 @@ theorem png_ihdr_gate4_exS {s : State} {clen saw : Nat}
     rw [hbf] at h
     exact h
   exact ExS.ite hgate (truthy_boolVal false) ExS.skip
+
+
+
+/-- The full IHDR dispatch branch: gate 4 (false), then `pngIhdrArm`. -/
+theorem png_ihdr_dispatch_exs {s : State} {bd off clen : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (ho : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ 0))
+    (hclen : clen < 4294967296) (hclen13 : clen = 13)
+    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
+    (hinter : ¬ (byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1)) :
+    ∃ s', ExS Gen.prog s
+      (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) .skip .skip)
+        pngIhdrArm) .normal s' := by
+  obtain ⟨s1, harm, _⟩ := png_ihdr_arm_exs hm hlen ho l0 l3 hdimW hdimH hmeth hinter
+  exact ⟨s1, ExS.seq (png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4 l28 hclen hclen13) harm⟩
 
 end NANO.C.Proofs
