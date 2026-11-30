@@ -1034,4 +1034,35 @@ theorem pngBCrc_exS {s : State} {bd off : Nat} {d : List UInt8}
     · exact absurd hc' (by simpa [bne_iff_ne] using hbf)] at hc
   exact ExS.ite hc (truthy_boolVal false) ExS.skip
 
+/-- If the chunk kind is not the literal quadruple, its kind test is false. -/
+theorem kindtest_false_of_ne {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (b0 b1 b2 b3 : Nat) (h0 : b0 < 256) (h1 : b1 < 256) (h2 : b2 < 256) (h3 : b3 < 256)
+    (hne : ((d.drop (off + 4)).take 4) ≠ ([Nat.toUInt8 b0, Nat.toUInt8 b1, Nat.toUInt8 b2, Nat.toUInt8 b3] : List UInt8)) :
+    EvE Gen.prog s (pngKindTest b0 b1 b2 b3) (boolVal false) := by
+  have h := png_kind_bridge hm ho hlen l0 l3 b0 b1 b2 b3 h0 h1 h2 h3
+  rw [show decide ((d.drop (off + 4)).take 4 = [Nat.toUInt8 b0, Nat.toUInt8 b1, Nat.toUInt8 b2, Nat.toUInt8 b3]) = false from by
+    by_cases hc : ((d.drop (off + 4)).take 4) = [Nat.toUInt8 b0, Nat.toUInt8 b1, Nat.toUInt8 b2, Nat.toUInt8 b3]
+    · exact absurd hc hne
+    · simp [hc]] at h
+  exact h
+
+/-- The dispatch takes the IHDR branch when the chunk kind is IHDR. -/
+theorem pngBDispatch_ihdr_exS {s : State} {bd off clen : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cIHDR)
+    (hbody : ExS Gen.prog s (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip) pngIhdrArm) r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have hkE : EvE Gen.prog s (pngKindTest 73 72 68 82) (boolVal true) :=
+    png_dispatch_ihdr hm ho hlen l0 l3 hk
+  rw [show pngBDispatch = .ite (pngKindTest 73 72 68 82)
+      (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip) pngIhdrArm) _ from rfl]
+  exact ExS.ite hkE (truthy_boolVal true) hbody
+
 end NANO.C.Proofs
