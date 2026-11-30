@@ -915,4 +915,123 @@ theorem pngLoop0_eq :
   unfold pngBody
   rfl
 
+/-- Loop-body piece: `set 28 := ni_read_u32be(&bytes[off])`. -/
+def pngB28 : Stmt :=
+  (.set 28 (.call 4 [(.index (.var 0) (.var 3) 1)]))
+
+/-- Loop-body piece: `set 29 := 8 + clen + 4`. -/
+def pngB29 : Stmt :=
+  (.set 29 (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.cast ⟨64, false⟩ (.var 28))) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))))
+
+/-- Loop-body piece: truncation gate (code 2). -/
+def pngBTrunc : Stmt :=
+  (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 2)))) .skip)
+
+/-- Loop-body piece: CRC gate (code 3). -/
+def pngBCrc : Stmt :=
+  (.ite (.bin .ne (some ⟨32, false⟩) (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1) , (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))]) (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)])) (.ret (some (.const (.int ⟨32, true⟩ 3)))) .skip)
+
+/-- Loop-body piece: the six-way kind dispatch. -/
+def pngBDispatch : Stmt :=
+  (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 73))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 72)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 68)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 82)))) (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip) (.seq (.call (some 10) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) 1)]) (.seq (.call (some 11) 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12)))) 1)]) (.seq (.set 12 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 16)))) 1)))) (.seq (.set 13 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 17)))) 1)))) (.seq (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) (.seq (.ite (.lor (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 6)))) .skip) (.seq (.ite (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 0))) (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))) (.const (.int ⟨32, false⟩ 1)))) (.ret (some (.const (.int ⟨32, true⟩ 7)))) .skip) (.seq (.set 14 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))) (.set 4 (.const (.int ⟨32, true⟩ 1)))))))))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 80))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 76)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 84)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 69)))) (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7)) (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))) (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))) (.set 5 (.const (.int ⟨32, true⟩ 1)))))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 67))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 103)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 66)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 73)))) (.seq (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) (.set 9 (.const (.int ⟨32, true⟩ 1)))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 116))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 82)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 78)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 83)))) (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip) (.seq (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))) (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip) (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1))))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 73))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 68)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 65)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 84)))) (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip) (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28)))))) (.set 7 (.const (.int ⟨32, true⟩ 1))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 73))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 69)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 78)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 68)))) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip) (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk)) .skip))))))
+
+/-- Loop-body piece: `set 3 := off + total`. -/
+def pngBAdv : Stmt :=
+  (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 3)) (.cast ⟨64, false⟩ (.var 29)))))
+
+/-- The loop body is the six named pieces, right-nested. -/
+theorem pngBody_eq :
+    pngBody = .seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))) := by
+  unfold pngBody pngB28 pngB29 pngBTrunc pngBCrc pngBDispatch pngBAdv
+  rfl
+
+/-- The generated loop body, as guard `ite` around the pieces. -/
+def pngLoopBody : Stmt :=
+  .loop (.ite (.bin .le (some ⟨64, false⟩)
+    (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12))))
+    (.var 1)) pngBody .brk) .skip
+
+theorem pngLoop0_eq_loop : Gen.ni_png_header_loop0 = pngLoopBody := by
+  simp only [pngLoopBody, pngLoop0_eq]
+
+/-- The first two pieces: clen and total. -/
+theorem pngB28_29_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (h4 : off + 4 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) :
+    ∃ s2, ExS Gen.prog s (.seq pngB28 pngB29) .normal s2 ∧
+      s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) ∧
+      s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) ∧
+      s2.locals 3 = some (.int ⟨64, false⟩ off) ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have h28 : ExS Gen.prog s pngB28 .normal
+      { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
+    unfold pngB28; exact png_clen_set_exS hm h4 hlen l0 l3
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have h29 : ExS Gen.prog s1 pngB29 .normal
+      { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) } := by
+    unfold pngB29; exact png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  refine ⟨s2, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact ExS.seq h28 h29
+  · show s2.locals 28 = _; simp [s2, s1]
+  · show s2.locals 29 = _; simp [s2]
+  · show s2.locals 3 = _; simp [s2, s1, Locals.upd_ne]; exact l3
+  · rfl
+  · rfl
+
+/-- The truncation gate (`pngBTrunc`) taken as false (no truncation). -/
+theorem pngBTrunc_exS {s : State} {off size total : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l29 : s.locals 29 = some (.int ⟨64, false⟩ total))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (h : off + total < 18446744073709551616)
+    (hnt : ¬ (size < off + total)) :
+    ExS Gen.prog s pngBTrunc .normal s := by
+  unfold pngBTrunc
+  have hc := png_trunc_evE l3 l29 l1 h
+  have ht : truthy (boolVal (decide (size < off + total))) = .ok false := by
+    rw [truthy_boolVal]; simp [hnt]
+  exact ExS.ite hc ht ExS.skip
+
+/-- The truncation gate taken true (code 2). -/
+theorem pngBTrunc_ret {s : State} {off size total : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l29 : s.locals 29 = some (.int ⟨64, false⟩ total))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (h : off + total < 18446744073709551616)
+    (htr : size < off + total) :
+    ExS Gen.prog s pngBTrunc (.ret (some (.int ⟨32, true⟩ 2))) s := by
+  unfold pngBTrunc
+  have hc := png_trunc_evE l3 l29 l1 h
+  have ht : truthy (boolVal (decide (size < off + total))) = .ok true := by
+    rw [truthy_boolVal]; simp [htr]
+  exact ExS.ite hc ht (ExS.ret (EvE.const _))
+
+/-- The CRC gate (`pngBCrc`) as false (CRC matches), via the offset CRC theorem. -/
+theorem pngBCrc_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)))
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length)
+    (hok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ExS Gen.prog s pngBCrc .normal s := by
+  unfold pngBCrc
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have hc := png_crc_gate_evE hm hcrc hlen l0 l3 l28 hclen hdlen
+  have hbf : (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = false := by
+    by_cases hc' : pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) = rd32be d (off + 8 + rd32be d off)
+    · simp [bne_iff_ne, hc']
+    · exact absurd (by simp [bne_iff_ne, hc']) hok
+  rw [show decide (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) ≠ rd32be d (off + 8 + rd32be d off)) = false from by
+    by_cases hc' : pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) = rd32be d (off + 8 + rd32be d off)
+    · simp [hc']
+    · exact absurd hc' (by simpa [bne_iff_ne] using hbf)] at hc
+  exact ExS.ite hc (truthy_boolVal false) ExS.skip
+
 end NANO.C.Proofs
