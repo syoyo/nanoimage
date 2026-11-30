@@ -1425,4 +1425,114 @@ theorem pngBDispatch_iend_exS {s : State} {bd off : Nat} {d : List UInt8}
   rw [pngDIend_eq]
   exact ExS.ite ht (truthy_boolVal true) hbody
 
+theorem pngPlteMatch {off : Nat} {st : PngSt} {s s' : State} {clen : Nat}
+    (h : PngLocalsMatch off st s)
+    (h5 : s'.locals 5 = some (.int ⟨32, true⟩ 1))
+    (h15 : s'.locals 15 = some (.int ⟨64, false⟩ (off + 8)))
+    (h16 : s'.locals 16 = some (.int ⟨32, false⟩ (clen / 3)))
+    (hfr : ∀ k, k ≠ 5 → k ≠ 15 → k ≠ 16 → k ≠ 28 → k ≠ 29 → s'.locals k = s.locals k) :
+    PngLocalsMatch off (pngPlteSt clen off st) s' := by
+  refine ⟨?_, ?_, h5, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, ?_, ?_, ?_⟩
+  · rw [hfr 3 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.loff
+  · rw [hfr 4 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.sawIhdr
+  · rw [hfr 6 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.sawTrns
+  · rw [hfr 7 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.sawIdat
+  · rw [hfr 8 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.sawIend
+  · rw [hfr 9 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.isCgbi
+  · rw [hfr 10 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.width
+  · rw [hfr 11 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.height
+  · rw [hfr 12 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.bitDepth
+  · rw [hfr 13 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.colorType
+  · rw [hfr 14 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.interlace
+  · rw [hfr 17 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.trnsOff
+  · rw [hfr 18 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.trnsCount
+  · rw [hfr 19 (by omega) (by omega) (by omega) (by omega) (by omega)]; exact h.idatSize
+
+/-- One complete non-IEND iteration where the chunk is PLTE. -/
+theorem pngBody_plte_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cPLTE)
+    (hsawIhdr : st.sawIhdr = true) (hsawPlte : st.sawPlte = false)
+    (hsawIdat : st.sawIdat = false) (hclen0 : rd32be d off ≠ 0)
+    (hclenmod : rd32be d off % 3 = 0)
+    (hct : ¬ (st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6))
+    (hsz3 : ¬ (rd32be d off / 3 > 256))
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
+    ∃ s', ExS Gen.prog s pngBody .normal s' ∧
+      PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngPlteSt (rd32be d off) off st) s' ∧
+      s'.mem = s.mem ∧ s'.ro = false := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have h28 : ExS Gen.prog s pngB28 .normal
+      { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
+    unfold pngB28; exact png_clen_set_exS hm h4 hlen l0 match_.loff
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have h29 : ExS Gen.prog s1 pngB29 .normal
+      { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) } := by
+    unfold pngB29; exact png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  have l0_2 : s2.locals 0 = some (.ptr bd 0) := by simp [s2, s1, Locals.upd_ne]; exact l0
+  have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by simp [s2, s1, Locals.upd_ne]; exact l1
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by
+    rw [show s2.locals 3 = s.locals 3 from by simp [s2, s1, Locals.upd_ne]]; exact match_.loff
+  have l28_2 : s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s2, s1, Locals.upd_ne]
+  have l29_2 : s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by simp [s2]
+  have hmem2 : s2.mem bd = some d := by simp [s2, s1]; exact hm
+  have htrunc : ExS Gen.prog s2 pngBTrunc .normal s2 := pngBTrunc_exS l3_2 l29_2 l1_2 (by omega) hnt
+  have hcrcE : ExS Gen.prog s2 pngBCrc .normal s2 := pngBCrc_exS hmem2 hlen l0_2 l3_2 l28_2 hcrc (by omega) hcrcok
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 1) := by
+    rw [show s2.locals 4 = s.locals 4 from by simp [s2, s1, Locals.upd_ne]]
+    rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 1 from by simp [hsawIhdr]]
+  have l5_2 : s2.locals 5 = some (.int ⟨32, true⟩ 0) := by
+    rw [show s2.locals 5 = s.locals 5 from by simp [s2, s1, Locals.upd_ne]]
+    rw [match_.sawPlte, show (if st.sawPlte then 1 else 0) = 0 from by simp [hsawPlte]]
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ 0) := by
+    rw [show s2.locals 7 = s.locals 7 from by simp [s2, s1, Locals.upd_ne]]
+    rw [match_.sawIdat, show (if st.sawIdat then 1 else 0) = 0 from by simp [hsawIdat]]
+  have l13_2 : s2.locals 13 = some (.int ⟨32, false⟩ st.colorType) := by
+    rw [show s2.locals 13 = s.locals 13 from by simp [s2, s1, Locals.upd_ne]]; exact match_.colorType
+  obtain ⟨s6, hplteEx, h15, h16, h5b, hfr6, hmem6, hro6⟩ :=
+    png_plte_arm_exs (clen := rd32be d off) (ct := st.colorType) (sihdr := 1) (splte := 0) (sidat := 0)
+      l3_2 l28_2 l4_2 l5_2 l7_2 l13_2 hclen (by omega) (by omega) (Or.inr rfl) (Or.inl rfl) (Or.inl rfl) rfl
+      (by intro h; rcases h with h|h|h|h|h
+          · exact absurd h (by omega)
+          · exact h rfl
+          · exact h rfl
+          · exact hclen0 h
+          · exact h hclenmod)
+      hct hsz3
+  have hdisp : ExS Gen.prog s2 pngBDispatch .normal s6 :=
+    pngBDispatch_plte_exS hmem2 (by omega) hlen l0_2 l3_2 hk _ _ hplteEx
+  have hfr' : ∀ k, k ≠ 5 → k ≠ 15 → k ≠ 16 → k ≠ 28 → k ≠ 29 → s6.locals k = s.locals k := by
+    intro k h5 h15 h16 g g2
+    rw [hfr6 k h15 h16 h5]
+    simp only [s2, s1, Locals.upd]; simp [g, g2]
+  have hmatch6 : PngLocalsMatch off (pngPlteSt (rd32be d off) off st) s6 :=
+    pngPlteMatch match_ h5b h15 h16 hfr'
+  have l3_6 : s6.locals 3 = some (.int ⟨64, false⟩ off) := by
+    rw [hfr6 3 (by omega) (by omega) (by omega)]; exact match_.loff
+  have l29_6 : s6.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by
+    rw [show s6.locals 29 = s2.locals 29 from hfr6 29 (by omega) (by omega) (by omega)]; exact l29_2
+  have hadv : ExS Gen.prog s6 pngBAdv .normal
+      { s6 with locals := s6.locals.upd 3 (.int ⟨64, false⟩ (off + (8 + rd32be d off + 4))) } := by
+    unfold pngBAdv; exact png_off_advance l3_6 l29_6 hoff
+  let s7 : State := { s6 with locals := s6.locals.upd 3 (.int ⟨64, false⟩ (off + (8 + rd32be d off + 4))) }
+  have hmatch7 : PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngPlteSt (rd32be d off) off st) s7 := by
+    refine pngAdvanceMatch hmatch6 ?_ ?_
+    · simp [s7]
+    · intro k hk3; simp [s7, Locals.upd_ne, hk3]
+  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  · have := ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq hdisp hadv))))
+    simpa [pngBody_eq] using this
+  · show s7.mem = s.mem; unfold s7; rw [hmem6]
+  · show s7.ro = false; unfold s7; rw [hro6]; simp [s2, s1]; exact hro
+
+
 end NANO.C.Proofs
