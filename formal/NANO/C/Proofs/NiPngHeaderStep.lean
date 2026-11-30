@@ -420,11 +420,11 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
       (.seq
         (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7))
             (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
-            (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) .skip .skip)
+            (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip)
           (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2)))
               (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))))
-              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) .skip .skip)
-            (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) .skip .skip)))
+              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip)
+            (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip)))
         (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
           (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))))
             (.set 5 (.const (.int ⟨32, true⟩ 1))))))
@@ -461,13 +461,13 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
     exact h
   have h8 : ExS Gen.prog s (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7))
             (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
-            (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) .skip .skip) .normal s :=
+            (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) .normal s :=
     ExS.ite hg1' (truthy_boolVal false) ExS.skip
   have h9 : ExS Gen.prog s (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2)))
               (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))))
-              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) .skip .skip) .normal s :=
+              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) .normal s :=
     ExS.ite hg2' (truthy_boolVal false) ExS.skip
-  have h10 : ExS Gen.prog s (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) .skip .skip) .normal s :=
+  have h10 : ExS Gen.prog s (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) .normal s :=
     ExS.ite hg3' (truthy_boolVal false) ExS.skip
   have hset15 : ExS Gen.prog s
       (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
@@ -497,7 +497,7 @@ theorem png_idat_arm_exs {s : State} {clen isz : Nat}
     (hclen : clen < 4294967296) (hisz : isz < 18446744073709551616)
     (hsum : isz + clen < 18446744073709551616) :
     ∃ s', ExS Gen.prog s
-      (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) .skip .skip)
+      (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip)
         (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19))
             (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28))))))
           (.set 7 (.const (.int ⟨32, true⟩ 1)))))
@@ -510,7 +510,7 @@ theorem png_idat_arm_exs {s : State} {clen isz : Nat}
     have := png_flag_eq_zero_evE (saw := 1) (Or.inr rfl) l4
     simpa using this
   have hg : ExS Gen.prog s
-      (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) .skip .skip)
+      (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip)
       .normal s :=
     ExS.ite hgate (truthy_boolVal false) ExS.skip
   have hset19 : ExS Gen.prog s
@@ -547,10 +547,10 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
     (hg13 : ¬ (ct = 3 ∧ (pe = 0 ∨ pe < clen))) :
     ∃ s', ExS Gen.prog s
       (.seq
-        (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) .skip .skip)
+        (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip)
           (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))
               (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0)))
-                   (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) .skip .skip))
+                   (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip))
         (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
           (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1))))))
       .normal s' ∧
@@ -578,12 +578,12 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
     rw [hbf] at h
     exact h
   have h12 : ExS Gen.prog s
-      (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) .skip .skip)
+      (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip)
       .normal s := ExS.ite hg12' (truthy_boolVal false) ExS.skip
   have h13 : ExS Gen.prog s
       (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))
         (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0)))
-             (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) .skip .skip)
+             (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip)
       .normal s := ExS.ite hg13' (truthy_boolVal false) ExS.skip
   have hset17 : ExS Gen.prog s
       (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
@@ -608,7 +608,7 @@ theorem png_cgbi_arm_exs {s : State} {sihdr scgbi : Nat}
     (hsihdr : sihdr = 0 ∨ sihdr = 1) (hscgbi : scgbi = 0 ∨ scgbi = 1)
     (hg : sihdr = 0 ∧ scgbi = 0) :
     ∃ s', ExS Gen.prog s
-      (.seq (.ite (.lor (.var 4) (.var 9)) .skip .skip)
+      (.seq (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip)
         (.set 9 (.const (.int ⟨32, true⟩ 1))))
       .normal s' ∧
       s'.locals 9 = some (.int ⟨32, true⟩ 1) ∧
@@ -618,7 +618,7 @@ theorem png_cgbi_arm_exs {s : State} {sihdr scgbi : Nat}
     have hbf : (sihdr ≠ 0 || scgbi ≠ 0) = false := by simp [hg.1, hg.2]
     rw [hbf] at h
     exact h
-  have hg' : ExS Gen.prog s (.ite (.lor (.var 4) (.var 9)) .skip .skip) .normal s :=
+  have hg' : ExS Gen.prog s (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) .normal s :=
     ExS.ite hgate (truthy_boolVal false) ExS.skip
   have hset : ExS Gen.prog s (.set 9 (.const (.int ⟨32, true⟩ 1))) .normal
       { s with locals := s.locals.upd 9 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
@@ -630,7 +630,7 @@ theorem png_iend_arm_exs {s : State} {clen : Nat}
     (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
     (hclen : clen < 4294967296) (hg : clen = 0) :
     ∃ s', ExS Gen.prog s
-      (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) .skip .skip)
+      (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip)
         (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk))
       .brk s' ∧
       s'.locals 8 = some (.int ⟨32, true⟩ 1) ∧
@@ -642,7 +642,7 @@ theorem png_iend_arm_exs {s : State} {clen : Nat}
     subst hg
     simpa using h
   have hg' : ExS Gen.prog s
-      (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) .skip .skip)
+      (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip)
       .normal s := ExS.ite hgate (truthy_boolVal false) ExS.skip
   have hset : ExS Gen.prog s (.set 8 (.const (.int ⟨32, true⟩ 1))) .normal
       { s with locals := s.locals.upd 8 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
