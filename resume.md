@@ -194,33 +194,55 @@ the state *before* rewriting the body) and use `ite_true`/`ite_false` plus
 `cIEND` definition — and the remaining statement must avoid `pngCrc32` over a
 chunk-kind-rewritten list to keep the kernel happy.
 
-Remaining in M4 — every constituent is now proven; what's left is assembly:
+## PNG M4: current position
 
-| Piece | Lemma |
-|---|---|
-| loop guard false (clean exit) | `png_loop_guard_false` |
-| `clen`, `total` | `png_clen_total_exS` (with frame lemma) |
-| chunk head, both gates false | `png_head_ok_exS` |
-| offset advance | `png_off_advance` |
-| arm steps ×6 | `png_{ihdr,plte,cgbi,trns,idat,iend}_arm_exs` |
-| spec decomposition | `pngHeaderLoop_{err,cont,iend}` |
-| arm selection | `png_dispatch_ihdr` (others analogous) + `png_kind_bridge` |
+Everything below is proven and `sorry`-free; tree and all gates green.
 
-Assembly plan (this is the exact shape to write next):
+**Named loop body.** The 11 KB generated body is now a `def`:
 
-1. **Dispatch execution** — for each kind, from `(d.drop (off+4)).take 4 = cXXX`,
-   take the corresponding branch of the 6-way `ite` chain with
-   `ExS.ite (png_dispatch_…) (truthy_boolVal true) <arm>`, and for the other
-   five branches `ExS.ite … (truthy_boolVal false) ExS.skip`. The chain is
-   right-nested, so each arm is one `ite` step.
-2. **Iteration** — `ExS.loop_next` (arm ends `.normal`, then `png_off_advance`,
-   then recurse) or `ExS.loop_ret` (IEND `.brk` → `.normal`; or an arm's `.ret 2`
-   / `.ret 3`). `PngHeadOK` gives the three head conditions from the spec side.
-3. **Induction** on fuel: base case `n = 0` is `.error 99` (spec) — nothing to
-   prove on the C side; step case uses `pngHeaderLoop.err/cont/iend` to decide
-   which of the three C paths to take, and the matching C `ExS`.
-4. Then the prologue (null/sig/missing/`pngBaseChannels`/geometry/Adam7) and the
-   16-store epilogue into `pngInfoBlock`, then `ni_png_header_exs`.
+```
+pngLoopBody = .loop (.ite <guard> pngBody .brk) .skip
+pngBody     = .seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc
+                (.seq pngBDispatch pngBAdv))))
+```
+
+with `pngLoop0_eq_loop : ni_png_header_loop0 = pngLoopBody`. **Always work
+against `pngBody`, never the raw literal** — two token-identical literals
+still failed `exact` in earlier attempts; the named def removes that class of
+problem entirely.
+
+**One iteration, proven:** `pngBody_ihdr_exS` — head pieces, dispatch taking
+IHDR, arm, advance, carrying `PngLocalsMatch forward. Types are in
+`pngIhdrSt`/`pngPlteSt`/…, match rebuilders are `pngIhdrMatch` and
+`pngAdvanceMatch`.
+
+**Also proven per arm:** gate expressions, `pngStep_XXX`, arm bodies with
+frame facts, `pngStep` decomposition (`pngHeaderLoop_{err,cont,iend}`),
+`png_head_ok_exS`, `png_dispatch_ihdr`, `kindtest_false_of_ne`.
+
+**What remains (mechanical, same template):**
+
+1. The other five iterations: `pngBody_{plte,cgbi,trns,idat,iend}_exS`.
+   Each needs (a) that arm's frame fact (like the IHDR arm's — currently only
+   IHDR has one), (b) a `pngBDispatch_XXX_exS`, (c) a `<kind>Match` rebuild
+   analogue of `pngIhdrMatch`. IHDR is the worst case (interleaved gates);
+   the others group gates before stores, so they should be shorter.
+2. The IEND iteration terminates the walk rather than recursing, so it is a
+   `pngBody_iend_exS` returning `.brk`-through-`.normal`, plus the
+   `pngHeaderLoop_iend` spec link.
+3. Fuel induction composing the iterations with `ExS.loop_next`/`loop_ret`,
+   using `pngHeaderLoop.{err,cont,iend}` to pick the path.
+4. Prologue (null/sig/missing/`pngBaseChannels`/geometry/Adam7) and the 16-store
+   epilogue into `pngInfoBlock`, then `ni_png_header_exs`.
+
+**Tactic notes that mattered:**
+- `Locals.upd` goals: `simp only [s2, s1, Locals.upd]` then `by_cases` on the
+  index; `Locals.upd_ne` needs `k ≠ i` in the right direction (`¬k = i`, not
+  `k ≠ i` after `intro`).
+- Frame facts must exclude the loop-internal locals 28/29 explicitly when
+  composing from the pre-loop state (`s.locals 28` is unconstrained there).
+- State facts like `s7.mem = s.mem` and `s7.ro = false` need `show … ; unfold`;
+  plain `simp` does not close them.
 
 ## Milestones (full details in the approved plan)
 
