@@ -1302,4 +1302,143 @@ theorem pngDIend_eq :
     pngDIend = .ite (pngKindTest 73 69 78 68) pngIendArm .skip := by
   unfold pngDIend pngIendArm; rfl
 
+/-- Generic: the kind test for `lit` is true when the chunk bytes are that kind. -/
+theorem kindtest_true_of_eq {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (b0 b1 b2 b3 : Nat) (h0 : b0 < 256) (h1 : b1 < 256) (h2 : b2 < 256) (h3 : b3 < 256)
+    (heq : ((d.drop (off + 4)).take 4) = [Nat.toUInt8 b0, Nat.toUInt8 b1, Nat.toUInt8 b2, Nat.toUInt8 b3]) :
+    EvE Gen.prog s (pngKindTest b0 b1 b2 b3) (boolVal true) := by
+  have h := png_kind_bridge hm ho hlen l0 l3 b0 b1 b2 b3 h0 h1 h2 h3
+  rw [show decide ((d.drop (off + 4)).take 4 = [Nat.toUInt8 b0, Nat.toUInt8 b1, Nat.toUInt8 b2, Nat.toUInt8 b3]) = true from by
+    simp [heq]] at h
+  exact h
+
+
+theorem pngBDispatch_plte_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cPLTE) (r) (s' : State)
+    (hbody : ExS Gen.prog s pngPlteArm r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have hkI := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hkP := kindtest_true_of_eq hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; unfold cPLTE; rfl)
+  rw [pngBDispatch_eq]
+  refine ExS.ite hkI (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  exact ExS.ite hkP (truthy_boolVal true) hbody
+
+theorem pngBDispatch_cgbi_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cCgBI) (r) (s' : State)
+    (hbody : ExS Gen.prog s pngCgbiArm r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have h1 := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have h2 := kindtest_false_of_ne hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have h3 := kindtest_true_of_eq hm ho hlen l0 l3 67 103 66 73 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; unfold cCgBI; rfl)
+  rw [pngBDispatch_eq]
+  refine ExS.ite h1 (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  refine ExS.ite h2 (truthy_boolVal false) ?_
+  rw [pngDCgbi_eq]
+  exact ExS.ite h3 (truthy_boolVal true) hbody
+theorem pngBDispatch_trns_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = ctRNS) (r) (s' : State)
+    (hbody : ExS Gen.prog s pngTrnsArm r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have hf0 := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf1 := kindtest_false_of_ne hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf2 := kindtest_false_of_ne hm ho hlen l0 l3 67 103 66 73 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have ht := kindtest_true_of_eq hm ho hlen l0 l3 116 82 78 83 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; unfold ctRNS; rfl)
+  rw [pngBDispatch_eq]
+  refine ExS.ite hf0 (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  refine ExS.ite hf1 (truthy_boolVal false) ?_
+  rw [pngDCgbi_eq]
+  refine ExS.ite hf2 (truthy_boolVal false) ?_
+  rw [pngDTrns_eq]
+  exact ExS.ite ht (truthy_boolVal true) hbody
+
+theorem pngBDispatch_idat_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cIDAT) (r) (s' : State)
+    (hbody : ExS Gen.prog s pngIdatArm r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have hf0 := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf1 := kindtest_false_of_ne hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf2 := kindtest_false_of_ne hm ho hlen l0 l3 67 103 66 73 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf3 := kindtest_false_of_ne hm ho hlen l0 l3 116 82 78 83 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have ht := kindtest_true_of_eq hm ho hlen l0 l3 73 68 65 84 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; unfold cIDAT; rfl)
+  rw [pngBDispatch_eq]
+  refine ExS.ite hf0 (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  refine ExS.ite hf1 (truthy_boolVal false) ?_
+  rw [pngDCgbi_eq]
+  refine ExS.ite hf2 (truthy_boolVal false) ?_
+  rw [pngDTrns_eq]
+  refine ExS.ite hf3 (truthy_boolVal false) ?_
+  rw [pngDIdat_eq]
+  exact ExS.ite ht (truthy_boolVal true) hbody
+
+theorem pngBDispatch_iend_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hk : (d.drop (off + 4)).take 4 = cIEND) (r) (s' : State)
+    (hbody : ExS Gen.prog s pngIendArm r s') :
+    ExS Gen.prog s pngBDispatch r s' := by
+  have hf0 := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf1 := kindtest_false_of_ne hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf2 := kindtest_false_of_ne hm ho hlen l0 l3 67 103 66 73 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf3 := kindtest_false_of_ne hm ho hlen l0 l3 116 82 78 83 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have hf4 := kindtest_false_of_ne hm ho hlen l0 l3 73 68 65 84 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; decide)
+  have ht := kindtest_true_of_eq hm ho hlen l0 l3 73 69 78 68 (by decide) (by decide) (by decide) (by decide)
+    (by rw [hk]; unfold cIEND; rfl)
+  rw [pngBDispatch_eq]
+  refine ExS.ite hf0 (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  refine ExS.ite hf1 (truthy_boolVal false) ?_
+  rw [pngDCgbi_eq]
+  refine ExS.ite hf2 (truthy_boolVal false) ?_
+  rw [pngDTrns_eq]
+  refine ExS.ite hf3 (truthy_boolVal false) ?_
+  rw [pngDIdat_eq]
+  refine ExS.ite hf4 (truthy_boolVal false) ?_
+  rw [pngDIend_eq]
+  exact ExS.ite ht (truthy_boolVal true) hbody
+
 end NANO.C.Proofs
