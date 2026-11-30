@@ -853,4 +853,24 @@ theorem png_head_ok_exS {s : State} {bd off size : Nat} {d : List UInt8}
   · rfl
   · rfl
 
+
+/-- IHDR gate 4 (`saw_ihdr || clen != 13`), taken as false. -/
+theorem png_ihdr_gate4_exS {s : State} {clen saw : Nat}
+    (hsaw : saw = 0 ∨ saw = 1) (hsaw0 : saw = 0)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ saw))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296) (hclen13 : clen = 13) :
+    ExS Gen.prog s
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) .skip .skip)
+      .normal s := by
+  have hgate : EvE Gen.prog s
+      (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13))))
+      (boolVal false) := by
+    have h := png_ihdr_clen_gate hsaw l4 l28 hclen
+    subst hsaw0
+    have hbf : ((0 ≠ 0) || (clen ≠ 13)) = false := by simp [hclen13]
+    rw [hbf] at h
+    exact h
+  exact ExS.ite hgate (truthy_boolVal false) ExS.skip
+
 end NANO.C.Proofs
