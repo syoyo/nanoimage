@@ -866,7 +866,7 @@ theorem png_ihdr_gate4_exS {s : State} {clen saw : Nat}
     (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
     (hclen : clen < 4294967296) (hclen13 : clen = 13) :
     ExS Gen.prog s
-      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) .skip .skip)
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
       .normal s := by
   have hgate : EvE Gen.prog s
       (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13))))
@@ -893,7 +893,7 @@ theorem png_ihdr_dispatch_exs {s : State} {bd off clen : Nat} {d : List UInt8}
     (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
     (hinter : ¬ (byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1)) :
     ∃ s', ExS Gen.prog s
-      (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) .skip .skip)
+      (.seq (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
         pngIhdrArm) .normal s' := by
   obtain ⟨s1, harm, _⟩ := png_ihdr_arm_exs hm hlen ho l0 l3 hdimW hdimH hmeth hinter
   exact ⟨s1, ExS.seq (png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4 l28 hclen hclen13) harm⟩
