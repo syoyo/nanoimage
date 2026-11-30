@@ -686,4 +686,46 @@ theorem png_dispatch_ihdr {s : State} {bd off : Nat} {d : List UInt8}
   rw [hk] at h
   simpa using h
 
+/-- Chunk head gates all pass (the negations of error codes 2 and 3). -/
+def PngHeadOK (d : List UInt8) (size off : Nat) : Prop :=
+  off + 12 ≤ size ∧
+  ¬ (off + (8 + rd32be d off + 4) > size) ∧
+  ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)
+
+/-- If the head gates pass and the dispatch errors with `e`, the walk returns `e`. -/
+theorem pngHeaderLoop_err (n : Nat) (d : List UInt8) (size off : Nat) (st : PngSt) (e : Nat)
+    (hok : PngHeadOK d size off)
+    (hstep : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .error e) :
+    pngHeaderLoop (n + 1) d size off st = .error e := by
+  obtain ⟨h1, h2, h3⟩ := hok
+  rw [pngHeaderLoop.eq_2, if_pos h1, if_neg h2, if_neg h3]
+  simp only [hstep]
+
+/-- If the head gates pass, the dispatch succeeds and the chunk is not IEND, the
+    walk recurses. -/
+theorem pngHeaderLoop_cont (n : Nat) (d : List UInt8) (size off : Nat) (st st' : PngSt)
+    (hok : PngHeadOK d size off)
+    (hstep : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .ok st')
+    (hne : (d.drop (off + 4)).take 4 ≠ cIEND) :
+    pngHeaderLoop (n + 1) d size off st
+      = pngHeaderLoop n d size (off + (8 + rd32be d off + 4)) st' := by
+  obtain ⟨h1, h2, h3⟩ := hok
+  rw [pngHeaderLoop.eq_2, if_pos h1, if_neg h2, if_neg h3]
+  simp only [hstep]
+  rw [if_neg]
+  intro h; exact hne (by rw [h]; unfold cIEND; rfl)
+
+/-- If the head gates pass, the dispatch succeeds and the chunk is IEND, the
+    walk returns `st'`. -/
+theorem pngHeaderLoop_iend (n : Nat) (d : List UInt8) (size off : Nat) (st st' : PngSt)
+    (hok : PngHeadOK d size off)
+    (hstep : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .ok st')
+    (hk : (d.drop (off + 4)).take 4 = cIEND) :
+    pngHeaderLoop (n + 1) d size off st = .ok st' := by
+  obtain ⟨h1, h2, h3⟩ := hok
+  rw [pngHeaderLoop.eq_2, if_pos h1, if_neg h2, if_neg h3]
+  simp only [hstep]
+  rw [hk]
+  rw [if_pos (show (cIEND = ([73, 69, 78, 68] : List UInt8)) from by unfold cIEND; rfl)]
+
 end NANO.C.Proofs
