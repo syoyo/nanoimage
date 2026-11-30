@@ -194,28 +194,33 @@ the state *before* rewriting the body) and use `ite_true`/`ite_false` plus
 `cIEND` definition — and the remaining statement must avoid `pngCrc32` over a
 chunk-kind-rewritten list to keep the kernel happy.
 
-Remaining in M4:
+Remaining in M4 — every constituent is now proven; what's left is assembly:
 
-1. **Loop induction** over `pngHeaderLoop` fuel. Invariant: `PngLocalsMatch
-   off st s` (already defined) + `PngRanges st` + `s.mem = m` + `s.ro = false`.
-   Exits: guard-false `.ok st`, truncation `.error 2`, CRC `.error 3`,
-   IEND `.ok st'`. Per iteration dispatch on which arm the chunk kind selects
-   (use `png_kind_bridge` to turn the C byte test into the spec kind test),
-   run that arm's `_arm_exs`, then recurse at `off + total`.
-   `PngLocalsMatch` transfer through an arm: see the pattern in
-   `pngMatch_of_eq` (locals ≥ 20 are unconstrained).
-2. **Prologue + epilogue** (`NiPngHeaderTop.lean`): null/signature→1,
-   missing→17, `pngBaseChannels` matrix 18–25, geometry
-   (`bpp`/`bpf`/`out_ch`/`osb`/`output_size`/`row_bytes`), the 7-pass Adam7
-   word-size loop via `ni_png_pass_size_exs`, then the 16 stores into
-   `pngInfoBlock`. Final theorem mirroring `ni_gif_header_ok_exs`.
+| Piece | Lemma |
+|---|---|
+| loop guard false (clean exit) | `png_loop_guard_false` |
+| `clen`, `total` | `png_clen_total_exS` (with frame lemma) |
+| chunk head, both gates false | `png_head_ok_exS` |
+| offset advance | `png_off_advance` |
+| arm steps ×6 | `png_{ihdr,plte,cgbi,trns,idat,iend}_arm_exs` |
+| spec decomposition | `pngHeaderLoop_{err,cont,iend}` |
+| arm selection | `png_dispatch_ihdr` (others analogous) + `png_kind_bridge` |
 
-Tactic notes that saved time here:
-- `decide`-instance rewrites on `boolVal (decide …)` are fragile; prefer
-  `by_cases` over the underlying Prop and `simp [h]`, or exhaustive
-  `by_cases` on the 0/1 flags.
-- `¬ (a ∨ b ∨ c)`-style hypotheses over `Bool = true` disjunctions: prove the
-  `= false` form by `by_cases` on each component, not by `tauto`/`simp only`.
+Assembly plan (this is the exact shape to write next):
+
+1. **Dispatch execution** — for each kind, from `(d.drop (off+4)).take 4 = cXXX`,
+   take the corresponding branch of the 6-way `ite` chain with
+   `ExS.ite (png_dispatch_…) (truthy_boolVal true) <arm>`, and for the other
+   five branches `ExS.ite … (truthy_boolVal false) ExS.skip`. The chain is
+   right-nested, so each arm is one `ite` step.
+2. **Iteration** — `ExS.loop_next` (arm ends `.normal`, then `png_off_advance`,
+   then recurse) or `ExS.loop_ret` (IEND `.brk` → `.normal`; or an arm's `.ret 2`
+   / `.ret 3`). `PngHeadOK` gives the three head conditions from the spec side.
+3. **Induction** on fuel: base case `n = 0` is `.error 99` (spec) — nothing to
+   prove on the C side; step case uses `pngHeaderLoop.err/cont/iend` to decide
+   which of the three C paths to take, and the matching C `ExS`.
+4. Then the prologue (null/sig/missing/`pngBaseChannels`/geometry/Adam7) and the
+   16-store epilogue into `pngInfoBlock`, then `ni_png_header_exs`.
 
 ## Milestones (full details in the approved plan)
 
