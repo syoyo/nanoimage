@@ -330,6 +330,7 @@ theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
       s'.locals 13 = some (.int ⟨32, false⟩ (byteAt d (off + 17))) ∧
       s'.locals 14 = some (.int ⟨32, false⟩ (byteAt d (off + 20))) ∧
       s'.locals 4 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 4 → k ≠ 10 → k ≠ 11 → k ≠ 12 → k ≠ 13 → k ≠ 14 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   unfold pngIhdrArm
   have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
@@ -403,8 +404,24 @@ theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
       { t5 with locals := t5.locals.upd 4 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let t6 : State := { t5 with locals := t5.locals.upd 4 (.int ⟨32, true⟩ 1) }
   refine ⟨t6, ExS.seq hw (ExS.seq hh (ExS.seq h12 (ExS.seq h13
-    (ExS.seq hg5 (ExS.seq hg6 (ExS.seq hg7 (ExS.seq h14 h4))))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  all_goals simp [t6, t5, t4, t3, t2, t1]
+    (ExS.seq hg5 (ExS.seq hg6 (ExS.seq hg7 (ExS.seq h14 h4))))))), ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_⟩
+  · simp [t6, t5, t4, t3, t2, t1]
+  · simp [t6, t5, t4, t3, t2, t1]
+  · simp [t6, t5, t4, t3, t2, t1]
+  · simp [t6, t5, t4, t3, t2, t1]
+  · simp [t6, t5, t4, t3, t2, t1]
+  · simp [t6, t5, t4, t3, t2, t1]
+  · intro k hk4 hk10 hk11 hk12 hk13 hk14
+    have hk4' : k ≠ 4 := fun h => hk4 h
+    have hk10' : k ≠ 10 := fun h => hk10 h
+    have hk11' : k ≠ 11 := fun h => hk11 h
+    have hk12' : k ≠ 12 := fun h => hk12 h
+    have hk13' : k ≠ 13 := fun h => hk13 h
+    have hk14' : k ≠ 14 := fun h => hk14 h
+    simp [t6, t5, t4, t3, t2, t1, Locals.upd_ne, hk4', hk10', hk11', hk12', hk13', hk14']
+  · rfl
+  · rfl
 
 /-- PLTE arm: gates 8/9/10 (all false) then the three stores. -/
 theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
