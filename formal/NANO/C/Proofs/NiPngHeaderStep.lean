@@ -728,4 +728,62 @@ theorem pngHeaderLoop_iend (n : Nat) (d : List UInt8) (size off : Nat) (st st' :
   rw [hk]
   rw [if_pos (show (cIEND = ([73, 69, 78, 68] : List UInt8)) from by unfold cIEND; rfl)]
 
+/-- The `clen`/`total` prologue only: `clen := read_u32be(&bytes[off])` and
+    `total := 8 + clen + 4`. -/
+theorem png_clen_total_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (h4 : off + 4 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off)) :
+    ∃ s2, ExS Gen.prog s
+      (.seq (.set 28 (.call 4 [(.index (.var 0) (.var 3) 1)]))
+        (.set 29 (.bin .add (some ⟨64, false⟩)
+          (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))
+            (.cast ⟨64, false⟩ (.var 28)))
+          (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))))
+      .normal s2 ∧
+      s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) ∧
+      s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) ∧
+      s2.locals 3 = some (.int ⟨64, false⟩ off) ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have hset28 := png_clen_set_exS hm h4 hlen l0 l3
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have hset29 := png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  refine ⟨s2, ExS.seq hset28 hset29, ?_, ?_, ?_, ?_, ?_⟩
+  · show s2.locals 28 = some (Val.int ⟨32, false⟩ (rd32be d off)); simp [s2, s1]
+  · show s2.locals 29 = some (Val.int ⟨64, false⟩ (8 + rd32be d off + 4)); simp [s2]
+  · show s2.locals 3 = some (Val.int ⟨64, false⟩ off); simp [s2, s1, Locals.upd_ne]; exact l3
+  · rfl
+  · rfl
+/-- Guard false ⇒ the loop breaks normally, leaving the state untouched. -/
+theorem png_loop_guard_false {s : State} {off size : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (h : off + 12 < 18446744073709551616)
+    (hfalse : ¬ (off + 12 ≤ size)) :
+    ExS Gen.prog s Gen.ni_png_header_loop0 .normal s := by
+  have hcond := png_loop_guard_evE l3 l1 h
+  have ht : truthy (boolVal (decide (off + 12 ≤ size))) = .ok false := by
+    rw [truthy_boolVal]; simp [hfalse]
+  exact ExS.loop_brk (ExS.ite hcond ht ExS.brk)
+
+/-- The offset advance `off := (u64)off + (u64)total`. -/
+theorem png_off_advance {s : State} {off total : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l29 : s.locals 29 = some (.int ⟨64, false⟩ total))
+    (h : off + total < 18446744073709551616) :
+    ExS Gen.prog s
+      (.set 3 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 3))
+        (.cast ⟨64, false⟩ (.var 29)))))
+      .normal { s with locals := s.locals.upd 3 (.int ⟨64, false⟩ (off + total)) } := by
+  refine ExS.set ?_
+  have hc3 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 3)) (.int ⟨64, false⟩ off) :=
+    EvE.cast (EvE.var l3) (crc_evalCast_u64_id off (by omega))
+  have hc29 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 29)) (.int ⟨64, false⟩ total) :=
+    EvE.cast (EvE.var l29) (crc_evalCast_u64_id total (by omega))
+  exact EvE.cast (EvE.bin hc3 hc29 (bin_u64_add off total h)) (crc_evalCast_u64_id _ (by omega))
+
 end NANO.C.Proofs
