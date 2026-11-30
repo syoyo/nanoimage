@@ -454,6 +454,7 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
       s'.locals 15 = some (.int ⟨64, false⟩ (off + 8)) ∧
       s'.locals 16 = some (.int ⟨32, false⟩ (clen / 3)) ∧
       s'.locals 5 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 15 → k ≠ 16 → k ≠ 5 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hg1' : EvE Gen.prog s (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7))
             (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
@@ -508,9 +509,14 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
   have hset5 : ExS Gen.prog s2 (.set 5 (.const (.int ⟨32, true⟩ 1))) .normal
       { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let s3 : State := { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) }
-  refine ⟨s3, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s3, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact ExS.seq (ExS.seq h8 (ExS.seq h9 h10)) (ExS.seq hset15 (ExS.seq hset16 hset5))
-  all_goals simp [s3, s2, s1]
+  · simp [s3, s2, s1]
+  · simp [s3, s2]
+  · simp [s3]
+  · intro k hk15 hk16 hk5; simp [s3, s2, s1, Locals.upd_ne, hk15, hk16, hk5]
+  · rfl
+  · rfl
 /-- IDAT arm: gate 14 (false), then `idat_size += clen` and the flag. -/
 theorem png_idat_arm_exs {s : State} {clen isz : Nat}
     (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
@@ -526,6 +532,7 @@ theorem png_idat_arm_exs {s : State} {clen isz : Nat}
       .normal s' ∧
       s'.locals 19 = some (.int ⟨64, false⟩ (isz + clen)) ∧
       s'.locals 7 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 19 → k ≠ 7 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hgate : EvE Gen.prog s
       (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
@@ -549,8 +556,12 @@ theorem png_idat_arm_exs {s : State} {clen isz : Nat}
   have hset7 : ExS Gen.prog s1 (.set 7 (.const (.int ⟨32, true⟩ 1))) .normal
       { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let s2 : State := { s1 with locals := s1.locals.upd 7 (.int ⟨32, true⟩ 1) }
-  refine ⟨s2, ExS.seq hg (ExS.seq hset19 hset7), ?_, ?_, ?_, ?_⟩
-  all_goals simp [s2, s1]
+  refine ⟨s2, ExS.seq hg (ExS.seq hset19 hset7), ?_, ?_, ?_, ?_, ?_⟩
+  · simp [s2, s1]
+  · simp [s2]
+  · intro k hk19 hk7; simp [s2, s1, Locals.upd_ne, hk19, hk7]
+  · rfl
+  · rfl
 
 /-- tRNS arm: gates 12/13 (false), then `trns_off`, `trns_count`, `saw_trns`. -/
 theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
@@ -579,6 +590,7 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
       s'.locals 17 = some (.int ⟨64, false⟩ (off + 8)) ∧
       s'.locals 18 = some (.int ⟨32, false⟩ clen) ∧
       s'.locals 6 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 17 → k ≠ 18 → k ≠ 6 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hg12' : EvE Gen.prog s
       (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7))
@@ -621,8 +633,14 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
   have hset6 : ExS Gen.prog s2 (.set 6 (.const (.int ⟨32, true⟩ 1))) .normal
       { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let s3 : State := { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) }
-  refine ⟨s3, ExS.seq (ExS.seq h12 h13) (ExS.seq hset17 (ExS.seq hset18 hset6)), ?_, ?_, ?_, ?_, ?_⟩
-  all_goals simp [s3, s2, s1]
+  refine ⟨s3, ExS.seq (ExS.seq h12 h13) (ExS.seq hset17 (ExS.seq hset18 hset6)),
+    ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [s3, s2, s1]
+  · simp [s3, s2]
+  · simp [s3]
+  · intro k hk17 hk18 hk6; simp [s3, s2, s1, Locals.upd_ne, hk17, hk18, hk6]
+  · rfl
+  · rfl
 /-- CgBI arm: gate 11 (false), then `is_cgbi := 1`. -/
 theorem png_cgbi_arm_exs {s : State} {sihdr scgbi : Nat}
     (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
@@ -634,6 +652,7 @@ theorem png_cgbi_arm_exs {s : State} {sihdr scgbi : Nat}
         (.set 9 (.const (.int ⟨32, true⟩ 1))))
       .normal s' ∧
       s'.locals 9 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 9 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hgate : EvE Gen.prog s (.lor (.var 4) (.var 9)) (boolVal false) := by
     have h := png_cgbi_gate hsihdr hscgbi l4 l9
@@ -644,8 +663,9 @@ theorem png_cgbi_arm_exs {s : State} {sihdr scgbi : Nat}
     ExS.ite hgate (truthy_boolVal false) ExS.skip
   have hset : ExS Gen.prog s (.set 9 (.const (.int ⟨32, true⟩ 1))) .normal
       { s with locals := s.locals.upd 9 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
-  refine ⟨_, ExS.seq hg' hset, ?_, rfl, rfl⟩
-  simp
+  refine ⟨_, ExS.seq hg' hset, ?_, ?_, rfl, rfl⟩
+  · simp
+  · intro k hk9; simp [Locals.upd_ne, hk9]
 
 /-- IEND arm: gate 16 (false), then `saw_iend := 1` and `break`. -/
 theorem png_iend_arm_exs {s : State} {clen : Nat}
@@ -656,6 +676,7 @@ theorem png_iend_arm_exs {s : State} {clen : Nat}
         (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk))
       .brk s' ∧
       s'.locals 8 = some (.int ⟨32, true⟩ 1) ∧
+      (∀ k, k ≠ 8 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hgate : EvE Gen.prog s
       (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (boolVal false) := by
@@ -668,8 +689,9 @@ theorem png_iend_arm_exs {s : State} {clen : Nat}
       .normal s := ExS.ite hgate (truthy_boolVal false) ExS.skip
   have hset : ExS Gen.prog s (.set 8 (.const (.int ⟨32, true⟩ 1))) .normal
       { s with locals := s.locals.upd 8 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
-  refine ⟨_, ExS.seq hg' (ExS.seq hset ExS.brk), ?_, rfl, rfl⟩
-  simp
+  refine ⟨_, ExS.seq hg' (ExS.seq hset ExS.brk), ?_, ?_, rfl, rfl⟩
+  · simp
+  · intro k hk8; simp [Locals.upd_ne, hk8]
 
 /-- Frame condition for a chain of `locals.upd`s: a local outside the touched
     set is unchanged.  Each `upd` step is discharged by `Locals.upd_ne`. -/
