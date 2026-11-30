@@ -744,7 +744,7 @@ theorem png_clen_total_exS {s : State} {bd off : Nat} {d : List UInt8}
       .normal s2 ∧
       s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) ∧
       s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) ∧
-      s2.locals 3 = some (.int ⟨64, false⟩ off) ∧
+      (∀ k, k ≠ 28 → k ≠ 29 → s2.locals k = s.locals k) ∧
       s2.mem = s.mem ∧ s2.ro = s.ro := by
   have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
   have hset28 := png_clen_set_exS hm h4 hlen l0 l3
@@ -755,7 +755,8 @@ theorem png_clen_total_exS {s : State} {bd off : Nat} {d : List UInt8}
   refine ⟨s2, ExS.seq hset28 hset29, ?_, ?_, ?_, ?_, ?_⟩
   · show s2.locals 28 = some (Val.int ⟨32, false⟩ (rd32be d off)); simp [s2, s1]
   · show s2.locals 29 = some (Val.int ⟨64, false⟩ (8 + rd32be d off + 4)); simp [s2]
-  · show s2.locals 3 = some (Val.int ⟨64, false⟩ off); simp [s2, s1, Locals.upd_ne]; exact l3
+  · intro k hk28 hk29
+    simp [s2, s1, Locals.upd_ne, hk28, hk29]
   · rfl
   · rfl
 /-- Guard false ⇒ the loop breaks normally, leaving the state untouched. -/
@@ -785,5 +786,71 @@ theorem png_off_advance {s : State} {off total : Nat}
   have hc29 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 29)) (.int ⟨64, false⟩ total) :=
     EvE.cast (EvE.var l29) (crc_evalCast_u64_id total (by omega))
   exact EvE.cast (EvE.bin hc3 hc29 (bin_u64_add off total h)) (crc_evalCast_u64_id _ (by omega))
+
+/-- One full non-truncating, CRC-passing chunk head: `clen`, `total`, both gates
+    false, so the body continues. -/
+theorem png_head_ok_exS {s : State} {bd off size : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (h4 : off + 4 ≤ d.length) (hsz : size ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length)
+    (h2 : ¬ (size < off + (8 + rd32be d off + 4)))
+    (h3 : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s
+      (.seq (.set 28 (.call 4 [(.index (.var 0) (.var 3) 1)]))
+        (.seq (.set 29 (.bin .add (some ⟨64, false⟩)
+            (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))
+              (.cast ⟨64, false⟩ (.var 28)))
+            (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))))
+          (.seq (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1)) (.ret (some (.const (.int ⟨32, true⟩ 2)))) .skip)
+            (.ite (.bin .ne (some ⟨32, false⟩) (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1), (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))]) (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)])) (.ret (some (.const (.int ⟨32, true⟩ 3)))) .skip))))
+      .normal s2 ∧
+      s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) ∧
+      s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) ∧
+      (∀ k, k ≠ 28 → k ≠ 29 → s2.locals k = s.locals k) ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have hset28 := png_clen_set_exS hm h4 hlen l0 l3
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have hset29 := png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by simp [s2, s1, Locals.upd_ne]; exact l3
+  have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by simp [s2, s1, Locals.upd_ne]; exact l1
+  have l0_2 : s2.locals 0 = some (.ptr bd 0) := by simp [s2, s1, Locals.upd_ne]; exact l0
+  have hmem2 : s2.mem bd = some d := by simp [s2, s1]; exact hm
+  have h29_2 : s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by simp [s2]
+  have htrunc : EvE Gen.prog s2
+      (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1))
+      (boolVal false) := by
+    have hh := png_trunc_evE l3_2 h29_2 l1_2 (by omega)
+    rw [show decide (size < off + (8 + rd32be d off + 4)) = false from by simp [h2]] at hh
+    exact hh
+  have ht' : ExS Gen.prog s2
+      (.ite (.bin .gt (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.var 29)) (.var 1))
+        (.ret (some (.const (.int ⟨32, true⟩ 2)))) .skip) .normal s2 :=
+    ExS.ite htrunc (truthy_boolVal false) ExS.skip
+  have hcrcE : EvE Gen.prog s2
+      (.bin .ne (some ⟨32, false⟩) (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1), (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))]) (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)]))
+      (boolVal false) := by
+    have hh := png_crc_gate_evE hmem2 hcrc (by omega) l0_2 l3_2 l28_1 (by omega) hdlen
+    rw [show decide (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) ≠ rd32be d (off + 8 + rd32be d off)) = false from by
+      by_cases hc : pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) ≠ rd32be d (off + 8 + rd32be d off)
+      · exact absurd (by simp [bne_iff_ne, hc]) h3
+      · simp [hc]] at hh
+    exact hh
+  have hcrc' : ExS Gen.prog s2
+      (.ite (.bin .ne (some ⟨32, false⟩) (.call 29 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1), (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 28)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4))))]) (.call 4 [(.index (.var 0) (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (.cast ⟨64, false⟩ (.var 28))) 1)]))
+        (.ret (some (.const (.int ⟨32, true⟩ 3)))) .skip) .normal s2 :=
+    ExS.ite hcrcE (truthy_boolVal false) ExS.skip
+  refine ⟨s2, ExS.seq hset28 (ExS.seq hset29 (ExS.seq ht' hcrc')), ?_, ?_, ?_, ?_, ?_⟩
+  · simp [s2, s1]
+  · simp [s2]
+  · intro k hk28 hk29; simp [s2, s1, Locals.upd_ne, hk28, hk29]
+  · rfl
+  · rfl
 
 end NANO.C.Proofs
