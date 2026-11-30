@@ -312,6 +312,25 @@ def pngIhdrArm : Stmt :=
                     (.seq (.set 14 (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1))))
                       (.set 4 (.const (.int ⟨32, true⟩ 1)))))))))))
 
+/-- The Plte dispatch arm as a named `Stmt`. -/
+def pngPlteArm : Stmt :=
+  (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7)) (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))) (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))) (.set 5 (.const (.int ⟨32, true⟩ 1))))))))
+
+/-- The Cgbi dispatch arm as a named `Stmt`. -/
+def pngCgbiArm : Stmt :=
+  (.seq (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) (.set 9 (.const (.int ⟨32, true⟩ 1))))
+
+/-- The Trns dispatch arm as a named `Stmt`. -/
+def pngTrnsArm : Stmt :=
+  (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip) (.seq (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))) (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip) (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1)))))))
+
+/-- The Idat dispatch arm as a named `Stmt`. -/
+def pngIdatArm : Stmt :=
+  (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip) (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28)))))) (.set 7 (.const (.int ⟨32, true⟩ 1)))))
+
+/-- The Iend dispatch arm as a named `Stmt`. -/
+def pngIendArm : Stmt :=
+  (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip) (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk))
 /-- The IHDR arm, in the exact interleaved order the generator emits
     (gate 4, loads 10/11, stores 12/13, gates 5–7, stores 14 and the flag). -/
 theorem png_ihdr_arm_exs {s : State} {bd off : Nat} {d : List UInt8}
@@ -439,23 +458,13 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
     (hg2 : ¬ (ct ≠ 2 ∧ ct ≠ 3 ∧ ct ≠ 6))
     (hg3 : ¬ (clen / 3 > 256)) :
     ∃ s', ExS Gen.prog s
-      (.seq
-        (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7))
-            (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
-            (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip)
-          (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2)))
-              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))))
-              (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip)
-            (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip)))
-        (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
-          (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))))
-            (.set 5 (.const (.int ⟨32, true⟩ 1))))))
-      .normal s' ∧
+      pngPlteArm .normal s' ∧
       s'.locals 15 = some (.int ⟨64, false⟩ (off + 8)) ∧
       s'.locals 16 = some (.int ⟨32, false⟩ (clen / 3)) ∧
       s'.locals 5 = some (.int ⟨32, true⟩ 1) ∧
       (∀ k, k ≠ 15 → k ≠ 16 → k ≠ 5 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngPlteArm
   have hg1' : EvE Gen.prog s (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7))
             (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))))
             (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (boolVal false) := by
@@ -510,7 +519,7 @@ theorem png_plte_arm_exs {s : State} {off clen ct sihdr splte sidat : Nat}
       { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let s3 : State := { s2 with locals := s2.locals.upd 5 (.int ⟨32, true⟩ 1) }
   refine ⟨s3, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · exact ExS.seq (ExS.seq h8 (ExS.seq h9 h10)) (ExS.seq hset15 (ExS.seq hset16 hset5))
+  · exact ExS.seq h8 (ExS.seq h9 (ExS.seq h10 (ExS.seq hset15 (ExS.seq hset16 hset5))))
   · simp [s3, s2, s1]
   · simp [s3, s2]
   · simp [s3]
@@ -579,19 +588,13 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
     (hg12 : ¬ (sihdr = 0 ∨ strns ≠ 0 ∨ sidat ≠ 0))
     (hg13 : ¬ (ct = 3 ∧ (pe = 0 ∨ pe < clen))) :
     ∃ s', ExS Gen.prog s
-      (.seq
-        (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip)
-          (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))
-              (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0)))
-                   (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip))
-        (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))))
-          (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1))))))
-      .normal s' ∧
+      pngTrnsArm .normal s' ∧
       s'.locals 17 = some (.int ⟨64, false⟩ (off + 8)) ∧
       s'.locals 18 = some (.int ⟨32, false⟩ clen) ∧
       s'.locals 6 = some (.int ⟨32, true⟩ 1) ∧
       (∀ k, k ≠ 17 → k ≠ 18 → k ≠ 6 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngTrnsArm
   have hg12' : EvE Gen.prog s
       (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7))
       (boolVal false) := by
@@ -633,7 +636,7 @@ theorem png_trns_arm_exs {s : State} {off clen ct pe sihdr strns sidat : Nat}
   have hset6 : ExS Gen.prog s2 (.set 6 (.const (.int ⟨32, true⟩ 1))) .normal
       { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) } := ExS.set (EvE.const _)
   let s3 : State := { s2 with locals := s2.locals.upd 6 (.int ⟨32, true⟩ 1) }
-  refine ⟨s3, ExS.seq (ExS.seq h12 h13) (ExS.seq hset17 (ExS.seq hset18 hset6)),
+  refine ⟨s3, ExS.seq h12 (ExS.seq h13 (ExS.seq hset17 (ExS.seq hset18 hset6))),
     ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [s3, s2, s1]
   · simp [s3, s2]
@@ -1235,25 +1238,6 @@ theorem pngBody_ihdr_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
   · show s7.ro = false
     unfold s7; rw [hro6]; simp [s2, s1]; exact hro
 
-/-- The Plte dispatch arm as a named `Stmt`. -/
-def pngPlteArm : Stmt :=
-  (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7)) (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))) (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))) (.set 5 (.const (.int ⟨32, true⟩ 1))))))))
-
-/-- The Cgbi dispatch arm as a named `Stmt`. -/
-def pngCgbiArm : Stmt :=
-  (.seq (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) (.set 9 (.const (.int ⟨32, true⟩ 1))))
-
-/-- The Trns dispatch arm as a named `Stmt`. -/
-def pngTrnsArm : Stmt :=
-  (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip) (.seq (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))) (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip) (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1)))))))
-
-/-- The Idat dispatch arm as a named `Stmt`. -/
-def pngIdatArm : Stmt :=
-  (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip) (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28)))))) (.set 7 (.const (.int ⟨32, true⟩ 1)))))
-
-/-- The Iend dispatch arm as a named `Stmt`. -/
-def pngIendArm : Stmt :=
-  (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip) (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk))
 /-- The dispatch chain from the PLTE test onward. -/
 def pngDPlte : Stmt :=
   (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 80))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 76)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 84)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 69)))) (.seq (.ite (.lor (.lor (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 5)) (.var 7)) (.bin .eq (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0)))) (.bin .ne (some ⟨32, false⟩) (.bin .mod (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 0)))) (.ret (some (.const (.int ⟨32, true⟩ 8)))) .skip) (.seq (.ite (.land (.land (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3)))) (.bin .ne (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 6)))) (.ret (some (.const (.int ⟨32, true⟩ 9)))) .skip) (.seq (.ite (.bin .gt (some ⟨32, false⟩) (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3))) (.const (.int ⟨32, false⟩ 256))) (.ret (some (.const (.int ⟨32, true⟩ 10)))) .skip) (.seq (.set 15 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 16 (.bin .div (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 3)))) (.set 5 (.const (.int ⟨32, true⟩ 1)))))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 67))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 103)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 66)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 73)))) (.seq (.ite (.lor (.var 4) (.var 9)) (.ret (some (.const (.int ⟨32, true⟩ 11)))) .skip) (.set 9 (.const (.int ⟨32, true⟩ 1)))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 116))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 82)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 78)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 83)))) (.seq (.ite (.lor (.lor (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.var 6)) (.var 7)) (.ret (some (.const (.int ⟨32, true⟩ 12)))) .skip) (.seq (.ite (.land (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))) (.lor (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (.bin .gt (some ⟨32, false⟩) (.var 28) (.var 16)))) (.ret (some (.const (.int ⟨32, true⟩ 13)))) .skip) (.seq (.set 17 (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))) (.seq (.set 18 (.var 28)) (.set 6 (.const (.int ⟨32, true⟩ 1))))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 73))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 68)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 65)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 84)))) (.seq (.ite (.bin .eq (some ⟨32, true⟩) (.var 4) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip) (.seq (.set 19 (.cast ⟨64, false⟩ (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 19)) (.cast ⟨64, false⟩ (.cast ⟨64, false⟩ (.var 28)))))) (.set 7 (.const (.int ⟨32, true⟩ 1))))) (.ite (.land (.land (.land (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 4)))) 1))) (.const (.int ⟨32, false⟩ 73))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 5)))) 1))) (.const (.int ⟨32, false⟩ 69)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 6)))) 1))) (.const (.int ⟨32, false⟩ 78)))) (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 7)))) 1))) (.const (.int ⟨32, false⟩ 68)))) (.seq (.ite (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 0))) (.ret (some (.const (.int ⟨32, true⟩ 16)))) .skip) (.seq (.set 8 (.const (.int ⟨32, true⟩ 1))) .brk)) .skip)))))
