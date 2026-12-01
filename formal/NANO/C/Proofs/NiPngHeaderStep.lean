@@ -1912,4 +1912,97 @@ theorem pngBody_iend_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
   · show s6.ro = false
     rw [hro6, hro2', hro]
 
+/-- CRC-gate failure returns `ret 3`. -/
+theorem pngBCrc_ret {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)))
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length)
+    (hbad : (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true) :
+    ExS Gen.prog s pngBCrc (.ret (some (.int ⟨32, true⟩ 3))) s := by
+  unfold pngBCrc
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have hc := png_crc_gate_evE hm hcrc hlen l0 l3 l28 hclen hdlen
+  rw [show decide (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) ≠ rd32be d (off + 8 + rd32be d off)) = true by
+    simp [bne_iff_ne] at hbad; exact decide_eq_true_eq.mpr hbad] at hc
+  exact ExS.ite hc (truthy_boolVal true) (ExS.ret (EvE.const _))
+
+/-- A body error at truncation: the walk returns 2. -/
+theorem pngBody_trunc_ret {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (h4 : off + 4 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s)
+    (htr : size < off + (8 + rd32be d off + 4))
+    (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 2))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have h28 : ExS Gen.prog s pngB28 .normal
+      { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
+    unfold pngB28; exact png_clen_set_exS hm h4 hlen l0 match_.loff
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have h29 : ExS Gen.prog s1 pngB29 .normal
+      { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) } := by
+    unfold pngB29; exact png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by
+    rw [show s2.locals 3 = s.locals 3 from by simp [s2, s1, Locals.upd_ne]]; exact match_.loff
+  have l29_2 : s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by simp [s2]
+  have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by simp [s2, s1, Locals.upd_ne]; exact l1
+  have htrunc : ExS Gen.prog s2 pngBTrunc (.ret (some (.int ⟨32, true⟩ 2))) s2 :=
+    pngBTrunc_ret l3_2 l29_2 l1_2 hoff htr
+  have hcomp : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+      (.ret (some (.int ⟨32, true⟩ 2))) s2 :=
+    ExS.seq h28 (ExS.seq h29 (ExS.seq_ret htrunc))
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · simpa [pngBody_eq] using hcomp
+  · rfl
+  · rfl
+
+/-- A body error at CRC: the walk returns 3. -/
+theorem pngBody_crc_ret {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hbad : (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 3))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
+  have h28 : ExS Gen.prog s pngB28 .normal
+      { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
+    unfold pngB28; exact png_clen_set_exS hm h4 hlen l0 match_.loff
+  let s1 : State := { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) }
+  have l28_1 : s1.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s1]
+  have h29 : ExS Gen.prog s1 pngB29 .normal
+      { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) } := by
+    unfold pngB29; exact png_total_set_exS l28_1 hclen
+  let s2 : State := { s1 with locals := s1.locals.upd 29 (.int ⟨64, false⟩ (8 + rd32be d off + 4)) }
+  have l0_2 : s2.locals 0 = some (.ptr bd 0) := by simp [s2, s1, Locals.upd_ne]; exact l0
+  have l1_2 : s2.locals 1 = some (.int ⟨64, false⟩ size) := by simp [s2, s1, Locals.upd_ne]; exact l1
+  have l3_2 : s2.locals 3 = some (.int ⟨64, false⟩ off) := by
+    rw [show s2.locals 3 = s.locals 3 from by simp [s2, s1, Locals.upd_ne]]; exact match_.loff
+  have l28_2 : s2.locals 28 = some (.int ⟨32, false⟩ (rd32be d off)) := by simp [s2, s1, Locals.upd_ne]
+  have l29_2 : s2.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := by simp [s2]
+  have hmem2 : s2.mem bd = some d := by simp [s2, s1]; exact hm
+  have htrunc : ExS Gen.prog s2 pngBTrunc .normal s2 := pngBTrunc_exS l3_2 l29_2 l1_2 (by omega) hnt
+  have hcrcE : ExS Gen.prog s2 pngBCrc (.ret (some (.int ⟨32, true⟩ 3))) s2 :=
+    pngBCrc_ret hmem2 hlen l0_2 l3_2 l28_2 hcrc hdlen hbad
+  have hcomp : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+      (.ret (some (.int ⟨32, true⟩ 3))) s2 :=
+    ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq_ret hcrcE)))
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · simpa [pngBody_eq] using hcomp
+  · rfl
+  · rfl
+
 end NANO.C.Proofs
