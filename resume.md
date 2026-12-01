@@ -196,46 +196,52 @@ chunk-kind-rewritten list to keep the kernel happy.
 
 ## PNG M4: current position
 
-`make verify` green throughout. Everything below is proven, `sorry`-free.
+`make verify` green throughout; everything below is proven, `sorry`-free.
 
-**Named everything.** The 11 KB generated body is `pngBody` (six pieces
-`pngB28/29/Trunc/Crc/Dispatch/Adv`), the six dispatch arms are
-`png{Ihdr,Plte,Cgbi,Trns,Idat,Iend}Arm`, and the dispatch suffix chains are
-`pngD{Plte,Cgbi,Trns,Idat,Iend}`. `pngLoop0_eq_loop` ties it to the generated
-`ni_png_header_loop0`. **Always work through these names**, never re-type the
-literal — see the bugs below.
+**Named layer.** `pngBody` (six pieces `pngB28/29/Trunc/Crc/Dispatch/Adv`),
+six arm defs `png{Ihdr,Plte,Cgbi,Trns,Idat,Iend}Arm`, dispatch suffixes
+`pngD{Plte,Cgbi,Trns,Idat,Iend}`, all tied to the generated code by `…_eq`
+lemmas proved by `rfl`. **Work through these names** — re-typing literals is
+what produced the bugs listed below.
 
 **Proven:**
-- `pngStep_XXX` for all six kinds; all six `png_XXX_arm_exs` (with frame
-  facts) stated against the arm defs.
-- `kindtest_false_of_ne` / `kindtest_true_of_eq`; `pngBDispatch_XXX_exS` for
-  all six kinds (the dispatch runs the matching arm).
-- Body pieces `pngB28_29_exS`, `pngBTrunc_exS/_ret`, `pngBCrc_exS`.
-- **Two complete iterations**: `pngBody_ihdr_exS`, `pngBody_plte_exS`,
-  each carrying `PngLocalsMatch` for the spec state and advancing `off`.
-  Rebuilders: `pngIhdrMatch`, `pngPlteMatch`, `pngAdvanceMatch`.
+- `pngStep_XXX` (all six kinds); `pngBDispatch_XXX_exS` (all six, the dispatch
+  runs the matching arm); `kindtest_{false_of_ne,true_of_eq}`.
+- Body pieces `pngB28_29_exS`, `pngBTrunc_exS/_ret`, `pngBCrc_exS`, and the
+  factored prefix `pngHead_exS` (returns the four head proofs separately).
+- **All six iterations:** `pngBody_{ihdr,plte,cgbi,trns,idat}_exS` (→ `.normal`,
+  offset advanced) and `pngBody_iend_exS` (→ `.brk`, `saw_iend`).
+  Each carries `PngLocalsMatch` for its spec state.
+- Match rebuilders: `png{Ihdr,Plte,Cgbi,Trns,Idat,Iend}Match`, `pngAdvanceMatch`.
 
-**Bugs caught by insisting that arm statements equal the generated code:**
+**Three real bugs the "arm must equal the generated statement" check caught:**
 1. IHDR inner gates were `.skip` where the generator returns 5/6/7.
-2. PLTE and tRNS arm literals were left-grouped (`.seq (.seq g8 …) …`) where
-   the generator emits right-nested (`.seq g8 (.seq g9 …)`).
-Both fixed; CgBI/IDAT verified token-identical to their defs.
+2. PLTE and tRNS arm literals were left-grouped where the generator emits
+   right-nested `seq`s.
+3. IHDR gate-4 returned `.skip` where the generator returns `.ret 4`.
+All fixed. CgBI/IDAT verified token-identical to their defs.
 
-**Remaining (mechanical, PLTE is the template):**
-1. `pngBody_cgbi_exS`, `pngBody_trns_exS`, `pngBody_idat_exS` — copy PLTE's
-   shape (CgBI/IDAT have one gate+one/two stores; tRNS is like PLTE).
-2. `pngBody_iend_exS` — the terminator: outcome `.brk` not `.normal`, linked
-   to `pngHeaderLoop_iend`.
-3. Fuel induction over `pngHeaderLoop`, composing iterations with
-   `ExS.loop_next`/`loop_ret` and picking the path with
-   `pngHeaderLoop.{err,cont,iend}`.
-4. Prologue (null/sig/missing/baseChannels/geometry/Adam7) and the 16-store
-   epilogue into `pngInfoBlock`; then `ni_png_header_exs`.
+**Remaining:**
+1. **Error-path bodies.** The iterations cover the continue/IEND paths. The
+   error paths (`pngBTrunc_ret` → code 2, CRC → code 3, dispatch `.error e`)
+   need composing into `pngBody → .ret e` lemmas so the induction can match
+   `pngHeaderLoop = .error e`.
+2. **Fuel induction.** Compose the six iterations with
+   `ExS.loop_next`/`ExS.loop_brk`/`ExS.loop_ret`, picking the path with
+   `pngHeaderLoop.{err,cont,iend}`; recurse on `off` increasing by `total ≥ 12`
+   (so `size - off` is a decreasing measure).
+3. **Prologue/epilogue.** null/sig→1, missing→17, `pngBaseChannels` 18–25,
+   geometry, Adam7 word-size loop, and the 16 stores into `pngInfoBlock`.
+4. Then `ni_png_header_exs` and its audit-manifest entry.
 
 **Tactic traps:**
 - Frame facts must exclude 28/29 when composing from the pre-loop state.
-- `Locals.upd` goals: `simp only [s2, s1, Locals.upd]` then `by_cases`.
-- State facts (`s7.mem = s.mem`, `s7.ro = false`) need `show … ; unfold`.
+- `PngLocalsMatch` field order is a fixed 17-tuple; `refine ⟨…⟩` args are
+  positional — count local indices against the structure, not the arm's
+  conjunct order (arm frames list touched locals in their own order).
+- `PngRanges` is needed for `palEntries`/`colorType` bounds at tRNS.
+- State facts (`s7.mem = s.mem`, `s7.ro = false`) need `show … ; unfold`;
+  `.ro` chains through `hro6`, `hro2'`, then the initial `hro`.
 
 ## Milestones (full details in the approved plan)
 
