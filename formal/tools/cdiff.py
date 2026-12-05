@@ -403,7 +403,11 @@ def main():
         subprocess.check_call([os.environ.get("CC", "cc"), "-std=c11", "-O1", "-w",
                                "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
                                "-I" + ROOT, "-o", exe, os.path.join(FORMAL, "tools", "cdiff_c.c")])
-        c_out = subprocess.run([exe], input=inp.encode(), capture_output=True, check=True).stdout.decode().splitlines()
+        c_run = subprocess.run([exe], input=inp.encode(), capture_output=True)
+        if c_run.returncode:
+            sys.stderr.write(c_run.stderr.decode(errors="replace"))
+            raise subprocess.CalledProcessError(c_run.returncode, [exe])
+        c_out = c_run.stdout.decode().splitlines()
     subprocess.check_call(["lake", "build", "cdiff"], cwd=FORMAL, stdout=subprocess.DEVNULL)
     lean_out = subprocess.run([os.path.join(FORMAL, ".lake", "build", "bin", "cdiff")], input=inp.encode(),
                               capture_output=True, check=True).stdout.decode().splitlines()
