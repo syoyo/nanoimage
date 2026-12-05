@@ -1177,7 +1177,8 @@ theorem pngBody_ihdr_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
     ∃ s', ExS Gen.prog s pngBody .normal s' ∧
       PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngIhdrSt d off st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
   have h28 : ExS Gen.prog s pngB28 .normal
       { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
@@ -1229,7 +1230,7 @@ theorem pngBody_ihdr_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     refine pngAdvanceMatch hmatch6 ?_ ?_
     · simp [s7]
     · intro k hk3; simp [s7, Locals.upd_ne, hk3]
-  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  refine ⟨s7, ?_, hmatch7, ?_, ?_, ?_, ?_⟩
   · -- the whole body
     have := ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq hdisp hadv))))
     simpa [pngBody_eq] using this
@@ -1237,6 +1238,12 @@ theorem pngBody_ihdr_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     unfold s7; rw [hmem6]
   · show s7.ro = false
     unfold s7; rw [hro6]; simp [s2, s1]; exact hro
+  · show s7.locals 0 = s.locals 0
+    unfold s7; simp [Locals.upd_ne]; rw [hfr 0 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    simp [s2, s1, Locals.upd_ne, l0]
+  · show s7.locals 1 = s.locals 1
+    unfold s7; simp [Locals.upd_ne]; rw [hfr 1 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)]
+    simp [s2, s1, Locals.upd_ne, l1]
 
 /-- The dispatch chain from the PLTE test onward. -/
 def pngDPlte : Stmt :=
@@ -1467,7 +1474,8 @@ theorem pngBody_plte_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
     ∃ s', ExS Gen.prog s pngBody .normal s' ∧
       PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngPlteSt (rd32be d off) off st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   have hclen : rd32be d off < 4294967296 := by have := rd32be_lt d off; omega
   have h28 : ExS Gen.prog s pngB28 .normal
       { s with locals := s.locals.upd 28 (.int ⟨32, false⟩ (rd32be d off)) } := by
@@ -1528,11 +1536,17 @@ theorem pngBody_plte_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     refine pngAdvanceMatch hmatch6 ?_ ?_
     · simp [s7]
     · intro k hk3; simp [s7, Locals.upd_ne, hk3]
-  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  refine ⟨s7, ?_, hmatch7, ?_, ?_, ?_, ?_⟩
   · have := ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq hdisp hadv))))
     simpa [pngBody_eq] using this
   · show s7.mem = s.mem; unfold s7; rw [hmem6]
   · show s7.ro = false; unfold s7; rw [hro6]; simp [s2, s1]; exact hro
+  · show s7.locals 0 = s.locals 0
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 0 (by omega) (by omega) (by omega)]
+    simp [s2, s1, Locals.upd_ne, l0]
+  · show s7.locals 1 = s.locals 1
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 1 (by omega) (by omega) (by omega)]
+    simp [s2, s1, Locals.upd_ne, l1]
 
 
 /-- The shared loop-body prefix: `clen`, `total`, truncation gate false, CRC gate
@@ -1617,7 +1631,8 @@ theorem pngBody_cgbi_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
     ∃ s', ExS Gen.prog s pngBody .normal s' ∧
       PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngCgbiSt st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
     pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
   have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
@@ -1650,7 +1665,7 @@ theorem pngBody_cgbi_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     refine pngAdvanceMatch hmatch6 ?_ ?_
     · simp [s7]
     · intro k hk3; simp [s7, Locals.upd_ne, hk3]
-  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  refine ⟨s7, ?_, hmatch7, ?_, ?_, ?_, ?_⟩
   · have hb : ExS Gen.prog s
         (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
         .normal s7 :=
@@ -1660,6 +1675,10 @@ theorem pngBody_cgbi_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     unfold s7; rw [hmem6, hmem2']
   · show s7.ro = false
     unfold s7; rw [hro6, hro2', hro]
+  · show s7.locals 0 = s.locals 0
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 0 (by omega), hfr2 0 (by omega) (by omega)]
+  · show s7.locals 1 = s.locals 1
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 1 (by omega), hfr2 1 (by omega) (by omega)]
 
 /-- `PngLocalsMatch` rebuilt for `pngIdatSt`. -/
 theorem pngIdatMatch {off : Nat} {st : PngSt} {s s' : State} {clen : Nat}
@@ -1700,7 +1719,8 @@ theorem pngBody_idat_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
     ∃ s', ExS Gen.prog s pngBody .normal s' ∧
       PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngIdatSt (rd32be d off) st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
     pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
   have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
@@ -1734,7 +1754,7 @@ theorem pngBody_idat_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     refine pngAdvanceMatch hmatch6 ?_ ?_
     · simp [s7]
     · intro k hk3; simp [s7, Locals.upd_ne, hk3]
-  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  refine ⟨s7, ?_, hmatch7, ?_, ?_, ?_, ?_⟩
   · have hb : ExS Gen.prog s
         (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
         .normal s7 :=
@@ -1744,6 +1764,10 @@ theorem pngBody_idat_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     unfold s7; rw [hmem6, hmem2']
   · show s7.ro = false
     unfold s7; rw [hro6, hro2', hro]
+  · show s7.locals 0 = s.locals 0
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 0 (by omega) (by omega), hfr2 0 (by omega) (by omega)]
+  · show s7.locals 1 = s.locals 1
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 1 (by omega) (by omega), hfr2 1 (by omega) (by omega)]
 
 /-- `PngLocalsMatch` rebuilt for `pngTrnsSt`. -/
 theorem pngTrnsMatch {off : Nat} {st : PngSt} {s s' : State} {clen : Nat}
@@ -1786,7 +1810,8 @@ theorem pngBody_trns_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hoff : off + (8 + rd32be d off + 4) < 18446744073709551616) :
     ∃ s', ExS Gen.prog s pngBody .normal s' ∧
       PngLocalsMatch (off + (8 + rd32be d off + 4)) (pngTrnsSt (rd32be d off) off st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
     pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
   have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
@@ -1836,7 +1861,7 @@ theorem pngBody_trns_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     refine pngAdvanceMatch hmatch6 ?_ ?_
     · simp [s7]
     · intro k hk3; simp [s7, Locals.upd_ne, hk3]
-  refine ⟨s7, ?_, hmatch7, ?_, ?_⟩
+  refine ⟨s7, ?_, hmatch7, ?_, ?_, ?_, ?_⟩
   · have hb : ExS Gen.prog s
         (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
         .normal s7 :=
@@ -1846,6 +1871,10 @@ theorem pngBody_trns_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     unfold s7; rw [hmem6, hmem2']
   · show s7.ro = false
     unfold s7; rw [hro6, hro2', hro]
+  · show s7.locals 0 = s.locals 0
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 0 (by omega) (by omega) (by omega), hfr2 0 (by omega) (by omega)]
+  · show s7.locals 1 = s.locals 1
+    unfold s7; simp [Locals.upd_ne]; rw [hfr6 1 (by omega) (by omega) (by omega), hfr2 1 (by omega) (by omega)]
 
 /-- `PngLocalsMatch` rebuilt for `pngIendSt`. -/
 theorem pngIendMatch {off : Nat} {st : PngSt} {s s' : State}
@@ -1886,7 +1915,8 @@ theorem pngBody_iend_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
     ∃ s', ExS Gen.prog s pngBody .brk s' ∧
       PngLocalsMatch off (pngIendSt st) s' ∧
-      s'.mem = s.mem ∧ s'.ro = false := by
+      s'.mem = s.mem ∧ s'.ro = false ∧
+      s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 := by
   obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
     pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
   have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
@@ -1901,7 +1931,7 @@ theorem pngBody_iend_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     rw [hfr6 k a]
     rw [hfr2 k g g2]
   have hmatch6 : PngLocalsMatch off (pngIendSt st) s6 := pngIendMatch match_ h8b hfr'
-  refine ⟨s6, ?_, hmatch6, ?_, ?_⟩
+  refine ⟨s6, ?_, hmatch6, ?_, ?_, ?_, ?_⟩
   · have hb : ExS Gen.prog s
         (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
         .brk s6 :=
@@ -1911,6 +1941,10 @@ theorem pngBody_iend_exS {s : State} {bd off size : Nat} {d : List UInt8} {st : 
     rw [hmem6, hmem2']
   · show s6.ro = false
     rw [hro6, hro2', hro]
+  · show s6.locals 0 = s.locals 0
+    rw [hfr6 0 (by omega), hfr2 0 (by omega) (by omega)]
+  · show s6.locals 1 = s.locals 1
+    rw [hfr6 1 (by omega), hfr2 1 (by omega) (by omega)]
 
 /-- CRC-gate failure returns `ret 3`. -/
 theorem pngBCrc_ret {s : State} {bd off : Nat} {d : List UInt8}
@@ -2005,4 +2039,1695 @@ theorem pngBody_crc_ret {s : State} {bd off size : Nat} {d : List UInt8} {st : P
   · rfl
   · rfl
 
-end NANO.C.Proofs
+/-- IHDR gate 4 taken: returns ret 4. -/
+theorem png_ihdr_gate4_ret {s : State} {clen saw : Nat}
+    (hsaw : saw = 0 ∨ saw = 1)
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ saw))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296)
+    (hbad : saw ≠ 0 ∨ clen ≠ 13) :
+    ExS Gen.prog s
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 4))) s := by
+  have hgate : EvE Gen.prog s
+      (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13))))
+      (boolVal true) := by
+    have h := png_ihdr_clen_gate hsaw l4 l28 hclen
+    have hbf : ((saw ≠ 0) || (clen ≠ 13)) = true := by
+      rcases hbad with h | h <;> simp [h]
+    rw [hbf] at h
+    exact h
+  exact ExS.ite hgate (truthy_boolVal true) (ExS.ret (EvE.const _))
+
+/-- IHDR arm returns 5 when dimensions are invalid. -/
+theorem png_ihdr_arm_ret5 {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (ho : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0) :
+    ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 5))) s' ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngIhdrArm
+  have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
+  let t1 : State := { s with locals := s.locals.upd 10 (.int ⟨32, false⟩ (rd32be d (off + 8))) }
+  have hm1 : t1.mem bd = some d := by simpa [t1] using hm
+  have l0_1 : t1.locals 0 = some (.ptr bd 0) := by simpa [t1, Locals.upd_ne] using l0
+  have l3_1 : t1.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t1, Locals.upd_ne] using l3
+  have hh := png_load_u32be_set (dst := 11) (k := 12) hm1 (by omega) hlen l0_1 l3_1 (by omega)
+  let t2 : State := { t1 with locals := t1.locals.upd 11 (.int ⟨32, false⟩ (rd32be d (off + 12))) }
+  have hm2 : t2.mem bd = some d := by simpa [t2] using hm1
+  have l0_2 : t2.locals 0 = some (.ptr bd 0) := by simpa [t2, Locals.upd_ne] using l0_1
+  have l3_2 : t2.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t2, Locals.upd_ne] using l3_1
+  have h12 := png_load_byte_set (dst := 12) (k := 16) hm2 (by omega) hlen l0_2 l3_2 (by omega)
+  let t3 : State := { t2 with locals := t2.locals.upd 12 (.int ⟨32, false⟩ (byteAt d (off + 16))) }
+  have hm3 : t3.mem bd = some d := by simpa [t3] using hm2
+  have l0_3 : t3.locals 0 = some (.ptr bd 0) := by simpa [t3, Locals.upd_ne] using l0_2
+  have l3_3 : t3.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t3, Locals.upd_ne] using l3_2
+  have h13 := png_load_byte_set (dst := 13) (k := 17) hm3 (by omega) hlen l0_3 l3_3 (by omega)
+  let t4 : State := { t3 with locals := t3.locals.upd 13 (.int ⟨32, false⟩ (byteAt d (off + 17))) }
+  have hw10 : t4.locals 10 = some (.int ⟨32, false⟩ (rd32be d (off + 8))) := by simp [t4, t3, t2, t1]
+  have hw11 : t4.locals 11 = some (.int ⟨32, false⟩ (rd32be d (off + 12))) := by simp [t4, t3, t2, t1]
+  have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
+  have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
+  have hgate : EvE Gen.prog t4
+      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal true) := by
+    have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
+    rcases hbad with hb | hb
+    · have hb' : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = true := by simp [hb]
+      rw [hb'] at h; exact h
+    · have hb' : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = true := by simp [hb]
+      rw [hb'] at h; exact h
+  have hret : ExS Gen.prog t4
+      (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 5))) t4 :=
+    ExS.ite hgate (truthy_boolVal true) (ExS.ret (EvE.const _))
+  refine ⟨t4, ?_, ?_, ?_⟩
+  · exact ExS.seq hw (ExS.seq hh (ExS.seq h12 (ExS.seq h13 (ExS.seq_ret hret))))
+  · rfl
+  · rfl
+
+/-- IHDR arm returns 6 when compression/filter method is invalid. -/
+theorem png_ihdr_arm_ret6 {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (ho : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hbad : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0) :
+    ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 6))) s' ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngIhdrArm
+  have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
+  let t1 : State := { s with locals := s.locals.upd 10 (.int ⟨32, false⟩ (rd32be d (off + 8))) }
+  have hm1 : t1.mem bd = some d := by simpa [t1] using hm
+  have l0_1 : t1.locals 0 = some (.ptr bd 0) := by simpa [t1, Locals.upd_ne] using l0
+  have l3_1 : t1.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t1, Locals.upd_ne] using l3
+  have hh := png_load_u32be_set (dst := 11) (k := 12) hm1 (by omega) hlen l0_1 l3_1 (by omega)
+  let t2 : State := { t1 with locals := t1.locals.upd 11 (.int ⟨32, false⟩ (rd32be d (off + 12))) }
+  have hm2 : t2.mem bd = some d := by simpa [t2] using hm1
+  have l0_2 : t2.locals 0 = some (.ptr bd 0) := by simpa [t2, Locals.upd_ne] using l0_1
+  have l3_2 : t2.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t2, Locals.upd_ne] using l3_1
+  have h12 := png_load_byte_set (dst := 12) (k := 16) hm2 (by omega) hlen l0_2 l3_2 (by omega)
+  let t3 : State := { t2 with locals := t2.locals.upd 12 (.int ⟨32, false⟩ (byteAt d (off + 16))) }
+  have hm3 : t3.mem bd = some d := by simpa [t3] using hm2
+  have l0_3 : t3.locals 0 = some (.ptr bd 0) := by simpa [t3, Locals.upd_ne] using l0_2
+  have l3_3 : t3.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t3, Locals.upd_ne] using l3_2
+  have h13 := png_load_byte_set (dst := 13) (k := 17) hm3 (by omega) hlen l0_3 l3_3 (by omega)
+  let t4 : State := { t3 with locals := t3.locals.upd 13 (.int ⟨32, false⟩ (byteAt d (off + 17))) }
+  have hw10 : t4.locals 10 = some (.int ⟨32, false⟩ (rd32be d (off + 8))) := by simp [t4, t3, t2, t1]
+  have hw11 : t4.locals 11 = some (.int ⟨32, false⟩ (rd32be d (off + 12))) := by simp [t4, t3, t2, t1]
+  have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
+  have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
+  have hdims : EvE Gen.prog t4
+      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal false) := by
+    have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
+    have hbf : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = false := by simp [hdimW, hdimH]
+    rw [hbf] at h; exact h
+  have hg5 : ExS Gen.prog t4 (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) .normal t4 :=
+    ExS.ite hdims (truthy_boolVal false) ExS.skip
+  -- gate 6
+  have hm4 : t4.mem bd = some d := by simpa [t4, t3, t2, t1] using hm
+  have l0_4 : t4.locals 0 = some (.ptr bd 0) := by simpa [t4, t3, t2, t1] using l0
+  have l3_4 : t4.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t4, t3, t2, t1] using l3
+  have hgate6 : EvE Gen.prog t4
+      (.lor
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1)))
+          (.const (.int ⟨32, false⟩ 0))))
+      (boolVal true) := by
+    have h := png_ihdr_method_gate hm4 (by omega) hlen l0_4 l3_4
+    rcases hbad with hb | hb
+    · have hb' : (byteAt d (off + 18) ≠ 0 || byteAt d (off + 19) ≠ 0) = true := by simp [hb]
+      rw [hb'] at h; exact h
+    · have hb' : (byteAt d (off + 18) ≠ 0 || byteAt d (off + 19) ≠ 0) = true := by simp [hb]
+      rw [hb'] at h; exact h
+  have hret6 : ExS Gen.prog t4
+      (.ite (.lor
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1)))
+          (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 6)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 6))) t4 :=
+    ExS.ite hgate6 (truthy_boolVal true) (ExS.ret (EvE.const _))
+  refine ⟨t4, ?_, ?_, ?_⟩
+  · exact ExS.seq hw (ExS.seq hh (ExS.seq h12 (ExS.seq h13 (ExS.seq hg5 (ExS.seq_ret hret6)))))
+  · rfl
+  · rfl
+
+/-- IHDR arm returns 7 when interlace is invalid. -/
+theorem png_ihdr_arm_ret7 {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (ho : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
+    (hbad : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1) :
+    ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 7))) s' ∧
+      s'.mem = s.mem ∧ s'.ro = s.ro := by
+  unfold pngIhdrArm
+  have hw := png_load_u32be_set (dst := 10) (k := 8) hm (by omega) hlen l0 l3 (by omega)
+  let t1 : State := { s with locals := s.locals.upd 10 (.int ⟨32, false⟩ (rd32be d (off + 8))) }
+  have hm1 : t1.mem bd = some d := by simpa [t1] using hm
+  have l0_1 : t1.locals 0 = some (.ptr bd 0) := by simpa [t1, Locals.upd_ne] using l0
+  have l3_1 : t1.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t1, Locals.upd_ne] using l3
+  have hh := png_load_u32be_set (dst := 11) (k := 12) hm1 (by omega) hlen l0_1 l3_1 (by omega)
+  let t2 : State := { t1 with locals := t1.locals.upd 11 (.int ⟨32, false⟩ (rd32be d (off + 12))) }
+  have hm2 : t2.mem bd = some d := by simpa [t2] using hm1
+  have l0_2 : t2.locals 0 = some (.ptr bd 0) := by simpa [t2, Locals.upd_ne] using l0_1
+  have l3_2 : t2.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t2, Locals.upd_ne] using l3_1
+  have h12 := png_load_byte_set (dst := 12) (k := 16) hm2 (by omega) hlen l0_2 l3_2 (by omega)
+  let t3 : State := { t2 with locals := t2.locals.upd 12 (.int ⟨32, false⟩ (byteAt d (off + 16))) }
+  have hm3 : t3.mem bd = some d := by simpa [t3] using hm2
+  have l0_3 : t3.locals 0 = some (.ptr bd 0) := by simpa [t3, Locals.upd_ne] using l0_2
+  have l3_3 : t3.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t3, Locals.upd_ne] using l3_2
+  have h13 := png_load_byte_set (dst := 13) (k := 17) hm3 (by omega) hlen l0_3 l3_3 (by omega)
+  let t4 : State := { t3 with locals := t3.locals.upd 13 (.int ⟨32, false⟩ (byteAt d (off + 17))) }
+  have hw10 : t4.locals 10 = some (.int ⟨32, false⟩ (rd32be d (off + 8))) := by simp [t4, t3, t2, t1]
+  have hw11 : t4.locals 11 = some (.int ⟨32, false⟩ (rd32be d (off + 12))) := by simp [t4, t3, t2, t1]
+  have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
+  have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
+  have hdims : EvE Gen.prog t4
+      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal false) := by
+    have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
+    have hbf : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = false := by simp [hdimW, hdimH]
+    rw [hbf] at h; exact h
+  have hg5 : ExS Gen.prog t4 (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
+        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) .normal t4 :=
+    ExS.ite hdims (truthy_boolVal false) ExS.skip
+  have hm4 : t4.mem bd = some d := by simpa [t4, t3, t2, t1] using hm
+  have l0_4 : t4.locals 0 = some (.ptr bd 0) := by simpa [t4, t3, t2, t1] using l0
+  have l3_4 : t4.locals 3 = some (.int ⟨64, false⟩ off) := by simpa [t4, t3, t2, t1] using l3
+  have hgate6 : EvE Gen.prog t4
+      (.lor
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1)))
+          (.const (.int ⟨32, false⟩ 0))))
+      (boolVal false) := by
+    have h := png_ihdr_method_gate hm4 (by omega) hlen l0_4 l3_4
+    have hbf : (byteAt d (off + 18) ≠ 0 || byteAt d (off + 19) ≠ 0) = false := by simp [hmeth.1, hmeth.2]
+    rw [hbf] at h; exact h
+  have hg6 : ExS Gen.prog t4 (.ite (.lor
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 18)))) 1)))
+          (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 19)))) 1)))
+          (.const (.int ⟨32, false⟩ 0))))
+        (.ret (some (.const (.int ⟨32, true⟩ 6)))) .skip) .normal t4 :=
+    ExS.ite hgate6 (truthy_boolVal false) ExS.skip
+  -- gate 7
+  have hgate7 : EvE Gen.prog t4
+      (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+        (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+          (.const (.int ⟨32, false⟩ 1))))
+      (boolVal true) := by
+    have h := png_ihdr_interlace_gate hm4 (by omega) hlen l0_4 l3_4
+    have hbf : (byteAt d (off + 20) ≠ 0 && byteAt d (off + 20) ≠ 1) = true := by
+      simp [hbad.1, hbad.2]
+    rw [hbf] at h; exact h
+  have hret7 : ExS Gen.prog t4
+      (.ite (.land (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+        (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+        (.const (.int ⟨32, false⟩ 0)))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩)
+          (.index (.var 0) (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 20)))) 1)))
+          (.const (.int ⟨32, false⟩ 1))))
+        (.ret (some (.const (.int ⟨32, true⟩ 7)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 7))) t4 :=
+    ExS.ite hgate7 (truthy_boolVal true) (ExS.ret (EvE.const _))
+  refine ⟨t4, ?_, ?_, ?_⟩
+  · exact ExS.seq hw (ExS.seq hh (ExS.seq h12 (ExS.seq h13 (ExS.seq hg5 (ExS.seq hg6 (ExS.seq_ret hret7))))))
+  · rfl
+  · rfl
+
+/-- Body error: IHDR gate 4 (saw_ihdr or bad clen) returns 4. -/
+theorem pngBody_ihdr_ret4 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIHDR)
+    (hbad : (if st.sawIhdr then 1 else 0) ≠ 0 ∨ rd32be d off ≠ 13)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 4))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ (if st.sawIhdr then 1 else 0)) := by
+    rw [hfr2 4 (by omega) (by omega)]; exact match_.sawIhdr
+  have hsaw : (if st.sawIhdr then 1 else 0) = 0 ∨ (if st.sawIhdr then 1 else 0) = 1 := by
+    by_cases h : st.sawIhdr <;> simp [h]
+  have hg4 : ExS Gen.prog s2
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 4))) s2 :=
+    png_ihdr_gate4_ret hsaw l4_2 l28_2 (by have := rd32be_lt d off; omega) hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 4))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
+      kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+        (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+        (by rw [hk]; unfold cIHDR; rfl)
+    exact ExS.ite hkI (truthy_boolVal true) (ExS.seq_ret hg4)
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        (.ret (some (.int ⟨32, true⟩ 4))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+
+
+
+theorem png_plte_arm_ret8 {s : State} {off clen ct sihdr splte sidat : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l5 : s.locals 5 = some (.int ⟨32, true⟩ splte))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (hclen : clen < 4294967296)
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hsplte : splte = 0 ∨ splte = 1) (hsidat : sidat = 0 ∨ sidat = 1)
+    (hbad : sihdr = 0 ∨ splte ≠ 0 ∨ sidat ≠ 0 ∨ clen = 0 ∨ clen % 3 ≠ 0) :
+    ExS Gen.prog s pngPlteArm (.ret (some (.int ⟨32, true⟩ 8))) s := by
+  unfold pngPlteArm
+  have h := png_plte_order_gate hsihdr hsplte hsidat l4 l5 l7 l28 hclen
+  have hbf : (sihdr = 0 || splte ≠ 0 || sidat ≠ 0 || clen = 0 || clen % 3 ≠ 0) = true := by
+    rcases hbad with h | h | h | h | h <;> simp [h]
+  rw [hbf] at h
+  exact ExS.seq_ret (ExS.ite h (truthy_boolVal true) (ExS.ret (EvE.const _)))
+
+theorem png_plte_arm_ret9 {s : State} {off clen ct sihdr splte sidat : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l5 : s.locals 5 = some (.int ⟨32, true⟩ splte))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (l13 : s.locals 13 = some (.int ⟨32, false⟩ ct))
+    (hclen : clen < 4294967296) (hct : ct < 4294967296)
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hsplte : splte = 0 ∨ splte = 1) (hsidat : sidat = 0 ∨ sidat = 1)
+    (hg1ok : ¬ (sihdr = 0 ∨ splte ≠ 0 ∨ sidat ≠ 0 ∨ clen = 0 ∨ clen % 3 ≠ 0))
+    (hbad : ct ≠ 2 ∧ ct ≠ 3 ∧ ct ≠ 6) :
+    ExS Gen.prog s pngPlteArm (.ret (some (.int ⟨32, true⟩ 9))) s := by
+  unfold pngPlteArm
+  have h1 := png_plte_order_gate hsihdr hsplte hsidat l4 l5 l7 l28 hclen
+  have hbf1 : (sihdr = 0 || splte ≠ 0 || sidat ≠ 0 || clen = 0 || clen % 3 ≠ 0) = false := by
+    revert hg1ok; cases sihdr <;> cases splte <;> cases sidat <;> simp <;> omega
+  rw [hbf1] at h1
+  have h2 := png_plte_type_gate l13 hct
+  have hbf2 : (ct ≠ 2 && ct ≠ 3 && ct ≠ 6) = true := by simp [hbad.1, hbad.2.1, hbad.2.2]
+  rw [hbf2] at h2
+  exact ExS.seq (ExS.ite h1 (truthy_boolVal false) ExS.skip)
+    (ExS.seq_ret (ExS.ite h2 (truthy_boolVal true) (ExS.ret (EvE.const _))))
+
+theorem png_plte_arm_ret10 {s : State} {off clen ct sihdr splte sidat : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l5 : s.locals 5 = some (.int ⟨32, true⟩ splte))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (l13 : s.locals 13 = some (.int ⟨32, false⟩ ct))
+    (hclen : clen < 4294967296) (hct : ct < 4294967296)
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hsplte : splte = 0 ∨ splte = 1) (hsidat : sidat = 0 ∨ sidat = 1)
+    (hg1ok : ¬ (sihdr = 0 ∨ splte ≠ 0 ∨ sidat ≠ 0 ∨ clen = 0 ∨ clen % 3 ≠ 0))
+    (hg2ok : ¬ (ct ≠ 2 ∧ ct ≠ 3 ∧ ct ≠ 6))
+    (hbad : 256 < clen / 3) :
+    ExS Gen.prog s pngPlteArm (.ret (some (.int ⟨32, true⟩ 10))) s := by
+  unfold pngPlteArm
+  have h1 := png_plte_order_gate hsihdr hsplte hsidat l4 l5 l7 l28 hclen
+  have hbf1 : (sihdr = 0 || splte ≠ 0 || sidat ≠ 0 || clen = 0 || clen % 3 ≠ 0) = false := by
+    revert hg1ok; cases sihdr <;> cases splte <;> cases sidat <;> simp <;> omega
+  rw [hbf1] at h1
+  have h2 := png_plte_type_gate l13 hct
+  have hbf2 : (ct ≠ 2 && ct ≠ 3 && ct ≠ 6) = false := by
+    revert hg2ok; simp only [Bool.and_eq_false_iff, bne_iff_ne, ne_eq, decide_eq_false_iff_not, not_and, not_not]; intro h; tauto
+  rw [hbf2] at h2
+  have h3 := png_plte_size_gate l28 hclen
+  have hbf3 : (256 < clen / 3) = true := by simp [hbad]
+  simp only [hbf3] at h3
+  exact ExS.seq (ExS.ite h1 (truthy_boolVal false) ExS.skip)
+    (ExS.seq (ExS.ite h2 (truthy_boolVal false) ExS.skip)
+      (ExS.seq_ret (ExS.ite h3 (truthy_boolVal true) (ExS.ret (EvE.const _)))))
+
+theorem png_cgbi_arm_ret11 {s : State} {sihdr scgbi : Nat}
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l9 : s.locals 9 = some (.int ⟨32, true⟩ scgbi))
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hscgbi : scgbi = 0 ∨ scgbi = 1)
+    (hbad : sihdr ≠ 0 ∨ scgbi ≠ 0) :
+    ExS Gen.prog s pngCgbiArm (.ret (some (.int ⟨32, true⟩ 11))) s := by
+  unfold pngCgbiArm
+  have h := png_cgbi_gate hsihdr hscgbi l4 l9
+  have hbf : (sihdr ≠ 0 || scgbi ≠ 0) = true := by
+    rcases hbad with h | h <;> simp [h]
+  rw [hbf] at h
+  exact ExS.seq_ret (ExS.ite h (truthy_boolVal true) (ExS.ret (EvE.const _)))
+
+/-- tRNS arm returns 12 when order gate fails. -/
+theorem png_trns_arm_ret12 {s : State} {off clen ct pe sihdr strns sidat : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l6 : s.locals 6 = some (.int ⟨32, true⟩ strns))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hstrns : strns = 0 ∨ strns = 1) (hsidat : sidat = 0 ∨ sidat = 1)
+    (hbad : sihdr = 0 ∨ strns ≠ 0 ∨ sidat ≠ 0) :
+    ExS Gen.prog s pngTrnsArm (.ret (some (.int ⟨32, true⟩ 12))) s := by
+  unfold pngTrnsArm
+  have h := png_trns_order_gate hsihdr hstrns hsidat l4 l6 l7
+  have hbf : (sihdr = 0 || strns ≠ 0 || sidat ≠ 0) = true := by
+    rcases hbad with h | h | h <;> simp [h]
+  rw [hbf] at h
+  exact ExS.seq_ret (ExS.ite h (truthy_boolVal true) (ExS.ret (EvE.const _)))
+
+/-- tRNS arm returns 13 when palette gate fails. -/
+theorem png_trns_arm_ret13 {s : State} {off clen ct pe sihdr strns sidat : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (l6 : s.locals 6 = some (.int ⟨32, true⟩ strns))
+    (l7 : s.locals 7 = some (.int ⟨32, true⟩ sidat))
+    (l13 : s.locals 13 = some (.int ⟨32, false⟩ ct))
+    (l16 : s.locals 16 = some (.int ⟨32, false⟩ pe))
+    (hclen : clen < 4294967296) (hct : ct < 4294967296) (hpe : pe < 4294967296)
+    (hsihdr : sihdr = 0 ∨ sihdr = 1) (hstrns : strns = 0 ∨ strns = 1) (hsidat : sidat = 0 ∨ sidat = 1)
+    (hg1ok : ¬ (sihdr = 0 ∨ strns ≠ 0 ∨ sidat ≠ 0))
+    (hbad : ct = 3 ∧ (pe = 0 ∨ pe < clen)) :
+    ExS Gen.prog s pngTrnsArm (.ret (some (.int ⟨32, true⟩ 13))) s := by
+  unfold pngTrnsArm
+  have h1 := png_trns_order_gate hsihdr hstrns hsidat l4 l6 l7
+  have hbf1 : (sihdr = 0 || strns ≠ 0 || sidat ≠ 0) = false := by
+    revert hg1ok; cases sihdr <;> cases strns <;> cases sidat <;> simp <;> omega
+  rw [hbf1] at h1
+  have h2 := png_trns_size_gate l13 l16 l28 hct hpe hclen
+  have hbf2 : (ct = 3 && (pe = 0 || clen > pe)) = true := by
+    rcases hbad.2 with h | h <;> simp [hbad.1, h]
+  rw [hbf2] at h2
+  exact ExS.seq (ExS.ite h1 (truthy_boolVal false) ExS.skip)
+    (ExS.seq_ret (ExS.ite h2 (truthy_boolVal true) (ExS.ret (EvE.const _))))
+
+/-- IDAT arm returns 14 when sawIhdr is false. -/
+theorem png_idat_arm_ret14 {s : State} {clen isz sihdr : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (l19 : s.locals 19 = some (.int ⟨64, false⟩ isz))
+    (l4 : s.locals 4 = some (.int ⟨32, true⟩ sihdr))
+    (hsihdr : sihdr = 0 ∨ sihdr = 1)
+    (hbad : sihdr = 0) :
+    ExS Gen.prog s pngIdatArm (.ret (some (.int ⟨32, true⟩ 14))) s := by
+  unfold pngIdatArm
+  have h := png_idat_order_gate hsihdr l4
+  have hbf : (sihdr = 0) = true := by simp [hbad]
+  simp only [hbf] at h
+  exact ExS.seq_ret (ExS.ite h (truthy_boolVal true) (ExS.ret (EvE.const _)))
+
+/-- IEND arm returns 16 when clen != 0. -/
+theorem png_iend_arm_ret16 {s : State} {clen : Nat}
+    (l28 : s.locals 28 = some (.int ⟨32, false⟩ clen))
+    (hclen : clen < 4294967296)
+    (hbad : clen ≠ 0) :
+    ExS Gen.prog s pngIendArm (.ret (some (.int ⟨32, true⟩ 16))) s := by
+  unfold pngIendArm
+  have h := png_iend_gate l28 hclen
+  have hbf : (clen ≠ 0) = true := by simp [hbad]
+  simp only [hbf] at h
+  exact ExS.seq_ret (ExS.ite h (truthy_boolVal true) (ExS.ret (EvE.const _)))
+
+
+/-- Body ret 8: PLTE order/length gate. -/
+theorem pngBody_plte_ret8 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cPLTE)
+    (hsihdr : st.sawIhdr = true) (hsplte : st.sawPlte = false) (hsidat : st.sawIdat = false)
+    (hbad : (1:Nat) = 0 ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 8))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 1) := by rw [hfr2 4 (by omega) (by omega)]; rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 1 from by simp [hsihdr]]
+  have l5_2 : s2.locals 5 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 5 (by omega) (by omega)]; rw [match_.sawPlte, show (if st.sawPlte then 1 else 0) = 0 from by simp [hsplte]]
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 7 (by omega) (by omega)]; rw [match_.sawIdat, show (if st.sawIdat then 1 else 0) = 0 from by simp [hsidat]]
+  have hsihdr' : (1:Nat) = 0 ∨ (1:Nat) = 1 := Or.inr rfl
+  have hsplte' : (0:Nat) = 0 ∨ (0:Nat) = 1 := Or.inl rfl
+  have hsidat' : (0:Nat) = 0 ∨ (0:Nat) = 1 := Or.inl rfl
+  have harm := png_plte_arm_ret8 (off:=off) (ct:=st.colorType) (sihdr:=1) (splte:=0) (sidat:=0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l5_2 l7_2
+      (by have := rd32be_lt d off; omega) hsihdr' hsplte' hsidat' (by
+        rcases hbad with h | h | h | h | h
+        · exact Or.inl h
+        · simp [hsplte] at h
+        · simp [hsidat] at h
+        · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+        · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 8))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+      (by rw [hk]; decide)
+    have hkP := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+      (by rw [hk]; unfold cPLTE; rfl)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    exact ExS.ite hkP (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        (.ret (some (.int ⟨32, true⟩ 8))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 9: PLTE color type gate. -/
+theorem pngBody_plte_ret9 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cPLTE)
+    (hsihdr : st.sawIhdr = true) (hsplte : st.sawPlte = false) (hsidat : st.sawIdat = false)
+    (hg1ok : ¬ ((1:Nat) = 0 ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0))
+    (hbad : st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hranges : PngRanges st) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 9))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 1) := by rw [hfr2 4 (by omega) (by omega)]; rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 1 from by simp [hsihdr]]
+  have l5_2 : s2.locals 5 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 5 (by omega) (by omega)]; rw [match_.sawPlte, show (if st.sawPlte then 1 else 0) = 0 from by simp [hsplte]]
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 7 (by omega) (by omega)]; rw [match_.sawIdat, show (if st.sawIdat then 1 else 0) = 0 from by simp [hsidat]]
+  have l13_2 : s2.locals 13 = some (.int ⟨32, false⟩ st.colorType) := by rw [hfr2 13 (by omega) (by omega)]; exact match_.colorType
+  have harm := png_plte_arm_ret9 (off:=off) (clen:=rd32be d off) (ct:=st.colorType) (sihdr:=1) (splte:=0) (sidat:=0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l5_2 l7_2 l13_2
+      (by have := rd32be_lt d off; omega) hranges.colorType32
+      (Or.inr rfl) (Or.inl rfl) (Or.inl rfl)
+      (by intro h; apply hg1ok; rcases h with h|h|h|h|h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl (by simp_all))
+          · exact Or.inr (Or.inr (Or.inl (by simp_all)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
+      hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 9))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    have hkP := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold cPLTE; rfl)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    exact ExS.ite hkP (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 9))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 10: PLTE palette size gate. -/
+theorem pngBody_plte_ret10 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cPLTE)
+    (hsihdr : st.sawIhdr = true) (hsplte : st.sawPlte = false) (hsidat : st.sawIdat = false)
+    (hg1ok : ¬ ((1:Nat) = 0 ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0))
+    (hg2ok : ¬ (st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6))
+    (hbad : 256 < rd32be d off / 3)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 10))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 1) := by rw [hfr2 4 (by omega) (by omega)]; rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 1 from by simp [hsihdr]]
+  have l5_2 : s2.locals 5 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 5 (by omega) (by omega)]; rw [match_.sawPlte, show (if st.sawPlte then 1 else 0) = 0 from by simp [hsplte]]
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 7 (by omega) (by omega)]; rw [match_.sawIdat, show (if st.sawIdat then 1 else 0) = 0 from by simp [hsidat]]
+  have l13_2 : s2.locals 13 = some (.int ⟨32, false⟩ st.colorType) := by rw [hfr2 13 (by omega) (by omega)]; exact match_.colorType
+  have harm := png_plte_arm_ret10 (off:=off) (clen:=rd32be d off) (ct:=st.colorType) (sihdr:=1) (splte:=0) (sidat:=0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l5_2 l7_2 l13_2
+      (by have := rd32be_lt d off; omega) (by omega)
+      (Or.inr rfl) (Or.inl rfl) (Or.inl rfl)
+      (by intro h; apply hg1ok; rcases h with h|h|h|h|h
+          · exact Or.inl h
+          · exact Or.inr (Or.inl (by simp_all))
+          · exact Or.inr (Or.inr (Or.inl (by simp_all)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
+          · exact Or.inr (Or.inr (Or.inr (Or.inr h))))
+      hg2ok hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 10))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    have hkP := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold cPLTE; rfl)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    exact ExS.ite hkP (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 10))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 11: CgBI gate. -/
+theorem pngBody_cgbi_ret11 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cCgBI)
+    (hbad : st.sawIhdr = true ∨ st.cgbi = true)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 11))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ (if st.sawIhdr then 1 else 0)) := by rw [hfr2 4 (by omega) (by omega)]; exact match_.sawIhdr
+  have l9_2 : s2.locals 9 = some (.int ⟨32, true⟩ (if st.cgbi then 1 else 0)) := by rw [hfr2 9 (by omega) (by omega)]; exact match_.isCgbi
+  have hsihdr' : (if st.sawIhdr then 1 else 0) = 0 ∨ (if st.sawIhdr then 1 else 0) = 1 := by by_cases h : st.sawIhdr <;> simp [h]
+  have hscgbi' : (if st.cgbi then 1 else 0) = 0 ∨ (if st.cgbi then 1 else 0) = 1 := by by_cases h : st.cgbi <;> simp [h]
+  have harm := png_cgbi_arm_ret11 l4_2 l9_2 hsihdr' hscgbi' (by
+    rcases hbad with h | h <;> simp [h])
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 11))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    have hkP := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkP (truthy_boolVal false) ?_
+    rw [pngDCgbi_eq]
+    have hkC := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 67 103 66 73 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold cCgBI; rfl)
+    exact ExS.ite hkC (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 11))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 12: tRNS order gate. -/
+theorem pngBody_trns_ret12 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = ctRNS)
+    (hbad : st.sawIhdr = false ∨ st.sawTrns = true ∨ st.sawIdat = true)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 12))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ (if st.sawIhdr then 1 else 0)) := by rw [hfr2 4 (by omega) (by omega)]; exact match_.sawIhdr
+  have l6_2 : s2.locals 6 = some (.int ⟨32, true⟩ (if st.sawTrns then 1 else 0)) := by rw [hfr2 6 (by omega) (by omega)]; exact match_.sawTrns
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ (if st.sawIdat then 1 else 0)) := by rw [hfr2 7 (by omega) (by omega)]; exact match_.sawIdat
+  have hsihdr' : (if st.sawIhdr then 1 else 0) = 0 ∨ (if st.sawIhdr then 1 else 0) = 1 := by by_cases h : st.sawIhdr <;> simp [h]
+  have hstrns' : (if st.sawTrns then 1 else 0) = 0 ∨ (if st.sawTrns then 1 else 0) = 1 := by by_cases h : st.sawTrns <;> simp [h]
+  have hsidat' : (if st.sawIdat then 1 else 0) = 0 ∨ (if st.sawIdat then 1 else 0) = 1 := by by_cases h : st.sawIdat <;> simp [h]
+  have harm := png_trns_arm_ret12 (off:=off) (clen:=rd32be d off) (ct:=st.colorType) (pe:=st.palEntries)
+      (sihdr:=(if st.sawIhdr then 1 else 0)) (strns:=(if st.sawTrns then 1 else 0)) (sidat:=(if st.sawIdat then 1 else 0))
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l6_2 l7_2 hsihdr' hstrns' hsidat' (by
+        rcases hbad with h | h | h <;> simp [h])
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 12))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    have hkP := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkP (truthy_boolVal false) ?_
+    rw [pngDCgbi_eq]
+    have hkC := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 67 103 66 73 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkC (truthy_boolVal false) ?_
+    rw [pngDTrns_eq]
+    have hkT := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 116 82 78 83 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold ctRNS; rfl)
+    exact ExS.ite hkT (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 12))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 13: tRNS palette gate. -/
+theorem pngBody_trns_ret13 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = ctRNS)
+    (hsihdr : st.sawIhdr = true) (hstrns : st.sawTrns = false) (hsidat : st.sawIdat = false)
+    (hbad : st.colorType = 3 ∧ (st.palEntries = 0 ∨ st.palEntries < rd32be d off))
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hranges : PngRanges st) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 13))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 1) := by rw [hfr2 4 (by omega) (by omega)]; rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 1 from by simp [hsihdr]]
+  have l6_2 : s2.locals 6 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 6 (by omega) (by omega)]; rw [match_.sawTrns, show (if st.sawTrns then 1 else 0) = 0 from by simp [hstrns]]
+  have l7_2 : s2.locals 7 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 7 (by omega) (by omega)]; rw [match_.sawIdat, show (if st.sawIdat then 1 else 0) = 0 from by simp [hsidat]]
+  have l13_2 : s2.locals 13 = some (.int ⟨32, false⟩ st.colorType) := by rw [hfr2 13 (by omega) (by omega)]; exact match_.colorType
+  have l16_2 : s2.locals 16 = some (.int ⟨32, false⟩ st.palEntries) := by rw [hfr2 16 (by omega) (by omega)]; exact match_.palEntries
+  have harm := png_trns_arm_ret13 (off:=off) (clen:=rd32be d off) (ct:=st.colorType) (pe:=st.palEntries)
+      (sihdr:=1) (strns:=0) (sidat:=0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l6_2 l7_2 l13_2 l16_2
+      (by have := rd32be_lt d off; omega) hranges.colorType32 hranges.palEntries32
+      (Or.inr rfl) (Or.inl rfl) (Or.inl rfl)
+      (by intro h; rcases h with h|h|h <;> simp_all)
+      hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 13))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    have hkP := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkP (truthy_boolVal false) ?_
+    rw [pngDCgbi_eq]
+    have hkC := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 67 103 66 73 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkC (truthy_boolVal false) ?_
+    rw [pngDTrns_eq]
+    have hkT := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 116 82 78 83 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold ctRNS; rfl)
+    exact ExS.ite hkT (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 13))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 14: IDAT order gate. -/
+theorem pngBody_idat_ret14 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIDAT)
+    (hbad : st.sawIhdr = false)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 14))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 0) := by rw [hfr2 4 (by omega) (by omega)]; rw [match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 0 from by simp [hbad]]
+  have harm := png_idat_arm_ret14 (clen:=rd32be d off) (isz:=st.idatSize) (sihdr:=0) l28_2
+      (by rw [hfr2 19 (by omega) (by omega)]; exact match_.idatSize) l4_2 (Or.inl rfl) rfl
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 14))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    have hkP := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkP (truthy_boolVal false) ?_
+    rw [pngDCgbi_eq]
+    have hkC := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 67 103 66 73 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkC (truthy_boolVal false) ?_
+    rw [pngDTrns_eq]
+    have hkT := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 116 82 78 83 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkT (truthy_boolVal false) ?_
+    rw [pngDIdat_eq]
+    have hkD := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 68 65 84 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold cIDAT; rfl)
+    exact ExS.ite hkD (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 14))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body ret 16: IEND clen gate. -/
+theorem pngBody_iend_ret16 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIEND)
+    (hbad : rd32be d off ≠ 0)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 16))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have harm := png_iend_arm_ret16 l28_2 (by have := rd32be_lt d off; omega) hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 16))) s2 := by
+    rw [pngBDispatch_eq]
+    have hkI := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkI (truthy_boolVal false) ?_
+    rw [pngDPlte_eq]
+    have hkP := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkP (truthy_boolVal false) ?_
+    rw [pngDCgbi_eq]
+    have hkC := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 67 103 66 73 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkC (truthy_boolVal false) ?_
+    rw [pngDTrns_eq]
+    have hkT := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 116 82 78 83 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkT (truthy_boolVal false) ?_
+    rw [pngDIdat_eq]
+    have hkD := kindtest_false_of_ne hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 68 65 84 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; decide)
+    refine ExS.ite hkD (truthy_boolVal false) ?_
+    rw [pngDIend_eq]
+    have hkE := kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0) (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 69 78 68 (by decide) (by decide) (by decide) (by decide) (by rw [hk]; unfold cIEND; rfl)
+    exact ExS.ite hkE (truthy_boolVal true) harm
+  refine ⟨s2, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv))))) (.ret (some (.int ⟨32, true⟩ 16))) s2 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem2']
+  · rw [hro2']
+
+/-- Body error: IHDR bad dims returns 5. -/
+theorem pngBody_ihdr_ret5 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (ho21 : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIHDR)
+    (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
+    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 5))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 0) := by
+    rw [hfr2 4 (by omega) (by omega), match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 0 from by simp [hsaw]]
+  have hg4ok : ExS Gen.prog s2
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
+      .normal s2 :=
+    png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4_2 l28_2 (by have := rd32be_lt d off; omega) hclen13
+  obtain ⟨s5, harm, hmem5, hro5⟩ := png_ihdr_arm_ret5 hmem2 hlen ho21 (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 5))) s5 := by
+    rw [pngBDispatch_eq]
+    have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
+      kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+        (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+        (by rw [hk]; unfold cIHDR; rfl)
+    exact ExS.ite hkI (truthy_boolVal true) (ExS.seq hg4ok harm)
+  refine ⟨s5, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        (.ret (some (.int ⟨32, true⟩ 5))) s5 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem5, hmem2']
+  · rw [hro5, hro2']
+
+/-- Body error: IHDR bad compression/filter returns 6. -/
+theorem pngBody_ihdr_ret6 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (ho21 : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIHDR)
+    (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
+    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hbad : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 6))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 0) := by
+    rw [hfr2 4 (by omega) (by omega), match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 0 from by simp [hsaw]]
+  have hg4ok : ExS Gen.prog s2
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
+      .normal s2 :=
+    png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4_2 l28_2 (by have := rd32be_lt d off; omega) hclen13
+  obtain ⟨s6, harm, hmem6, hro6⟩ := png_ihdr_arm_ret6 hmem2 hlen ho21 (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdimW hdimH hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 6))) s6 := by
+    rw [pngBDispatch_eq]
+    have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
+      kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+        (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+        (by rw [hk]; unfold cIHDR; rfl)
+    exact ExS.ite hkI (truthy_boolVal true) (ExS.seq hg4ok harm)
+  refine ⟨s6, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        (.ret (some (.int ⟨32, true⟩ 6))) s6 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem6, hmem2']
+  · rw [hro6, hro2']
+
+/-- Body error: IHDR bad interlace returns 7. -/
+theorem pngBody_ihdr_ret7 {s : State} {bd off size : Nat} {d : List UInt8} {st : PngSt}
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616)
+    (hsz : size ≤ d.length) (h4 : off + 4 ≤ d.length)
+    (hcrc : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (ho21 : off + 21 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
+    (hk : (d.drop (off + 4)).take 4 = cIHDR)
+    (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
+    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
+    (hbad : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1)
+    (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
+    (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
+    (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
+    ∃ s2, ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 7))) s2 ∧
+      s2.mem = s.mem ∧ s2.ro = s.ro := by
+  obtain ⟨s1h, s2, h28, h29, htrunc, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrc l0 l1 match_.loff hnt hcrcok
+  have hmem2 : s2.mem bd = some d := by rw [hmem2']; exact hm
+  have ho8 : off + 8 ≤ d.length := by omega
+  have l4_2 : s2.locals 4 = some (.int ⟨32, true⟩ 0) := by
+    rw [hfr2 4 (by omega) (by omega), match_.sawIhdr, show (if st.sawIhdr then 1 else 0) = 0 from by simp [hsaw]]
+  have hg4ok : ExS Gen.prog s2
+      (.ite (.lor (.var 4) (.bin .ne (some ⟨32, false⟩) (.var 28) (.const (.int ⟨32, false⟩ 13)))) (.ret (some (.const (.int ⟨32, true⟩ 4)))) .skip)
+      .normal s2 :=
+    png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4_2 l28_2 (by have := rd32be_lt d off; omega) hclen13
+  obtain ⟨s7, harm, hmem7, hro7⟩ := png_ihdr_arm_ret7 hmem2 hlen ho21 (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdimW hdimH hmeth hbad
+  have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 7))) s7 := by
+    rw [pngBDispatch_eq]
+    have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
+      kindtest_true_of_eq hmem2 ho8 hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+        (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+        (by rw [hk]; unfold cIHDR; rfl)
+    exact ExS.ite hkI (truthy_boolVal true) (ExS.seq hg4ok harm)
+  refine ⟨s7, ?_, ?_, ?_⟩
+  · have hb : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        (.ret (some (.int ⟨32, true⟩ 7))) s7 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htrunc (ExS.seq hcrcE (ExS.seq_ret hdisp))))
+    simpa [pngBody_eq] using hb
+  · rw [hmem7, hmem2']
+  · rw [hro7, hro2']
+
+/-! ### Fuel induction over the PNG chunk loop -/
+
+/-- The C loop condition is `off + 12 <= size`. -/
+private theorem pngGuard_true {off size : Nat} (h : off + 12 ≤ size) :
+    truthy (boolVal (decide (off + 12 ≤ size))) = .ok true := by
+  rw [truthy_boolVal]; simp [h]
+
+/-- One body iteration: guard true, body normal (advance is inside pngBody), recurse. -/
+private theorem pngLoop_next {s s1 s3 : State} {off size : Nat} {r : Outcome}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hcond : off + 12 ≤ size) (hoff12 : off + 12 < 18446744073709551616)
+    (hbody : ExS Gen.prog s pngBody .normal s1)
+    (hrec : ExS Gen.prog s1 Gen.ni_png_header_loop0 r s3) :
+    ExS Gen.prog s Gen.ni_png_header_loop0 r s3 := by
+  have hcondEv := png_loop_guard_evE l3 l1 hoff12
+  have hite : ExS Gen.prog s (.ite (.bin .le (some ⟨64, false⟩)
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12))))
+      (.var 1)) pngBody .brk) .normal s1 :=
+    ExS.ite hcondEv (pngGuard_true hcond) hbody
+  exact ExS.loop_next hite (Or.inl rfl) ExS.skip hrec
+
+/-- Body returns error: loop returns error. -/
+private theorem pngLoop_ret {s s1 : State} {off size e : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hcond : off + 12 ≤ size) (hoff12 : off + 12 < 18446744073709551616)
+    (hbody : ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ e))) s1) :
+    ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s1 := by
+  have hcondEv := png_loop_guard_evE l3 l1 hoff12
+  have hite : ExS Gen.prog s (.ite (.bin .le (some ⟨64, false⟩)
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12))))
+      (.var 1)) pngBody .brk) (.ret (some (.int ⟨32, true⟩ e))) s1 :=
+    ExS.ite hcondEv (pngGuard_true hcond) hbody
+  exact ExS.loop_ret hite
+
+/-- Body breaks (IEND): loop exits normally. -/
+private theorem pngLoop_brk {s s1 : State} {off size : Nat}
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (hcond : off + 12 ≤ size) (hoff12 : off + 12 < 18446744073709551616)
+    (hbody : ExS Gen.prog s pngBody .brk s1) :
+    ExS Gen.prog s Gen.ni_png_header_loop0 .normal s1 := by
+  have hcondEv := png_loop_guard_evE l3 l1 hoff12
+  have hite : ExS Gen.prog s (.ite (.bin .le (some ⟨64, false⟩)
+      (.bin .add (some ⟨64, false⟩) (.var 3) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 12))))
+      (.var 1)) pngBody .brk) .brk s1 :=
+    ExS.ite hcondEv (pngGuard_true hcond) hbody
+  exact ExS.loop_brk hite
+
+/-- PngRanges is preserved by IHDR success. -/
+private theorem pngRanges_ihdr {st : PngSt} {d : List UInt8} {off : Nat}
+    (hr : PngRanges st) (hw : rd32be d (off + 8) < 4294967296) (hh : rd32be d (off + 12) < 4294967296)
+    (hbd : byteAt d (off + 16) < 4294967296) (hct : byteAt d (off + 17) < 4294967296)
+    (hil : byteAt d (off + 20) < 4294967296) :
+    PngRanges (pngIhdrSt d off st) := by
+  refine ⟨hw, hh, hbd, hct, hil, hr.palOff64, hr.palEntries32, hr.trnsOff64, hr.trnsCount32, hr.idatSize64⟩
+
+private theorem pngRanges_plte {st : PngSt} {clen off : Nat}
+    (hr : PngRanges st) (hoff : off + 8 < 18446744073709551616) (he : clen / 3 < 4294967296) :
+    PngRanges (pngPlteSt clen off st) := by
+  refine ⟨hr.width32, hr.height32, hr.bitDepth32, hr.colorType32, hr.interlace32, hoff, he, hr.trnsOff64, hr.trnsCount32, hr.idatSize64⟩
+
+private theorem pngRanges_cgbi {st : PngSt} (hr : PngRanges st) : PngRanges (pngCgbiSt st) := by
+  refine ⟨hr.width32, hr.height32, hr.bitDepth32, hr.colorType32, hr.interlace32, hr.palOff64, hr.palEntries32, hr.trnsOff64, hr.trnsCount32, hr.idatSize64⟩
+
+private theorem pngRanges_trns {st : PngSt} {clen off : Nat}
+    (hr : PngRanges st) (hoff : off + 8 < 18446744073709551616) (hc : clen < 4294967296) :
+    PngRanges (pngTrnsSt clen off st) := by
+  refine ⟨hr.width32, hr.height32, hr.bitDepth32, hr.colorType32, hr.interlace32, hr.palOff64, hr.palEntries32, hoff, hc, hr.idatSize64⟩
+
+private theorem pngRanges_idat {st : PngSt} {clen : Nat}
+    (hr : PngRanges st) (h : st.idatSize + clen < 18446744073709551616) :
+    PngRanges (pngIdatSt clen st) := by
+  refine ⟨hr.width32, hr.height32, hr.bitDepth32, hr.colorType32, hr.interlace32, hr.palOff64, hr.palEntries32, hr.trnsOff64, hr.trnsCount32, h⟩
+
+private theorem pngRanges_iend {st : PngSt} (hr : PngRanges st) : PngRanges (pngIendSt st) := by
+  refine ⟨hr.width32, hr.height32, hr.bitDepth32, hr.colorType32, hr.interlace32, hr.palOff64, hr.palEntries32, hr.trnsOff64, hr.trnsCount32, hr.idatSize64⟩
+
+/-- Unknown-chunk dispatch: if no known kind matches, pngBDispatch is `.skip`. -/
+private theorem pngBDispatch_unknown_exS {s : State} {bd off : Nat} {d : List UInt8}
+    (hm : s.mem bd = some d) (ho : off + 8 ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
+    (hneIHDR : (d.drop (off + 4)).take 4 ≠ cIHDR)
+    (hnePLTE : (d.drop (off + 4)).take 4 ≠ cPLTE)
+    (hneCgBI : (d.drop (off + 4)).take 4 ≠ cCgBI)
+    (hneTRNS : (d.drop (off + 4)).take 4 ≠ ctRNS)
+    (hneIDAT : (d.drop (off + 4)).take 4 ≠ cIDAT)
+    (hneIEND : (d.drop (off + 4)).take 4 ≠ cIEND) :
+    ExS Gen.prog s pngBDispatch .normal s := by
+  rw [pngBDispatch_eq]
+  have hkI := kindtest_false_of_ne hm ho hlen l0 l3 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hneIHDR; simpa [cIHDR] using h)
+  refine ExS.ite hkI (truthy_boolVal false) ?_
+  rw [pngDPlte_eq]
+  have hkP := kindtest_false_of_ne hm ho hlen l0 l3 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hnePLTE; simpa [cPLTE] using h)
+  refine ExS.ite hkP (truthy_boolVal false) ?_
+  rw [pngDCgbi_eq]
+  have hkC := kindtest_false_of_ne hm ho hlen l0 l3 67 103 66 73 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hneCgBI; simpa [cCgBI] using h)
+  refine ExS.ite hkC (truthy_boolVal false) ?_
+  rw [pngDTrns_eq]
+  have hkT := kindtest_false_of_ne hm ho hlen l0 l3 116 82 78 83 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hneTRNS; simpa [ctRNS] using h)
+  refine ExS.ite hkT (truthy_boolVal false) ?_
+  rw [pngDIdat_eq]
+  have hkD := kindtest_false_of_ne hm ho hlen l0 l3 73 68 65 84 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hneIDAT; simpa [cIDAT] using h)
+  refine ExS.ite hkD (truthy_boolVal false) ?_
+  rw [pngDIend_eq]
+  have hkE := kindtest_false_of_ne hm ho hlen l0 l3 73 69 78 68 (by decide) (by decide) (by decide) (by decide)
+    (by intro h; apply hneIEND; simpa [cIEND] using h)
+  exact ExS.ite hkE (truthy_boolVal false) ExS.skip
+
+
+/-- Induction hypothesis used by the standalone chunk-arm lemmas. -/
+private def PngLoopIH (n bd size : Nat) (d : List UInt8) : Prop :=
+  ∀ (off' : Nat) (st' : PngSt) (s' : State),
+    s'.mem bd = some d → off' ≤ size →
+    s'.locals 0 = some (.ptr bd 0) → s'.locals 1 = some (.int ⟨64, false⟩ size) →
+    PngLocalsMatch off' st' s' → PngRanges st' → st'.idatSize ≤ off' → s'.ro = false →
+    (∀ st'', pngHeaderLoop n d size off' st' = .ok st'' →
+      ∃ off'' s'', ExS Gen.prog s' Gen.ni_png_header_loop0 .normal s'' ∧
+        PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false) ∧
+    (∀ e, pngHeaderLoop n d size off' st' = .error e → e ≠ 99 →
+      ∃ s'', ExS Gen.prog s' Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
+        s''.mem = s'.mem ∧ s''.ro = false)
+
+/-- `PngLocalsMatch` rebuilt after an unknown-chunk advance. -/
+private theorem pngUnknownMatch
+    (off total : Nat) (d : List UInt8) (st : PngSt) (s s2h s7 : State)
+    (match_ : PngLocalsMatch off st s)
+    (hfr2 : ∀ k, k ≠ 28 → k ≠ 29 → s2h.locals k = s.locals k)
+    (hs7 : s7 = { s2h with locals := s2h.locals.upd 3 (.int ⟨64, false⟩ (off + (8 + rd32be d off + 4))) })
+    (htotal_def : total = 8 + rd32be d off + 4) :
+    PngLocalsMatch (off + total) st s7 := by
+  have hmatch7' : PngLocalsMatch (off + (8 + rd32be d off + 4)) st s7 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · simp [hs7]
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 4 (by omega) (by omega)]; exact match_.sawIhdr
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 5 (by omega) (by omega)]; exact match_.sawPlte
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 6 (by omega) (by omega)]; exact match_.sawTrns
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 7 (by omega) (by omega)]; exact match_.sawIdat
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 8 (by omega) (by omega)]; exact match_.sawIend
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 9 (by omega) (by omega)]; exact match_.isCgbi
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 10 (by omega) (by omega)]; exact match_.width
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 11 (by omega) (by omega)]; exact match_.height
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 12 (by omega) (by omega)]; exact match_.bitDepth
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 13 (by omega) (by omega)]; exact match_.colorType
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 14 (by omega) (by omega)]; exact match_.interlace
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 15 (by omega) (by omega)]; exact match_.palOff
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 16 (by omega) (by omega)]; exact match_.palEntries
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 17 (by omega) (by omega)]; exact match_.trnsOff
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 18 (by omega) (by omega)]; exact match_.trnsCount
+    · simp [hs7, Locals.upd_ne]; rw [hfr2 19 (by omega) (by omega)]; exact match_.idatSize
+  rw [htotal_def]; exact hmatch7'
+
+/-- Unknown-chunk arm, factored out of `ni_png_header_loop_dispatch`. -/
+private theorem pngLoop_unknown_exS
+    (n bd size off total : Nat) (d : List UInt8) (st : PngSt) (s : State) (k : List UInt8)
+    (ih : PngLoopIH n bd size d)
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616) (hsz : size ≤ d.length)
+    (h4 : off + 4 ≤ d.length) (h8 : off + 8 ≤ d.length)
+    (l0 : s.locals 0 = some (.ptr bd 0)) (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hranges : PngRanges st) (hidatOff : st.idatSize ≤ off) (hro : s.ro = false)
+    (hcond : off + 12 ≤ size) (hoff12 : off + 12 < 18446744073709551616)
+    (hk_def : k = (d.drop (off + 4)).take 4)
+    (htotal_def : total = 8 + rd32be d off + 4)
+    (htrunc : ¬ size < off + (8 + rd32be d off + 4))
+    (hcrcBound : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (hcrcBad : ¬ (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true)
+    (htotal_le : off + total ≤ size) (hoff_next : off + total < 18446744073709551616)
+    (hkIHDR : k ≠ cIHDR) (hkPLTE : k ≠ cPLTE) (hkCgBI : k ≠ cCgBI)
+    (hkTRNS : k ≠ ctRNS) (hkIDAT : k ≠ cIDAT) (hkIEND : k ≠ cIEND) :
+    (∀ st', pngHeaderLoop (n + 1) d size off st = .ok st' →
+      ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
+        PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+    (∀ e, pngHeaderLoop (n + 1) d size off st = .error e → e ≠ 99 →
+      ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
+        s'.mem = s.mem ∧ s'.ro = false) := by
+  rw [pngHeaderLoop.eq_2, if_pos hcond, if_neg htrunc, if_neg hcrcBad]
+  have hkIHDR' : (d.drop (off + 4)).take 4 ≠ cIHDR := by rwa [← hk_def]
+  have hkPLTE' : (d.drop (off + 4)).take 4 ≠ cPLTE := by rwa [← hk_def]
+  have hkCgBI' : (d.drop (off + 4)).take 4 ≠ cCgBI := by rwa [← hk_def]
+  have hkTRNS' : (d.drop (off + 4)).take 4 ≠ ctRNS := by rwa [← hk_def]
+  have hkIDAT' : (d.drop (off + 4)).take 4 ≠ cIDAT := by rwa [← hk_def]
+  have hkIEND' : (d.drop (off + 4)).take 4 ≠ cIEND := by rwa [← hk_def]
+  obtain ⟨s1h, s2h, h28, h29, htruncE, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+    pngHead_exS (st := st) hm hlen hsz h4 hcrcBound l0 l1 match_.loff htrunc hcrcBad
+  have hmem2h : s2h.mem bd = some d := by rw [hmem2']; exact hm
+  have hdispU : ExS Gen.prog s2h pngBDispatch .normal s2h :=
+    pngBDispatch_unknown_exS hmem2h h8 hlen
+      (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff)
+      hkIHDR' hkPLTE' hkCgBI' hkTRNS' hkIDAT' hkIEND'
+  have l3_2h : s2h.locals 3 = some (.int ⟨64, false⟩ off) := by
+    rw [hfr2 3 (by omega) (by omega)]; exact match_.loff
+  have l29_2h : s2h.locals 29 = some (.int ⟨64, false⟩ (8 + rd32be d off + 4)) := l29_2
+  let s7 : State := { s2h with locals := s2h.locals.upd 3 (.int ⟨64, false⟩ (off + (8 + rd32be d off + 4))) }
+  have hadv : ExS Gen.prog s2h pngBAdv .normal s7 := by
+    unfold pngBAdv
+    have h := png_off_advance l3_2h l29_2h (by omega : off + (8 + rd32be d off + 4) < 18446744073709551616)
+    simpa [s7] using h
+  have hb : ExS Gen.prog s pngBody .normal s7 := by
+    have hb' : ExS Gen.prog s
+        (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+        .normal s7 :=
+      ExS.seq h28 (ExS.seq h29 (ExS.seq htruncE (ExS.seq hcrcE (ExS.seq hdispU hadv))))
+    simpa [pngBody_eq] using hb'
+  have hmatch7 : PngLocalsMatch (off + total) st s7 :=
+    pngUnknownMatch off total d st s s2h s7 match_ hfr2 rfl htotal_def
+  have hmem7 : s7.mem bd = some d := by simp [s7, hmem2', hm]
+  have hl0_7 : s7.locals 0 = some (.ptr bd 0) := by simp [s7, Locals.upd_ne, hfr2, l0]
+  have hl1_7 : s7.locals 1 = some (.int ⟨64, false⟩ size) := by simp [s7, Locals.upd_ne, hfr2, l1]
+  have hidat7 : st.idatSize ≤ off + total := by omega
+  have hro7 : s7.ro = false := by simp [s7, hro2', hro]
+  have hrec : PngLoopIH n bd size d →
+      (∀ st'', pngHeaderLoop n d size (off + total) st = .ok st'' →
+        ∃ off'' s'', ExS Gen.prog s7 Gen.ni_png_header_loop0 .normal s'' ∧
+          PngLocalsMatch off'' st'' s'' ∧ s''.mem = s7.mem ∧ s''.ro = false) ∧
+      (∀ e, pngHeaderLoop n d size (off + total) st = .error e → e ≠ 99 →
+        ∃ s'', ExS Gen.prog s7 Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
+          s''.mem = s7.mem ∧ s''.ro = false) := by
+    intro ih'
+    exact ih' (off + total) st s7 hmem7 htotal_le hl0_7 hl1_7 hmatch7 hranges hidat7 hro7
+  constructor
+  · intro st' hok
+    have hstepU : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .ok st := by
+      unfold pngStep
+      simp only [hkIHDR', hkPLTE', hkCgBI', hkTRNS', hkIDAT', hkIEND', if_false, pure, Except.pure]
+    have hkne' : (d.drop (off + 4)).take 4 ≠ cIEND := by rwa [← hk_def]
+    have hkneIEND : ¬ (List.take 4 (List.drop (off + 4) d) = [73, 69, 78, 68]) := by
+      intro heq; exact hkne' (by simpa [cIEND] using heq)
+    simp only [hstepU, hkneIEND, ite_false] at hok
+    have hok' : pngHeaderLoop n d size (off + total) st = .ok st' := by
+      simpa [htotal_def] using hok
+    obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := (hrec ih).1 st' hok'
+    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; simp [s7, hmem2'], by rw [hr']⟩
+  · intro e herr hne
+    have hstepU : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .ok st := by
+      unfold pngStep
+      simp only [hkIHDR', hkPLTE', hkCgBI', hkTRNS', hkIDAT', hkIEND', if_false, pure, Except.pure]
+    have hkne' : (d.drop (off + 4)).take 4 ≠ cIEND := by rwa [← hk_def]
+    have hkneIEND : ¬ (List.take 4 (List.drop (off + 4) d) = [73, 69, 78, 68]) := by
+      intro heq; exact hkne' (by simpa [cIEND] using heq)
+    simp only [hstepU, hkneIEND, ite_false] at herr
+    have herr' : pngHeaderLoop n d size (off + total) st = .error e := by
+      simpa [htotal_def] using herr
+    obtain ⟨s', hloop, hm', hr'⟩ := (hrec ih).2 e herr' hne
+    exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; simp [s7, hmem2'], by rw [hr']⟩
+
+set_option maxRecDepth 1048576
+set_option maxHeartbeats 1600000
+
+set_option maxRecDepth 1048576 in
+set_option maxHeartbeats 1600000 in
+private theorem ni_png_header_loop_dispatch
+    (n bd size off : Nat) (d : List UInt8) (st : PngSt) (s : State)
+    (ih : ∀ (off' : Nat) (st' : PngSt) (s' : State),
+      s'.mem bd = some d → off' ≤ size →
+      s'.locals 0 = some (.ptr bd 0) → s'.locals 1 = some (.int ⟨64, false⟩ size) →
+      PngLocalsMatch off' st' s' → PngRanges st' → st'.idatSize ≤ off' → s'.ro = false →
+      (∀ st'', pngHeaderLoop n d size off' st' = .ok st'' →
+        ∃ off'' s'', ExS Gen.prog s' Gen.ni_png_header_loop0 .normal s'' ∧
+          PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false) ∧
+      (∀ e, pngHeaderLoop n d size off' st' = .error e → e ≠ 99 →
+        ∃ s'', ExS Gen.prog s' Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
+          s''.mem = s'.mem ∧ s''.ro = false))
+    (hm : s.mem bd = some d) (hlen : d.length < 18446744073709551616) (hsz : size ≤ d.length)
+    (hszb : size + 4294967308 < 18446744073709551616)
+    (hoff_le : off ≤ size)
+    (l0 : s.locals 0 = some (.ptr bd 0))
+    (l1 : s.locals 1 = some (.int ⟨64, false⟩ size))
+    (match_ : PngLocalsMatch off st s) (hranges : PngRanges st) (hidatOff : st.idatSize ≤ off) (hro : s.ro = false)
+    (hcond : off + 12 ≤ size)
+    (hoff12 : off + 12 < 18446744073709551616)
+    (h4 : off + 4 ≤ d.length) (h8 : off + 8 ≤ d.length)
+    (htotal_bound : off + (8 + rd32be d off + 4) < 18446744073709551616)
+    (htrunc : ¬ size < off + (8 + rd32be d off + 4))
+    (htotal_le_size : off + (8 + rd32be d off + 4) ≤ size)
+    (hcrcBound : off + 4 + (rd32be d off + 4) ≤ d.length)
+    (hcrcBad : ¬ (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true) :
+    (∀ st', pngHeaderLoop (n + 1) d size off st = .ok st' →
+      ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
+        PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+    (∀ e, pngHeaderLoop (n + 1) d size off st = .error e → e ≠ 99 →
+      ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
+        s'.mem = s.mem ∧ s'.ro = false) := by
+        rw [pngHeaderLoop.eq_2, if_pos hcond, if_neg htrunc, if_neg hcrcBad]
+        set k := (d.drop (off + 4)).take 4 with hk_def
+        set clen := rd32be d off with hclen_def
+        set total := 8 + clen + 4 with htotal_def
+        have hclen32 : clen < 4294967296 := by have := rd32be_lt d off; omega
+        have htotal_le : off + total ≤ size := by omega
+        have hoff_next : off + total < 18446744073709551616 := by omega
+        by_cases hkIHDR : k = cIHDR
+        · simp only [hkIHDR, hclen_def]
+          rw [pngStep_ihdr]
+          by_cases hg4 : st.sawIhdr = true ∨ clen ≠ 13
+          · rw [if_pos hg4]; constructor
+            · intro st' hok; simp at hok
+            · intro e herr hne; simp at herr; subst herr
+              have hbad4 : (if st.sawIhdr then 1 else 0) ≠ 0 ∨ rd32be d off ≠ 13 := by
+                rcases hg4 with h1 | h2
+                · left; simp [h1]
+                · right; simpa [hclen_def] using h2
+              obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret4 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkIHDR hbad4 htrunc hcrcBad (by omega)
+              exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+          · rw [if_neg hg4]; push_neg at hg4
+            have hsawF : st.sawIhdr = false := by cases h : st.sawIhdr <;> simp_all
+            have hclen13 : clen = 13 := by omega
+            by_cases hg5 : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0
+            · rw [if_pos hg5]; constructor
+              · intro st' hok; simp at hok
+              · intro e herr hne; simp at herr; subst herr
+                obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret5 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5 htrunc hcrcBad (by omega)
+                exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+            · rw [if_neg hg5]; push_neg at hg5
+              by_cases hg6 : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0
+              · rw [if_pos hg6]; constructor
+                · intro st' hok; simp at hok
+                · intro e herr hne; simp at herr; subst herr
+                  obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret6 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5.1 hg5.2 hg6 htrunc hcrcBad (by omega)
+                  exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+              · rw [if_neg hg6]; push_neg at hg6
+                by_cases hg7 : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1
+                · rw [if_pos hg7]; constructor
+                  · intro st' hok; simp at hok
+                  · intro e herr hne; simp at herr; subst herr
+                    obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret7 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5.1 hg5.2 ⟨hg6.1, hg6.2⟩ hg7 htrunc hcrcBad (by omega)
+                    exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                · rw [if_neg hg7]
+                  have hinter : ¬ (byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1) := hg7
+                  obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                    pngBody_ihdr_exS (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro
+                      hkIHDR hsawF hclen13 hg5.1 hg5.2 ⟨hg6.1, hg6.2⟩ hinter htrunc hcrcBad hoff_next
+                  have hranges1 : PngRanges (pngIhdrSt d off st) :=
+                    pngRanges_ihdr hranges (by have := rd32be_lt d (off+8); omega) (by have := rd32be_lt d (off+12); omega)
+                      (by have := byteAt_lt d (off+16); omega) (by have := byteAt_lt d (off+17); omega)
+                      (by have := byteAt_lt d (off+20); omega)
+                  have hrec := ih (off + total) (pngIhdrSt d off st) s1
+                    (by rw [hm1]; exact hm) htotal_le (by rw [hl0_1]; exact l0) (by rw [hl1_1]; exact l1) hmatch1 hranges1 (by simp only [pngIhdrSt, pngPlteSt, pngCgbiSt, pngTrnsSt, pngIdatSt]; omega) hr1
+                  constructor
+                  · intro st' hok
+                    simp only [cIHDR] at hok
+                    have : (([73, 72, 68, 82] : List UInt8) == [73, 69, 78, 68]) = false := by decide
+                    simp only [this, ite_false, htotal_def, hclen_def] at hok
+                    obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
+                    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+                  · intro e herr hne
+                    simp only [cIHDR] at herr
+                    have : (([73, 72, 68, 82] : List UInt8) == [73, 69, 78, 68]) = false := by decide
+                    simp only [this, ite_false, htotal_def, hclen_def] at herr
+                    obtain ⟨s', hloop, hm', hr'⟩ := hrec.2 e herr hne
+                    exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; exact hm1, hr'⟩
+        · -- not IHDR
+          by_cases hkPLTE : k = cPLTE
+          · simp only [hkPLTE, hclen_def]
+            rw [pngStep_plte]
+            by_cases hg8 : st.sawIhdr = false ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ clen = 0 ∨ clen % 3 ≠ 0
+            · rw [if_pos hg8]; constructor
+              · intro st' hok; simp at hok
+              · intro e herr hne; simp at herr; subst herr
+                obtain ⟨s1h, s2h, h28, h29, htruncE, hcrcE, l28_2, l29_2, hfr2, hmem2', hro2'⟩ :=
+                  pngHead_exS (st := st) hm hlen hsz h4 hcrcBound l0 l1 match_.loff htrunc hcrcBad
+                have hmem2h : s2h.mem bd = some d := by rw [hmem2']; exact hm
+                have ho8b : off + 8 ≤ d.length := by omega
+                have l4_2 : s2h.locals 4 = some (.int ⟨32, true⟩ (if st.sawIhdr then 1 else 0)) := by
+                  rw [hfr2 4 (by omega) (by omega)]; exact match_.sawIhdr
+                have l5_2 : s2h.locals 5 = some (.int ⟨32, true⟩ (if st.sawPlte then 1 else 0)) := by
+                  rw [hfr2 5 (by omega) (by omega)]; exact match_.sawPlte
+                have l7_2 : s2h.locals 7 = some (.int ⟨32, true⟩ (if st.sawIdat then 1 else 0)) := by
+                  rw [hfr2 7 (by omega) (by omega)]; exact match_.sawIdat
+                have hsihdr' : (if st.sawIhdr then 1 else 0) = 0 ∨ (if st.sawIhdr then 1 else 0) = 1 := by by_cases h : st.sawIhdr <;> simp [h]
+                have hsplte' : (if st.sawPlte then 1 else 0) = 0 ∨ (if st.sawPlte then 1 else 0) = 1 := by by_cases h : st.sawPlte <;> simp [h]
+                have hsidat' : (if st.sawIdat then 1 else 0) = 0 ∨ (if st.sawIdat then 1 else 0) = 1 := by by_cases h : st.sawIdat <;> simp [h]
+                have hbad8 : (if st.sawIhdr then 1 else 0) = 0 ∨ (if st.sawPlte then 1 else 0) ≠ 0 ∨ (if st.sawIdat then 1 else 0) ≠ 0 ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0 := by
+                  rcases hg8 with h | h | h | h | h
+                  · left; simp [h]
+                  · right; left; simp [h]
+                  · right; right; left; simp [h]
+                  · right; right; right; left; simpa [hclen_def] using h
+                  · right; right; right; right; simpa [hclen_def] using h
+                have harm8 := png_plte_arm_ret8 (off:=off) (ct:=st.colorType)
+                    (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) l28_2 l4_2 l5_2 l7_2
+                    (by have := rd32be_lt d off; omega) hsihdr' hsplte' hsidat' hbad8
+                have hdisp8 : ExS Gen.prog s2h pngBDispatch (.ret (some (.int ⟨32, true⟩ 8))) s2h := by
+                  rw [pngBDispatch_eq]
+                  have hkI := kindtest_false_of_ne hmem2h ho8b hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+                    (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 73 72 68 82 (by decide) (by decide) (by decide) (by decide)
+                    (by rw [← hk_def, hkPLTE]; decide)
+                  have hkP := kindtest_true_of_eq hmem2h ho8b hlen (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
+                    (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) 80 76 84 69 (by decide) (by decide) (by decide) (by decide)
+                    (by rw [← hk_def, hkPLTE]; rfl)
+                  refine ExS.ite hkI (truthy_boolVal false) ?_
+                  rw [pngDPlte_eq]
+                  exact ExS.ite hkP (truthy_boolVal true) harm8
+                have hb : ExS Gen.prog s pngBody (.ret (some (.int ⟨32, true⟩ 8))) s2h := by
+                  have hb' : ExS Gen.prog s
+                      (.seq pngB28 (.seq pngB29 (.seq pngBTrunc (.seq pngBCrc (.seq pngBDispatch pngBAdv)))))
+                      (.ret (some (.int ⟨32, true⟩ 8))) s2h :=
+                    ExS.seq h28 (ExS.seq h29 (ExS.seq htruncE (ExS.seq hcrcE (ExS.seq_ret hdisp8))))
+                  simpa [pngBody_eq] using hb'
+                exact ⟨s2h, pngLoop_ret match_.loff l1 hcond hoff12 hb, by rw [hmem2'], by rw [hro2']; exact hro⟩
+            · rw [if_neg hg8]; push_neg at hg8
+              by_cases hg9 : st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6
+              · rw [if_pos hg9]; constructor
+                · intro st' hok; simp at hok
+                · intro e herr hne; simp at herr; subst herr
+                  have hct2 : st.colorType ≠ 2 := hg9.1
+                  have hct3 : st.colorType ≠ 3 := hg9.2.1
+                  have hct6 : st.colorType ≠ 6 := hg9.2.2
+                  have hsihdr9 : st.sawIhdr = true := by have := hg8.1; cases h : st.sawIhdr <;> simp_all
+                  have hsplte9 : st.sawPlte = false := by simpa using hg8.2.1
+                  have hsidat9 : st.sawIdat = false := by simpa using hg8.2.2.1
+                  have hg1ok9 : ¬ ((1:Nat) = 0 ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0) := by
+                    intro hc; rcases hc with hc | hc | hc | hc | hc
+                    · omega
+                    · exact hg8.2.1 hc
+                    · exact hg8.2.2.1 hc
+                    · exact hg8.2.2.2.1 (by simpa [hclen_def] using hc)
+                    · exact hc (by simpa [hclen_def] using hg8.2.2.2.2)
+                  obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_plte_ret9 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkPLTE
+                    hsihdr9 hsplte9 hsidat9 hg1ok9 hg9 htrunc hcrcBad hranges
+                  exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+              · rw [if_neg hg9]
+                by_cases hg10 : clen / 3 > 256
+                · rw [if_pos hg10]; constructor
+                  · intro st' hok; simp at hok
+                  · intro e herr hne; simp at herr; subst herr
+                    have hsihdr10 : st.sawIhdr = true := by have := hg8.1; cases h : st.sawIhdr <;> simp_all
+                    have hsplte10 : st.sawPlte = false := by simpa using hg8.2.1
+                    have hsidat10 : st.sawIdat = false := by simpa using hg8.2.2.1
+                    have hg1ok10 : ¬ ((1:Nat) = 0 ∨ st.sawPlte = true ∨ st.sawIdat = true ∨ rd32be d off = 0 ∨ rd32be d off % 3 ≠ 0) := by
+                      intro hc; rcases hc with hc | hc | hc | hc | hc
+                      · omega
+                      · exact hg8.2.1 hc
+                      · exact hg8.2.2.1 hc
+                      · exact hg8.2.2.2.1 (by simpa [hclen_def] using hc)
+                      · exact hc (by simpa [hclen_def] using hg8.2.2.2.2)
+                    have hg2ok10 : ¬ (st.colorType ≠ 2 ∧ st.colorType ≠ 3 ∧ st.colorType ≠ 6) := hg9
+                    obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_plte_ret10 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkPLTE
+                      hsihdr10 hsplte10 hsidat10 hg1ok10 hg2ok10 (by simpa [hclen_def] using hg10) htrunc hcrcBad
+                    exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                · rw [if_neg hg10]
+                  obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                    pngBody_plte_exS (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkPLTE
+                      (by have := hg8.1; cases h : st.sawIhdr <;> simp_all)
+                      (by simpa using hg8.2.1) (by simpa using hg8.2.2.1)
+                      (by simpa [hclen_def] using hg8.2.2.2.1)
+                      (by simpa [hclen_def] using hg8.2.2.2.2)
+                      (by intro hc; apply hg9; exact hc)
+                      (by omega)
+                      htrunc hcrcBad hoff_next
+                  have hranges1 : PngRanges (pngPlteSt clen off st) :=
+                    pngRanges_plte hranges (by omega) (by omega)
+                  have hrec := ih (off + total) (pngPlteSt clen off st) s1
+                    (by rw [hm1]; exact hm) htotal_le (by rw [hl0_1]; exact l0) (by rw [hl1_1]; exact l1) hmatch1 hranges1 (by simp only [pngIhdrSt, pngPlteSt, pngCgbiSt, pngTrnsSt, pngIdatSt]; omega) hr1
+                  constructor
+                  · intro st' hok
+                    simp only [cPLTE] at hok
+                    have : (([80,76,84,69] : List UInt8) == [73,69,78,68]) = false := by decide
+                    simp only [this, ite_false, htotal_def, hclen_def] at hok
+                    obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
+                    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+                  · intro e herr hne
+                    simp only [cPLTE] at herr
+                    have : (([80,76,84,69] : List UInt8) == [73,69,78,68]) = false := by decide
+                    simp only [this, ite_false, htotal_def, hclen_def] at herr
+                    obtain ⟨s', hloop, hm', hr'⟩ := hrec.2 e herr hne
+                    exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; exact hm1, hr'⟩
+          · -- not PLTE
+            by_cases hkCgBI : k = cCgBI
+            · simp only [hkCgBI, hclen_def]
+              rw [pngStep_cgbi]
+              by_cases hg11 : st.sawIhdr = true ∨ st.cgbi = true
+              · rw [if_pos hg11]; constructor
+                · intro st' hok; simp at hok
+                · intro e herr hne; simp at herr; subst herr
+                  obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_cgbi_ret11 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkCgBI hg11 htrunc hcrcBad
+                  exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+              · rw [if_neg hg11]
+                have hsihdrF : st.sawIhdr = false := by cases h : st.sawIhdr <;> simp_all
+                have hcgbiF : st.cgbi = false := by cases h : st.cgbi <;> simp_all
+                obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                  pngBody_cgbi_exS (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkCgBI hsihdrF hcgbiF htrunc hcrcBad hoff_next
+                have hranges1 : PngRanges (pngCgbiSt st) := pngRanges_cgbi hranges
+                have hrec := ih (off + total) (pngCgbiSt st) s1
+                  (by rw [hm1]; exact hm) htotal_le (by rw [hl0_1]; exact l0) (by rw [hl1_1]; exact l1) hmatch1 hranges1 (by simp only [pngIhdrSt, pngPlteSt, pngCgbiSt, pngTrnsSt, pngIdatSt]; omega) hr1
+                constructor
+                · intro st' hok
+                  simp only [cCgBI] at hok
+                  have : (([67,103,66,73] : List UInt8) == [73,69,78,68]) = false := by decide
+                  simp only [this, ite_false, htotal_def, hclen_def] at hok
+                  obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
+                  exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+                · intro e herr hne
+                  simp only [cCgBI] at herr
+                  have : (([67,103,66,73] : List UInt8) == [73,69,78,68]) = false := by decide
+                  simp only [this, ite_false, htotal_def, hclen_def] at herr
+                  obtain ⟨s', hloop, hm', hr'⟩ := hrec.2 e herr hne
+                  exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; exact hm1, hr'⟩
+            · -- not CgBI
+              by_cases hkTRNS : k = ctRNS
+              · simp only [hkTRNS, hclen_def]
+                rw [pngStep_trns]
+                by_cases hg12 : st.sawIhdr = false ∨ st.sawTrns = true ∨ st.sawIdat = true
+                · rw [if_pos hg12]; constructor
+                  · intro st' hok; simp at hok
+                  · intro e herr hne; simp at herr; subst herr
+                    obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_trns_ret12 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkTRNS hg12 htrunc hcrcBad
+                    exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                · rw [if_neg hg12]; push_neg at hg12
+                  by_cases hg13 : st.colorType = 3 ∧ (st.palEntries = 0 ∨ clen > st.palEntries)
+                  · rw [if_pos hg13]; constructor
+                    · intro st' hok; simp at hok
+                    · intro e herr hne; simp at herr; subst herr
+                      have hct3 : st.colorType = 3 := hg13.1
+                      have hpe : st.palEntries = 0 ∨ st.palEntries < rd32be d off := by
+                        rcases hg13.2 with h | h
+                        · exact Or.inl h
+                        · exact Or.inr (by simpa [hclen_def] using h)
+                      obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_trns_ret13 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkTRNS
+                        (by have := hg12.1; cases h : st.sawIhdr <;> simp_all)
+                        (by simpa using hg12.2.1) (by simpa using hg12.2.2) ⟨hct3, hpe⟩ htrunc hcrcBad hranges
+                      exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                  · rw [if_neg hg13]
+                    obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                      pngBody_trns_exS (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkTRNS
+                        (by have := hg12.1; cases h : st.sawIhdr <;> simp_all)
+                        (by simpa using hg12.2.1) (by simpa using hg12.2.2)
+                        hranges.palEntries32 hranges.colorType32
+                        hg13 htrunc hcrcBad hoff_next
+                    have hranges1 : PngRanges (pngTrnsSt clen off st) :=
+                      pngRanges_trns hranges (by omega) hclen32
+                    have hrec := ih (off + total) (pngTrnsSt clen off st) s1
+                      (by rw [hm1]; exact hm) htotal_le (by rw [hl0_1]; exact l0) (by rw [hl1_1]; exact l1) hmatch1 hranges1 (by simp only [pngIhdrSt, pngPlteSt, pngCgbiSt, pngTrnsSt, pngIdatSt]; omega) hr1
+                    constructor
+                    · intro st' hok
+                      simp only [ctRNS] at hok
+                      have : (([116,82,78,83] : List UInt8) == [73,69,78,68]) = false := by decide
+                      simp only [this, ite_false, htotal_def, hclen_def] at hok
+                      obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
+                      exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+                    · intro e herr hne
+                      simp only [ctRNS] at herr
+                      have : (([116,82,78,83] : List UInt8) == [73,69,78,68]) = false := by decide
+                      simp only [this, ite_false, htotal_def, hclen_def] at herr
+                      obtain ⟨s', hloop, hm', hr'⟩ := hrec.2 e herr hne
+                      exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; exact hm1, hr'⟩
+              · -- not tRNS
+                by_cases hkIDAT : k = cIDAT
+                · simp only [hkIDAT, hclen_def]
+                  rw [pngStep_idat]
+                  by_cases hg14 : st.sawIhdr = false
+                  · rw [if_pos hg14]; constructor
+                    · intro st' hok; simp at hok
+                    · intro e herr hne; simp at herr; subst herr
+                      obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_idat_ret14 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkIDAT hg14 htrunc hcrcBad
+                      exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                  · rw [if_neg hg14]
+                    have hsihdrT : st.sawIhdr = true := by cases h : st.sawIhdr <;> simp_all
+                    by_cases hidatOvf : st.idatSize + clen ≥ 18446744073709551616
+                    · exfalso; omega
+                    · push_neg at hidatOvf
+                      obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                        pngBody_idat_exS (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkIDAT hsihdrT hidatOvf htrunc hcrcBad hoff_next
+                      have hranges1 : PngRanges (pngIdatSt clen st) :=
+                        pngRanges_idat hranges hidatOvf
+                      have hrec := ih (off + total) (pngIdatSt clen st) s1
+                        (by rw [hm1]; exact hm) htotal_le (by rw [hl0_1]; exact l0) (by rw [hl1_1]; exact l1) hmatch1 hranges1 (by simp only [pngIhdrSt, pngPlteSt, pngCgbiSt, pngTrnsSt, pngIdatSt]; omega) hr1
+                      constructor
+                      · intro st' hok
+                        simp only [cIDAT] at hok
+                        have : (([73,68,65,84] : List UInt8) == [73,69,78,68]) = false := by decide
+                        simp only [this, ite_false, htotal_def, hclen_def] at hok
+                        obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
+                        exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+                      · intro e herr hne
+                        simp only [cIDAT] at herr
+                        have : (([73,68,65,84] : List UInt8) == [73,69,78,68]) = false := by decide
+                        simp only [this, ite_false, htotal_def, hclen_def] at herr
+                        obtain ⟨s', hloop, hm', hr'⟩ := hrec.2 e herr hne
+                        exact ⟨s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, by rw [hm']; exact hm1, hr'⟩
+                · -- not IDAT
+                  by_cases hkIEND : k = cIEND
+                  · simp only [hkIEND, hclen_def]
+                    rw [pngStep_iend]
+                    by_cases hg16 : clen ≠ 0
+                    · rw [if_pos hg16]; constructor
+                      · intro st' hok; simp at hok
+                      · intro e herr hne; simp at herr; subst herr
+                        obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_iend_ret16 (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkIEND (by simpa [hclen_def] using hg16) htrunc hcrcBad
+                        exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
+                    · rw [if_neg hg16]
+                      have hclen0 : clen = 0 := by omega
+                      obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
+                        pngBody_iend_exS (st:=st) hm hlen hsz h4 hcrcBound l0 l1 match_ hro hkIEND hclen0 htrunc hcrcBad
+                      constructor
+                      · intro st' hok
+                        simp only [cIEND] at hok
+                        have : (([73,69,78,68] : List UInt8) == [73,69,78,68]) = true := by decide
+                        simp only [this, ite_true] at hok
+                        have hok' : st' = pngIendSt st := by simpa using hok.symm
+                        subst hok'
+                        exact ⟨off, s1, pngLoop_brk match_.loff l1 hcond hoff12 hb, hmatch1, hm1, hr1⟩
+                      · intro e herr hne
+                        simp only [cIEND] at herr
+                        have : (([73,69,78,68] : List UInt8) == [73,69,78,68]) = true := by decide
+                        simp only [this, ite_true] at herr
+                        simp at herr
+                  · -- unknown kind
+                    have htruncU : ¬ size < off + (8 + rd32be d off + 4) := by
+                      simpa [htotal_def, hclen_def] using htrunc
+                    have hcrcBadU : ¬ (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4))
+                        != rd32be d (off + 8 + rd32be d off)) = true := by
+                      simpa [hclen_def] using hcrcBad
+                    simpa only [pngHeaderLoop.eq_2, if_pos hcond, if_neg htruncU, if_neg hcrcBadU,
+                      GT.gt, htotal_def, hclen_def, hk_def] using
+                      pngLoop_unknown_exS n bd size off total d st s k ih
+                        hm hlen hsz h4 h8 l0 l1 match_ hranges hidatOff hro hcond hoff12
+                        hk_def (by simpa [htotal_def, hclen_def]) htruncU hcrcBound hcrcBadU
+                        htotal_le hoff_next hkIHDR hkPLTE hkCgBI hkTRNS hkIDAT hkIEND
+set_option maxRecDepth 1048576 in
+/-- Fuel induction for the PNG chunk loop. -/
+theorem ni_png_header_loop_exs :
+    ∀ (n : Nat) (bd size off : Nat) (d : List UInt8) (st : PngSt) (s : State),
+      s.mem bd = some d → d.length < 18446744073709551616 → size ≤ d.length →
+      size + 4294967308 < 18446744073709551616 →
+      off ≤ size →
+      s.locals 0 = some (.ptr bd 0) →
+      s.locals 1 = some (.int ⟨64, false⟩ size) →
+      PngLocalsMatch off st s → PngRanges st → st.idatSize ≤ off → s.ro = false →
+      (∀ st', pngHeaderLoop n d size off st = .ok st' →
+        ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
+          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+      (∀ e, pngHeaderLoop n d size off st = .error e → e ≠ 99 →
+        ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
+          s'.mem = s.mem ∧ s'.ro = false)
+  | 0, bd, size, off, d, st, s, hm, hlen, hsz, hszb, hoff_le, l0, l1, match_, hranges, hidatOff, hro => by
+      constructor
+      · intro st' hok; simp [pngHeaderLoop] at hok
+      · intro e herr hne; simp [pngHeaderLoop] at herr; subst herr; exact absurd rfl hne
+  | n + 1, bd, size, off, d, st, s, hm, hlen, hsz, hszb, hoff_le, l0, l1, match_, hranges, hidatOff, hro => by
+      by_cases hcond : off + 12 ≤ size
+      · have hoff12 : off + 12 < 18446744073709551616 := by omega
+        have h4 : off + 4 ≤ d.length := by omega
+        have h8 : off + 8 ≤ d.length := by omega
+        have htotal_bound : off + (8 + rd32be d off + 4) < 18446744073709551616 := by
+          have hclen := rd32be_lt d off; omega
+        by_cases htrunc : size < off + (8 + rd32be d off + 4)
+        · rw [pngHeaderLoop.eq_2, if_pos hcond, if_pos htrunc]
+          constructor
+          · intro st' hok; simp at hok
+          · intro e herr hne
+            simp at herr; subst herr
+            obtain ⟨s2, hb, hmem2, hro2⟩ :=
+              pngBody_trunc_ret hm hlen h4 l0 l1 match_ htrunc htotal_bound
+            refine ⟨s2, ?_, hmem2, ?_⟩
+            · exact pngLoop_ret match_.loff l1 hcond hoff12 hb
+            · rw [hro2]; exact hro
+        · have htotal_le_size : off + (8 + rd32be d off + 4) ≤ size := by omega
+          have hcrcBound : off + 4 + (rd32be d off + 4) ≤ d.length := by omega
+          by_cases hcrcBad : (pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true
+          · rw [pngHeaderLoop.eq_2, if_pos hcond, if_neg htrunc, if_pos hcrcBad]
+            constructor
+            · intro st' hok; simp at hok
+            · intro e herr hne
+              simp at herr; subst herr
+              obtain ⟨s2, hb, hmem2, hro2⟩ :=
+                pngBody_crc_ret (st := st) hm hlen hsz h4 hcrcBound l0 l1 match_ htrunc hcrcBad (by omega)
+              refine ⟨s2, ?_, hmem2, ?_⟩
+              · exact pngLoop_ret match_.loff l1 hcond hoff12 hb
+              · rw [hro2]; exact hro
+          · have ih : ∀ (off' : Nat) (st' : PngSt) (s' : State),
+              s'.mem bd = some d → off' ≤ size →
+              s'.locals 0 = some (.ptr bd 0) → s'.locals 1 = some (.int ⟨64, false⟩ size) →
+              PngLocalsMatch off' st' s' → PngRanges st' → st'.idatSize ≤ off' → s'.ro = false →
+              (∀ st'', pngHeaderLoop n d size off' st' = .ok st'' →
+                ∃ off'' s'', ExS Gen.prog s' Gen.ni_png_header_loop0 .normal s'' ∧
+                  PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false) ∧
+              (∀ e, pngHeaderLoop n d size off' st' = .error e → e ≠ 99 →
+                ∃ s'', ExS Gen.prog s' Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
+                  s''.mem = s'.mem ∧ s''.ro = false) := by
+              intro off' st' s' hm' hoff' l0' l1' match' hranges' hidatOff' hro'
+              exact ni_png_header_loop_exs n bd size off' d st' s' hm' hlen hsz hszb hoff' l0' l1' match' hranges' hidatOff' hro'
+            exact ni_png_header_loop_dispatch n bd size off d st s ih hm hlen hsz hszb hoff_le l0 l1 match_ hranges hidatOff hro hcond hoff12 h4 h8 htotal_bound htrunc htotal_le_size hcrcBound hcrcBad
+      · have hoff12 : off + 12 < 18446744073709551616 := by omega
+        have hloop := png_loop_guard_false match_.loff l1 hoff12 hcond
+        rw [pngHeaderLoop.eq_2, if_neg hcond]
+        constructor
+        · intro st' hok
+          simp at hok; subst hok
+          exact ⟨off, s, hloop, match_, rfl, hro⟩
+        · intro e herr hne
+          simp at herr
+
+
+/-- Initial-state form of `ni_png_header_loop_exs`.
+  `pngStInit.idatSize = 0` and `pngRanges_init` discharge `idatSize ≤ off` and
+  `PngRanges`; `off` may be the signature-adjusted initial offset.  Constructing
+  `PngLocalsMatch off pngStInit s` is still the prologue's obligation. -/
+theorem ni_png_header_loop_exs_init :
+    ∀ (n : Nat) (bd size off : Nat) (d : List UInt8) (s : State),
+      s.mem bd = some d → d.length < 18446744073709551616 → size ≤ d.length →
+      size + 4294967308 < 18446744073709551616 →
+      off ≤ size →
+      s.locals 0 = some (.ptr bd 0) →
+      s.locals 1 = some (.int ⟨64, false⟩ size) →
+      PngLocalsMatch off pngStInit s → s.ro = false →
+      (∀ st', pngHeaderLoop n d size off pngStInit = .ok st' →
+        ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
+          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+      (∀ e, pngHeaderLoop n d size off pngStInit = .error e → e ≠ 99 →
+        ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
+          s'.mem = s.mem ∧ s'.ro = false) := by
+  intro n bd size off d s hm hlen hsz hszb hoff_le l0 l1 match_ hro
+  exact ni_png_header_loop_exs n bd size off d pngStInit s hm hlen hsz hszb hoff_le l0 l1 match_
+    pngRanges_init (by simp [pngStInit]) hro
