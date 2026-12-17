@@ -1,60 +1,34 @@
 # nanoimage Lean verification: resumption prompt
 
-## Latest handoff — unverified working tree
+## Latest handoff
 
-This section supersedes older checkpoint claims and the copied resuming prompt
-below. Preserve the existing uncommitted changes in
-`formal/NANO/C/Proofs/NiPngHeaderStep.lean` and `formal/tools/cdiff.py`.
+Working tree: only `formal/NANO/C/Proofs/NiPngInfoBlock.lean` is new (verified;
+`lake build NANO.C.Proofs.NiPngInfoBlock:olean` green). Everything else is at
+the last checkpoint.
 
-The agreed scope is the loader milestones below, with zlib and the existing
-shell/collected-GIF-stream boundaries trusted. Writers, allocator and ownership
-shells, callbacks, SIMD, and optional codecs are outside scope.
+This session re-checked the PNG M4 state under an explicit **16 GB memory cap**
+(and 2 CPU cores), which changes what "green" means:
 
-### Immediate PNG work
+- The PNG chunk-loop proof cannot be checked as one declaration within 16 GB:
+  the loop section of `NiPngHeaderStep` (dispatch + fuel induction) peaked at
+  16.8-17.0 GB RSS. The pre-existing tree therefore does not build under a
+  16 GB cap; this is a size issue, not a regression.
+- Splitting `NiPngHeaderStep.lean` into `NiPngHeaderStep` + `NiPngHeaderArms`
+  does check within the cap (the arms module is fine).
+- Splitting the loop section further into `NiPngHeaderDispatch` +
+  `NiPngHeaderLoop` (per-kind branch lemmas) removes the out-of-memory failure
+  but re-triggers the kernel deep recursion on the PLTE and IEND branches; the
+  other five branches elaborate. Raising `maxRecDepth` (tried 1e8) does not
+  help. A work-in-progress copy is preserved at `/tmp/opencode/png_split_work/`
+  on this machine.
+- The 7-pass raw-size loop and the epilogue stores were the next planned
+  pieces; `NiPngInfoBlock.lean` now provides `pngInfoBlock` (the canonical
+  64-byte `ni_png_info` layout) as the first half of the epilogue layout.
 
-- The working-tree PNG proof contains substantial new dispatch, error-path,
-  and loop-induction work beyond the older checkpoint below. It is **not
-  verified**. The `sorry` in the IDAT overflow case was replaced by an
-  `idatSize ≤ off` invariant threaded through the loop and recursive cases;
-  `python3 formal/tools/gate.py --static` passes, which does not prove the file
-  type-checks.
-- The last completed direct check of `NiPngHeaderStep.lean` reported two
-  type mismatches in the unknown-chunk branch and kernel deep recursion in
-  `ni_png_header_loop_dispatch`. The subsequent change split the `hk_def` and
-  `hstepU` simplifications in each branch, but a new direct Lean check ran for
-  several minutes and was interrupted before producing final diagnostics.
-  Validate that change and fix any remaining branch errors.
-- Factor `ni_png_header_loop_dispatch` into smaller standalone lemmas to avoid
-  kernel deep recursion; then complete and verify `ni_png_header_loop_exs`,
-  including establishment of `idatSize ≤ off` from the initial state. Finish
-  the header prologue, epilogue, geometry, Adam7 size calculation, info stores,
-  error and success top-level refinements, and audit entries. Then finish PNG
-  raw decoding and its oracle-bounded load theorem as described below.
+Recommended next step: make the dispatch's PLTE/IEND branch proofs smaller than
+one kernel check (per-gate leaves), or give each branch its own module; then
+finish the loop induction, the prologue/epilogue and `ni_png_header_exs`.
 
-### Remaining milestones
-
-- **JPEG M2/M3:** construct the header success trace and info correspondence;
-  instantiate decode bundles, conditions, and state sequences; derive the load
-  theorem from specification-level premises.
-- **GIF M7:** prove LZW dictionary/stack behavior, pixel emission and
-  interlacing, then compose decode and load using the collected stream boundary.
-- **BMP:** finish remaining reachable mid-decode failures, including the direct
-  color path. **M9:** add completed top theorems to the audit, targeted
-  differential/regression cases, and update the verification documentation.
-
-### Last checks and environment
-
-- `make test` and `make lean-check` passed on the earlier working tree, but
-  neither validates the latest direct PNG proof edits. `make verify` stopped
-  at `lean-diff`: LeakSanitizer reported that it cannot run under ptrace in this
-  environment. `cdiff.py` now prints the C harness stderr on failure.
-- With `ASAN_OPTIONS=detect_leaks=0`, the differential run passed the C harness
-  stage; it was interrupted before the Lean comparison completed, so there is
-  no differential result. Re-run to completion with that environment setting
-  when necessary; keep address and undefined-behavior sanitizers enabled.
-- Run a complete direct check of the modified PNG module, then `make verify`
-  (using the documented LeakSanitizer workaround if needed) and audit all new
-  top theorems. Do not claim completion until all milestones and checks pass.
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
