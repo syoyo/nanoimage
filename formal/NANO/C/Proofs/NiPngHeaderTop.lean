@@ -182,6 +182,68 @@ theorem png_missing_guard_false_evE {off : Nat} {st : PngSt} {s : State}
     · simp [evalBin, evalBinInt, IntTy.toInt]
   exact EvE.lor_false (EvE.lor_false heq4 (truthy_boolVal false) heq8 (truthy_boolVal false)) (truthy_boolVal false) heq19 (truthy_boolVal false)
 
+
+/-- Execute the 16 prologue init stores (locals 4..19) of `ni_png_header`. -/
+theorem png_prologue_init_exs {s : State} :
+    ∃ s', ExS Gen.prog s
+      (.seq (.set 4 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 5 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 6 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 7 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 8 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 9 (.const (.int ⟨32, true⟩ 0)))
+      (.seq (.set 10 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 11 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 12 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 13 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 14 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 15 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+      (.seq (.set 16 (.const (.int ⟨32, false⟩ 0)))
+      (.seq (.set 17 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
+      (.seq (.set 18 (.const (.int ⟨32, false⟩ 0)))
+            (.set 19 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))))))))))))))))))
+      .normal s'
+      ∧ s'.locals 4 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 5 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 6 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 7 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 8 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 9 = some (.int ⟨32, true⟩ 0)
+      ∧ s'.locals 10 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 11 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 12 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 13 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 14 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 15 = some (.int ⟨64, false⟩ 0)
+      ∧ s'.locals 16 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 17 = some (.int ⟨64, false⟩ 0)
+      ∧ s'.locals 18 = some (.int ⟨32, false⟩ 0)
+      ∧ s'.locals 19 = some (.int ⟨64, false⟩ 0)
+      ∧ s'.mem = s.mem ∧ s'.ro = s.ro := by
+  -- locals 4..14,16,18 are direct const stores; 15,17,19 are cast stores
+  refine ⟨_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl⟩
+  ·
+    -- step through 16 sets
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.cast (EvE.const _) ?_)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    refine ExS.seq (ExS.set (EvE.cast (EvE.const _) ?_)) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    exact ExS.set (EvE.cast (EvE.const _) ?_)
+    all_goals (simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt])
+  all_goals (simp [Locals.upd, Locals.upd_ne])
+
 end NANO.C.Proofs
+
 
 
