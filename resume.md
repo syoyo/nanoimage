@@ -2,32 +2,28 @@
 
 ## Latest handoff
 
-Working tree: only `formal/NANO/C/Proofs/NiPngInfoBlock.lean` is new (verified;
-`lake build NANO.C.Proofs.NiPngInfoBlock:olean` green). Everything else is at
-the last checkpoint.
+The PNG M4 chunk-loop proof is split so it type-checks under constrained
+resources (2 CPU cores, 26 GB RSS cap via `/tmp/opencode/limit_run.sh`; the
+original 16 GB cap was not enough for the monolithic loop). Verified split:
 
-This session re-checked the PNG M4 state under an explicit **16 GB memory cap**
-(and 2 CPU cores), which changes what "green" means:
+- `NiPngHeaderStep.lean` — body/arm/iteration lemmas.
+- `NiPngHeaderArms.lean` — per-arm error returns and body-error lemmas.
+- `NiPngHeaderDispatch.lean` — per-kind dispatch branches (PLTE/IEND split into
+  per-gate leaves with gate hypotheses stated in literal `rd32be d off` form,
+  so no shadowed `clen` metavariable confuses `if_pos`/`if_neg`), plus the
+  fuel-induction driver `ni_png_header_loop_dispatch`.
+- `NiPngHeaderLoop.lean` — `ni_png_header_loop_exs` / `_init` (fuel induction
+  over `pngHeaderLoop`).
 
-- The PNG chunk-loop proof cannot be checked as one declaration within 16 GB:
-  the loop section of `NiPngHeaderStep` (dispatch + fuel induction) peaked at
-  16.8-17.0 GB RSS. The pre-existing tree therefore does not build under a
-  16 GB cap; this is a size issue, not a regression.
-- Splitting `NiPngHeaderStep.lean` into `NiPngHeaderStep` + `NiPngHeaderArms`
-  does check within the cap (the arms module is fine).
-- Splitting the loop section further into `NiPngHeaderDispatch` +
-  `NiPngHeaderLoop` (per-kind branch lemmas) removes the out-of-memory failure
-  but re-triggers the kernel deep recursion on the PLTE and IEND branches; the
-  other five branches elaborate. Raising `maxRecDepth` (tried 1e8) does not
-  help. A work-in-progress copy is preserved at `/tmp/opencode/png_split_work/`
-  on this machine.
-- The 7-pass raw-size loop and the epilogue stores were the next planned
-  pieces; `NiPngInfoBlock.lean` now provides `pngInfoBlock` (the canonical
-  64-byte `ni_png_info` layout) as the first half of the epilogue layout.
+`lake build` is green; `python3 formal/tools/gate.py --static` passes; `make test`
+passes. `NiPngInfoBlock.lean` provides `pngInfoBlock` (canonical 64-byte
+`ni_png_info` layout) for the epilogue half.
 
-Recommended next step: make the dispatch's PLTE/IEND branch proofs smaller than
-one kernel check (per-gate leaves), or give each branch its own module; then
-finish the loop induction, the prologue/epilogue and `ni_png_header_exs`.
+Still missing for PNG M4: prologue (null/signature -> 1, missing -> 17,
+`pngBaseChannels` 18-25), epilogue (geometry, Adam7 raw-size loop, the 16
+stores into `pngInfoBlock`), and the top-level `ni_png_header_exs` (success
+gives `s'.mem ob = some (pngInfoBlock h)`; error companion) plus manifest/audit
+entries.
 
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
