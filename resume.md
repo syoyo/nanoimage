@@ -409,3 +409,17 @@ What is wrong at `4252cb1` beyond the items above:
   (they are destructed by `ni_png_header_exs`). Give `ExS.set` explicit
   `(i := k)` and `EvE.cast (t := ⟨64,false⟩) (v := .int ⟨64,false⟩ 0)`;
   state the explicit final state in `refine ⟨{s with locals := (...)}, ...⟩`.
+
+### Further repair findings (2026-12-19, second attempt)
+
+WIP patch saved at `/tmp/opencode/NiPngHeaderTop_repair_wip2.patch` (applies on
+`4252cb1`). Applying it + inserting `def pngColorMatrixStmt` reduces the compile
+errors from cascading to ~40, but the file at HEAD is missing helper lemmas that
+are referenced: `png_load_byte_const`, `png_sig_guard_false_evE` (and possibly
+others), and has a duplicated `png_color_matrix_err_exs`. Also `EvE.bin ... ?_`
+bullet proofs need `refine EvE.bin ...` form; one-line `have := EvE.bin ... ?_;
+simpa using this; simp [...]` sites were mostly accepted but the bullet ones
+(e.g. `ni_png_header_exs` sig guard, byte compares) must be rewritten with
+`refine EvE.bin A B ?_` followed by the merged simp list. Recommend rebuilding
+`NiPngHeaderTop.lean` from the known-good earlier revision pieces rather than
+patching further, checking `git log --all -p` for missing helper lemmas.
