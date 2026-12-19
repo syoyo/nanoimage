@@ -384,3 +384,28 @@ make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan
 cd formal && lake build NANO.C.Proofs.<Module>    # fast: one module + deps
 ```
+
+### Additional `NiPngHeaderTop.lean` repair findings (next session)
+
+A partial repair attempt is saved at `/tmp/opencode/NiPngHeaderTop_repair_wip.patch`.
+What is wrong at `4252cb1` beyond the items above:
+
+- `def pngColorMatrixStmt` is referenced (`unfold pngColorMatrixStmt`) but has
+  **no definition** in the file. It is spine item 21 of the generated
+  `Gen.ni_png_header.body`; re-add
+  `def pngColorMatrixStmt : Stmt := <spine item 21>`.
+- Many `have := EvE.bin ... ?_` sites fail with "don't know how to synthesize
+  implicit argument `op`/`t`/`v`" (~70 occurrences across
+  `NiPngHeaderTop.lean`, esp. in `ni_png_header_exs` and the color-matrix
+  proofs). Replace each with `have hb := EvE.bin ... (bin_i32_eq0 n)` /
+  `(bin_u64_eq n k)` / explicit `evalBin` proof, then `simpa [...] using hb`.
+- `subst hcN` where `hcN : st.colorType = 0` (projection equation) fails;
+  replace with `simp only [hcN] at *`.
+- `show ... = true by decide_eq_true hlt8` / `... by decide_eq_false (by omega)`
+  are parse/tactic errors; use `from decide_eq_true hlt8` /
+  `from decide_eq_false (by omega)`.
+- `png_prologue_init_exs` statement must include the three conjuncts
+  `s'.locals 0 = s.locals 0 ∧ s'.locals 1 = s.locals 1 ∧ s'.locals 2 = s.locals 2`
+  (they are destructed by `ni_png_header_exs`). Give `ExS.set` explicit
+  `(i := k)` and `EvE.cast (t := ⟨64,false⟩) (v := .int ⟨64,false⟩ 0)`;
+  state the explicit final state in `refine ⟨{s with locals := (...)}, ...⟩`.
