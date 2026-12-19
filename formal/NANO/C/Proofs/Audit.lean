@@ -28,6 +28,7 @@ import NANO.C.Proofs.NiPngCrc
 import NANO.C.Proofs.NiPngUnfilter
 import NANO.C.Proofs.NiPngHeaderLoop
 import NANO.C.Proofs.NiPngHeaderTop
+import NANO.C.Proofs.NiPngHeaderOk
 import NANO.C.Proofs.NiJpegIdctHelpers
 import NANO.C.Proofs.NiJpegIdctFinish
 import NANO.C.Proofs.NiJpegIdctBlock
@@ -102,6 +103,7 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs_init
 #print axioms NANO.C.Proofs.ni_png_header_exs
+#print axioms NANO.C.Proofs.ni_png_header_ok_exs
 
 /-! ### JPEG -/
 
