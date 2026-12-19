@@ -36,7 +36,8 @@ theorem ni_png_header_loop_exs :
       PngLocalsMatch off st s → PngRanges st → st.idatSize ≤ off → s.ro = false →
       (∀ st', pngHeaderLoop n d size off st = .ok st' →
         ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
-          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false ∧
+          PngRanges st') ∧
       (∀ e, pngHeaderLoop n d size off st = .error e → e ≠ 99 →
         ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
           s'.mem = s.mem ∧ s'.ro = false)
@@ -81,7 +82,8 @@ theorem ni_png_header_loop_exs :
               PngLocalsMatch off' st' s' → PngRanges st' → st'.idatSize ≤ off' → s'.ro = false →
               (∀ st'', pngHeaderLoop n d size off' st' = .ok st'' →
                 ∃ off'' s'', ExS Gen.prog s' Gen.ni_png_header_loop0 .normal s'' ∧
-                  PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false) ∧
+                  PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false ∧
+                  PngRanges st'') ∧
               (∀ e, pngHeaderLoop n d size off' st' = .error e → e ≠ 99 →
                 ∃ s'', ExS Gen.prog s' Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
                   s''.mem = s'.mem ∧ s''.ro = false) := by
@@ -96,7 +98,7 @@ theorem ni_png_header_loop_exs :
         constructor
         · intro st' hok
           simp at hok; subst hok
-          exact ⟨off, s, hloop, match_, rfl, hro⟩
+          exact ⟨off, s, hloop, match_, rfl, hro, hranges⟩
         · intro e herr hne
           simp at herr
 
@@ -115,7 +117,8 @@ theorem ni_png_header_loop_exs_init :
       PngLocalsMatch off pngStInit s → s.ro = false →
       (∀ st', pngHeaderLoop n d size off pngStInit = .ok st' →
         ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
-          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+          PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false ∧
+          PngRanges st') ∧
       (∀ e, pngHeaderLoop n d size off pngStInit = .error e → e ≠ 99 →
         ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
           s'.mem = s.mem ∧ s'.ro = false) := by

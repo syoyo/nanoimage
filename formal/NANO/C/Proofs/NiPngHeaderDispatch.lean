@@ -152,7 +152,8 @@ def PngLoopIH (n bd size : Nat) (d : List UInt8) : Prop :=
     PngLocalsMatch off' st' s' → PngRanges st' → st'.idatSize ≤ off' → s'.ro = false →
     (∀ st'', pngHeaderLoop n d size off' st' = .ok st'' →
       ∃ off'' s'', ExS Gen.prog s' Gen.ni_png_header_loop0 .normal s'' ∧
-        PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false) ∧
+        PngLocalsMatch off'' st'' s'' ∧ s''.mem = s'.mem ∧ s''.ro = false ∧
+        PngRanges st'') ∧
     (∀ e, pngHeaderLoop n d size off' st' = .error e → e ≠ 99 →
       ∃ s'', ExS Gen.prog s' Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
         s''.mem = s'.mem ∧ s''.ro = false)
@@ -205,7 +206,8 @@ private theorem pngLoop_unknown_exS
     (hkTRNS : k ≠ ctRNS) (hkIDAT : k ≠ cIDAT) (hkIEND : k ≠ cIEND) :
     (∀ st', pngHeaderLoop (n + 1) d size off st = .ok st' →
       ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
-        PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+        PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false ∧
+        PngRanges st') ∧
     (∀ e, pngHeaderLoop (n + 1) d size off st = .error e → e ≠ 99 →
       ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
         s'.mem = s.mem ∧ s'.ro = false) := by
@@ -248,7 +250,8 @@ private theorem pngLoop_unknown_exS
   have hrec : PngLoopIH n bd size d →
       (∀ st'', pngHeaderLoop n d size (off + total) st = .ok st'' →
         ∃ off'' s'', ExS Gen.prog s7 Gen.ni_png_header_loop0 .normal s'' ∧
-          PngLocalsMatch off'' st'' s'' ∧ s''.mem = s7.mem ∧ s''.ro = false) ∧
+          PngLocalsMatch off'' st'' s'' ∧ s''.mem = s7.mem ∧ s''.ro = false ∧
+          PngRanges st'') ∧
       (∀ e, pngHeaderLoop n d size (off + total) st = .error e → e ≠ 99 →
         ∃ s'', ExS Gen.prog s7 Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s'' ∧
           s''.mem = s7.mem ∧ s''.ro = false) := by
@@ -265,8 +268,8 @@ private theorem pngLoop_unknown_exS
     simp only [hstepU, hkneIEND, ite_false] at hok
     have hok' : pngHeaderLoop n d size (off + total) st = .ok st' := by
       simpa [htotal_def] using hok
-    obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := (hrec ih).1 st' hok'
-    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; simp [s7, hmem2'], by rw [hr']⟩
+    obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := (hrec ih).1 st' hok'
+    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; simp [s7, hmem2'], by rw [hr'], hrg'⟩
   · intro e herr hne
     have hstepU : pngStep d ⟨(d.drop (off + 4)).take 4, off + 8, rd32be d off⟩ st = .ok st := by
       unfold pngStep
@@ -292,7 +295,8 @@ private theorem pngLoop_unknown_exS
 private def PngLoopResult (n bd size off : Nat) (d : List UInt8) (st : PngSt) (s : State) : Prop :=
   (∀ st', pngHeaderLoop (n + 1) d size off st = .ok st' →
     ∃ off' s', ExS Gen.prog s Gen.ni_png_header_loop0 .normal s' ∧
-      PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false) ∧
+      PngLocalsMatch off' st' s' ∧ s'.mem = s.mem ∧ s'.ro = false ∧
+      PngRanges st') ∧
   (∀ e, pngHeaderLoop (n + 1) d size off st = .error e → e ≠ 99 →
     ∃ s', ExS Gen.prog s Gen.ni_png_header_loop0 (.ret (some (.int ⟨32, true⟩ e))) s' ∧
       s'.mem = s.mem ∧ s'.ro = false)
@@ -408,8 +412,8 @@ private theorem pngLoop_dispatch_ihdr
             simp only [cIHDR] at hok
             have : (([73, 72, 68, 82] : List UInt8) == [73, 69, 78, 68]) = false := by decide
             simp only [this, ite_false, htotal_def, hclen_def] at hok
-            obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
-            exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+            obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := hrec.1 st' hok
+            exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr', hrg'⟩
           · intro e herr hne
             simp only [cIHDR] at herr
             have : (([73, 72, 68, 82] : List UInt8) == [73, 69, 78, 68]) = false := by decide
@@ -679,8 +683,8 @@ private theorem pngLoop_dispatch_plte_ok
     have hbeq : (([80,76,84,69] : List UInt8) == [73,69,78,68]) = false := by decide
     have hne : ([80,76,84,69] : List UInt8) ≠ [73,69,78,68] := by decide
     simp (config := { failIfUnchanged := false }) only [hbeq, ite_false, if_neg hne] at hok
-    obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
-    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+    obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := hrec.1 st' hok
+    exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr', hrg'⟩
   · intro e herr hne
     simp only [cPLTE] at herr
     have hbeq : (([80,76,84,69] : List UInt8) == [73,69,78,68]) = false := by decide
@@ -785,8 +789,8 @@ private theorem pngLoop_dispatch_cgbi
       simp only [cCgBI] at hok
       have : (([67,103,66,73] : List UInt8) == [73,69,78,68]) = false := by decide
       simp only [this, ite_false, htotal_def, hclen_def] at hok
-      obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
-      exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+      obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := hrec.1 st' hok
+      exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr', hrg'⟩
     · intro e herr hne
       simp only [cCgBI] at herr
       have : (([67,103,66,73] : List UInt8) == [73,69,78,68]) = false := by decide
@@ -874,8 +878,8 @@ private theorem pngLoop_dispatch_trns
         simp only [ctRNS] at hok
         have : (([116,82,78,83] : List UInt8) == [73,69,78,68]) = false := by decide
         simp only [this, ite_false, htotal_def, hclen_def] at hok
-        obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
-        exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+        obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := hrec.1 st' hok
+        exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr', hrg'⟩
       · intro e herr hne
         simp only [ctRNS] at herr
         have : (([116,82,78,83] : List UInt8) == [73,69,78,68]) = false := by decide
@@ -951,8 +955,8 @@ private theorem pngLoop_dispatch_idat
         simp only [cIDAT] at hok
         have : (([73,68,65,84] : List UInt8) == [73,69,78,68]) = false := by decide
         simp only [this, ite_false, htotal_def, hclen_def] at hok
-        obtain ⟨off', s', hloop, hmatch', hm', hr'⟩ := hrec.1 st' hok
-        exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr'⟩
+        obtain ⟨off', s', hloop, hmatch', hm', hr', hrg'⟩ := hrec.1 st' hok
+        exact ⟨off', s', pngLoop_next match_.loff l1 hcond hoff12 hb hloop, hmatch', by rw [hm']; exact hm1, hr', hrg'⟩
       · intro e herr hne
         simp only [cIDAT] at herr
         have : (([73,68,65,84] : List UInt8) == [73,69,78,68]) = false := by decide
@@ -1069,7 +1073,7 @@ private theorem pngLoop_dispatch_iend_ok
     simp (config := { failIfUnchanged := false }) only [hbeq, ite_true, if_pos heq] at hok
     have hok' : st' = pngIendSt st := by simpa using hok.symm
     subst hok'
-    exact ⟨off, s1, pngLoop_brk match_.loff l1 hcond hoff12 hb, hmatch1, hm1, hr1⟩
+    exact ⟨off, s1, pngLoop_brk match_.loff l1 hcond hoff12 hb, hmatch1, hm1, hr1, pngRanges_iend hranges⟩
   · intro e herr hne
     simp only [cIEND] at herr
     have hbeq : (([73,69,78,68] : List UInt8) == [73,69,78,68]) = true := by decide

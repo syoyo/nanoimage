@@ -752,6 +752,66 @@ def collect_records(ast):
     walk(ast)
 
 
+
+# Top-level statement spine of `ni_png_header`, split into named phases so the
+# refinement proofs can compose phase by phase.  Indices are into the flattened
+# right-nested top-level `.seq` spine (see `flatten_seq`).
+PNG_HEADER_PHASES = [
+    ("init",    0, 16, "16 prologue local initialisations (locals 4..19)"),
+    ("guards", 16, 19, "null/signature checks and set off=8"),
+    ("loop",   19, 20, "chunk-loop call"),
+    ("missing",20, 21, "missing-chunk post-loop check"),
+    ("colour", 21, 22, "colour-type/bit-depth matrix"),
+    ("geom",   22, 29, "geometry, raw size and Adam7 loop1"),
+    ("stores", 29, 45, "16 ni_png_info stores"),
+    ("ret",    45, 46, "return 0"),
+]
+
+
+def _take_sexpr(s, i):
+    while i < len(s) and s[i] == ' ':
+        i += 1
+    if s[i] == '(':
+        start = i
+        depth = 0
+        while i < len(s):
+            if s[i] == '(':
+                depth += 1
+            elif s[i] == ')':
+                depth -= 1
+                if depth == 0:
+                    return s[start:i + 1], i + 1
+            i += 1
+        raise ValueError("unbalanced generated statement")
+    start = i
+    while i < len(s) and s[i] not in ' )':
+        i += 1
+    return s[start:i], i
+
+
+def _seq_children(s):
+    s = s.strip()
+    if not s.startswith('(.seq'):
+        return None
+    i = len('(.seq')
+    a, i = _take_sexpr(s, i)
+    b, i = _take_sexpr(s, i)
+    return a, b
+
+
+def flatten_seq(s):
+    ch = _seq_children(s)
+    if ch is None:
+        return [s.strip()]
+    return flatten_seq(ch[0]) + flatten_seq(ch[1])
+
+
+def build_seq(items):
+    if len(items) == 1:
+        return items[0]
+    return f"(.seq {items[0]} {build_seq(items[1:])})"
+
+
 def generate():
     ast = load_ast()
     collect_records(ast)
@@ -795,6 +855,22 @@ def generate():
             lines.append(f"/-- A loop of `{name}`. -/")
             lines.append(f"def {lname} : Stmt := {lterm}")
             lines.append("")
+        if name == "ni_png_header":
+            flat = flatten_seq(body)
+            if len(flat) != 46:
+                die(f"ni_png_header body spine changed: {len(flat)} statements")
+            phase_names = []
+            for pname, lo, hi, doc in PNG_HEADER_PHASES:
+                lines.append(f"/-- `ni_png_header` phase: {doc}. -/")
+                lines.append(f"def ni_png_header_phase_{pname} : Stmt := "
+                             + build_seq(flat[lo:hi]))
+                lines.append("")
+                phase_names.append(f"ni_png_header_phase_{pname}")
+            lines.append("/-- The `ni_png_header` body as its phase chain. -/")
+            lines.append("def ni_png_header_body : Stmt := "
+                         + build_seq(phase_names))
+            lines.append("")
+            body = "ni_png_header_body"
         lines.append(f"/-- `{name}` (function id {i}). Locals: "
                      + ", ".join(f"{j}={nm}" for j, nm in enumerate(names)) + " -/")
         lines.append(f"def fid_{name} : Nat := {i}")
