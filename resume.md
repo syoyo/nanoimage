@@ -1,30 +1,57 @@
 # nanoimage Lean verification: resumption prompt
 
-## Latest handoff
+## Latest handoff (2026-12-19)
 
-The PNG M4 chunk-loop proof is split so it type-checks under constrained
-resources (2 CPU cores, 26 GB RSS cap via `/tmp/opencode/limit_run.sh`; the
-original 16 GB cap was not enough for the monolithic loop). Verified split:
+HEAD is `4252cb1` ("PNG M4: remove broken pngInfoBlock_eq_of_agrees lemma"),
+working tree clean.
 
-- `NiPngHeaderStep.lean` — body/arm/iteration lemmas.
-- `NiPngHeaderArms.lean` — per-arm error returns and body-error lemmas.
-- `NiPngHeaderDispatch.lean` — per-kind dispatch branches (PLTE/IEND split into
-  per-gate leaves with gate hypotheses stated in literal `rd32be d off` form,
-  so no shadowed `clen` metavariable confuses `if_pos`/`if_neg`), plus the
-  fuel-induction driver `ni_png_header_loop_dispatch`.
-- `NiPngHeaderLoop.lean` — `ni_png_header_loop_exs` / `_init` (fuel induction
-  over `pngHeaderLoop`).
+**Important:** `lake build NANO.C.Proofs.NiPngHeaderTop` currently FAILS at
+this commit (exit 1) despite older green logs; earlier green outcomes appear to
+have replayed stale oleans. Fix this first:
 
-`lake build` is green; `python3 formal/tools/gate.py --static` passes; `make test`
-passes. `NiPngInfoBlock.lean` provides `pngInfoBlock` (canonical 64-byte
-`ni_png_info` layout) for the epilogue half.
+1. `png_missing_guard_evE` / `png_missing_guard_false_evE` (`NiPngHeaderTop.lean`
+   ~lines 60-175): the `have := EvE.bin h4 h0i ?_` pattern fails to synthesize
+   `op`/`t`/`v`. Replace with
+   `have hb := EvE.bin h4 h0i (bin_i32_eq0 (if st.sawIhdr then 1 else 0))` then
+   `simpa [hI, IntTy.toInt] using hb`; use `bin_i32_eq0` for var 4/8 and
+   `bin_u64_eq st.idatSize 0` for var 19.
+2. `pngInit_match` (~line 120): `all_goals first | simp [...] | simp [...]`
+   leaves goals because the first `simp` makes partial progress. Use a single
+   `all_goals simp [Locals.upd, Locals.upd_ne, pngStInit, h4, ..., h19]`.
+3. `png_prologue_init_exs` (~lines 195-230): `ExS.set (EvE.const _)` cannot
+   infer `v`; pass explicit `EvE.const (.int ⟨32, true⟩ 0)` etc. For the u64
+   cast sets use
+   `ExS.set (i := k) (EvE.cast (t := ⟨64, false⟩) (v := .int ⟨64, false⟩ 0)
+   (EvE.const (.int ⟨32, false⟩ 0)) (by simp [...cast...]))`.
+   The 16 locals conjuncts need a robust tactic (e.g. `simp only
+   [Locals.upd_same, Locals.upd_ne]` plus `decide`/`omega` for `j ≠ i`).
+4. Rebuild `lake build NANO.C.Proofs.Audit` (10 GB cap works for the full
+   audit build? at least `NANO.C.Proofs.NiPngHeaderTop` does) and run
+   `python3 formal/tools/gate.py --static`.
 
-Still missing for PNG M4: prologue (null/signature -> 1, missing -> 17,
-`pngBaseChannels` 18-25), epilogue (geometry, Adam7 raw-size loop, the 16
-stores into `pngInfoBlock`), and the top-level `ni_png_header_exs` (success
-gives `s'.mem ob = some (pngInfoBlock h)`; error companion) plus manifest/audit
-entries.
+**M4 status:** PNG loop split + fuel induction + `png_color_matrix_err_exs`
+and `png_color_matrix_ok_exs` are proven. Audited: `ni_png_header_loop_exs`,
+`ni_png_header_loop_exs_init`, `ni_png_header_exs` (errors 1-25 only;
+`NiPngHeaderTop.lean`). The manifest has 68 theorems.
 
+Still missing for full M4: a composed `.ok h` success theorem
+(`ni_png_header_ok_exs` or extend `ni_png_header_exs`): prologue/loop ok +
+missing-guard false + color-matrix ok (`png_color_matrix_ok_exs`) + geometry
+locals 21-27 + raw-size (interlace==0 direct; interlace==1 needs a
+`ni_png_header_loop1` Adam7 lemma using `ni_png_pass_size_exs`) + the 16
+`jhStore*` stores writing `pngInfoBlock h` (use `pngInfoBlock_eq_of_agrees` /
+`pngInfoFields`) + return 0, then add to `formal/tools/top_theorems.txt` and
+`formal/NANO/C/Proofs/Audit.lean`.
+
+Notes for the 16-store proof (learned the hard way):
+- `jbrPatch_length` does not exist; prove
+  `(jbrPatch buf off bs).length = buf.length` from `jbrPatch = take ++ bs ++ drop`.
+- Avoid monolithic `ExS.seq` chains: elaboration took >15 min at 6 GB. Write
+  one generic per-width store lemma (`png_store64_exs`/`png_store32_exs`/
+  `png_store8_exs`) as I attempted, with explicit `State` annotations on lets.
+- Resources: 2 cores; 10 GB cap suffices for `lake build` of the library
+  (full audit build needed 26 GB once, but later a 10 GB full `lake build`
+  passed; check with `/tmp/opencode/limit_run.sh 0,1 10485760 ...`).
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
