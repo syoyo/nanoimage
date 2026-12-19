@@ -12,7 +12,7 @@ collection are out of scope. See `formal/README.md` for the method and
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
 | Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8100 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 65 top theorems |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 69 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 
@@ -32,7 +32,7 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
 | Phase 4 GIF | **header complete** — error branches and the full image-descriptor success path (`ni_gif_header_ok_exs`, `NiGifHeaderOk.lean`); LZW/emit decode remains |
-| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), and in-place unfilter (filters 0–4) proven; header (M4) and raw decode/load (M5) in progress, with the invariant/chunk-expression layers landed |
+| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), and the header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success) proven; raw decode/load (M5) remains |
 | Phase 6 DEFLATE/zlib | **not started** — zlib inflate is a declared oracle (see Trusted boundary) |
 | Phase 7 JPEG | IDCT, bit reader, Huffman, header error branches, decode loop stack and composed decode/load are proven; header success invariant and decode-bundle instantiation remain |
 | Phase 8 composition | per-format load theorems for BMP/TGA/JPEG exist; PNG/GIF load composition remains |
@@ -74,7 +74,13 @@ rejection path but not the image-descriptor success path.
 `d.take n`), `ni_png_crc32_at_exs` (same helper called with an interior pointer
 `&bytes[off]`, the form the header's CRC gate uses), `ni_png_unfilter_row_exs`
 (`NiPngUnfilter.lean`, filters 0–4 including Up/Sub/Average/Paeth with in-place
-patching).
+patching). M4 header refinement is complete: `ni_png_header_loop_exs(_init)`
+(`NiPngHeaderLoop.lean`), `ni_png_header_exs` (error codes 1–25,
+`NiPngHeaderTop.lean`) and `ni_png_header_ok_exs` (success `.ok h` returns 0 and
+writes `pngInfoBlock h`, assuming overflow-free size/dimensions and a zeroed
+64-byte padding block; `NiPngHeaderOk.lean`, with the Adam7 loop in
+`NiPngHeaderLoop1.lean`, geometry in `NiPngHeaderGeom.lean`, and the 16 stores
+in `NiPngHeaderStores.lean`).
 
 **JPEG** — `ni_jpeg_idct_{acc_i16,acc_i64,finish,pass1,pass2,block}_exs`
 (`NiJpegIdct*.lean`), `ni_jpeg_br_fill_exs`, `ni_jpeg_br_get_bits_exs`,

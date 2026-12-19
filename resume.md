@@ -1,57 +1,27 @@
 # nanoimage Lean verification: resumption prompt
 
-## Latest handoff (2026-12-19)
+## Latest handoff (2026-12-20)
 
-HEAD is `4252cb1` ("PNG M4: remove broken pngInfoBlock_eq_of_agrees lemma"),
-working tree clean.
+M4 (PNG header refinement) is complete. HEAD adds:
 
-**Important:** `lake build NANO.C.Proofs.NiPngHeaderTop` currently FAILS at
-this commit (exit 1) despite older green logs; earlier green outcomes appear to
-have replayed stale oleans. Fix this first:
+- `NiPngHeaderTop.lean`: rewritten around generator-emitted phase statements
+  (`ni_png_header_phase_*` from `formal/tools/c2lean.py`), proving the full
+  error theorem `ni_png_header_exs` for codes 1–25 (with the overflow bound
+  `size + 4294967308 < 2^64`) and the colour-matrix lemmas.
+- `NiPngHeaderLoop1.lean`: Adam7 raw-size loop `png_header_loop1_exs`, plus
+  arithmetic/local-preservation infrastructure.
+- `NiPngHeaderGeom.lean`: `png_geom_phase_exs` (geometry, output/row/raw
+  size, interlace loop).
+- `NiPngHeaderStores.lean`: `png_stores_phase_exs` (all 16 stores write
+  `pngInfoBlock`).
+- `NiPngHeaderOk.lean`: `ni_png_header_ok_exs` (success branch composes all
+  phases and returns 0; requires `infoBlk.length = 64`, `infoBlk.drop 63 = [0]`,
+  overflow-free size, and `h.width + 8 < 2^32`, `h.height + 8 < 2^32` for the
+  Adam7 `ni_png_pass_size` helper).
 
-1. `png_missing_guard_evE` / `png_missing_guard_false_evE` (`NiPngHeaderTop.lean`
-   ~lines 60-175): the `have := EvE.bin h4 h0i ?_` pattern fails to synthesize
-   `op`/`t`/`v`. Replace with
-   `have hb := EvE.bin h4 h0i (bin_i32_eq0 (if st.sawIhdr then 1 else 0))` then
-   `simpa [hI, IntTy.toInt] using hb`; use `bin_i32_eq0` for var 4/8 and
-   `bin_u64_eq st.idatSize 0` for var 19.
-2. `pngInit_match` (~line 120): `all_goals first | simp [...] | simp [...]`
-   leaves goals because the first `simp` makes partial progress. Use a single
-   `all_goals simp [Locals.upd, Locals.upd_ne, pngStInit, h4, ..., h19]`.
-3. `png_prologue_init_exs` (~lines 195-230): `ExS.set (EvE.const _)` cannot
-   infer `v`; pass explicit `EvE.const (.int ⟨32, true⟩ 0)` etc. For the u64
-   cast sets use
-   `ExS.set (i := k) (EvE.cast (t := ⟨64, false⟩) (v := .int ⟨64, false⟩ 0)
-   (EvE.const (.int ⟨32, false⟩ 0)) (by simp [...cast...]))`.
-   The 16 locals conjuncts need a robust tactic (e.g. `simp only
-   [Locals.upd_same, Locals.upd_ne]` plus `decide`/`omega` for `j ≠ i`).
-4. Rebuild `lake build NANO.C.Proofs.Audit` (10 GB cap works for the full
-   audit build? at least `NANO.C.Proofs.NiPngHeaderTop` does) and run
-   `python3 formal/tools/gate.py --static`.
-
-**M4 status:** PNG loop split + fuel induction + `png_color_matrix_err_exs`
-and `png_color_matrix_ok_exs` are proven. Audited: `ni_png_header_loop_exs`,
-`ni_png_header_loop_exs_init`, `ni_png_header_exs` (errors 1-25 only;
-`NiPngHeaderTop.lean`). The manifest has 68 theorems.
-
-Still missing for full M4: a composed `.ok h` success theorem
-(`ni_png_header_ok_exs` or extend `ni_png_header_exs`): prologue/loop ok +
-missing-guard false + color-matrix ok (`png_color_matrix_ok_exs`) + geometry
-locals 21-27 + raw-size (interlace==0 direct; interlace==1 needs a
-`ni_png_header_loop1` Adam7 lemma using `ni_png_pass_size_exs`) + the 16
-`jhStore*` stores writing `pngInfoBlock h` (use `pngInfoBlock_eq_of_agrees` /
-`pngInfoFields`) + return 0, then add to `formal/tools/top_theorems.txt` and
-`formal/NANO/C/Proofs/Audit.lean`.
-
-Notes for the 16-store proof (learned the hard way):
-- `jbrPatch_length` does not exist; prove
-  `(jbrPatch buf off bs).length = buf.length` from `jbrPatch = take ++ bs ++ drop`.
-- Avoid monolithic `ExS.seq` chains: elaboration took >15 min at 6 GB. Write
-  one generic per-width store lemma (`png_store64_exs`/`png_store32_exs`/
-  `png_store8_exs`) as I attempted, with explicit `State` annotations on lets.
-- Resources: 2 cores; 10 GB cap suffices for `lake build` of the library
-  (full audit build needed 26 GB once, but later a 10 GB full `lake build`
-  passed; check with `/tmp/opencode/limit_run.sh 0,1 10485760 ...`).
+Both `ni_png_header_exs` and `ni_png_header_ok_exs` are in
+`formal/tools/top_theorems.txt` and `formal/NANO/C/Proofs/Audit.lean`
+(manifest now 69 theorems). Next: M5 PNG raw decode + load composition.
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
@@ -66,7 +36,7 @@ the manifest cannot. `make lean-audit` cross-checks the two.
 - Gates: `make verify` = `make test` + `make lean-check` + `make lean-diff` +
   `make lean-audit`.
 - Baseline at the last checkpoint: `make lean-check` green, `cdiff` 8100 cases
-  0 mismatches, audit **65 theorems**, axioms ⊆
+  0 mismatches, audit **69 theorems**, axioms ⊆
   `{propext, Classical.choice, Quot.sound}`, `make test` green.
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
 
