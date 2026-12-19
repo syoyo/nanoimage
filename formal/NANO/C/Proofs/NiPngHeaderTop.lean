@@ -243,7 +243,20 @@ theorem png_prologue_init_exs {s : State} :
     all_goals (simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt])
   all_goals (simp [Locals.upd, Locals.upd_ne])
 
+
+theorem png_null_guard_false_evE {s : State} {bd ob : Nat}
+    (l0 : s.locals 0 = some (.ptr bd 0)) (l2 : s.locals 2 = some (.ptr ob 0)) :
+    EvE Gen.prog s
+      (.lor (.bin .eq none (.var 0) (.const .null)) (.bin .eq none (.var 2) (.const .null)))
+      (boolVal false) := by
+  have h0 : EvE Gen.prog s (.bin .eq none (.var 0) (.const .null)) (boolVal false) :=
+    EvE.bin (EvE.var l0) (EvE.const _) (by simp [evalBin, evalBinInt, ptrEq, isPtr])
+  have h2 : EvE Gen.prog s (.bin .eq none (.var 2) (.const .null)) (boolVal false) :=
+    EvE.bin (EvE.var l2) (EvE.const _) (by simp [evalBin, evalBinInt, ptrEq, isPtr])
+  exact EvE.lor_false h0 (truthy_boolVal false) h2 (truthy_boolVal false)
+
 end NANO.C.Proofs
+
 
 
 

@@ -50,6 +50,8 @@ NANO.C.Proofs.ni_png_pass_size_exs
 NANO.C.Proofs.ni_png_crc32_exs
 NANO.C.Proofs.ni_png_crc32_at_exs
 NANO.C.Proofs.ni_png_unfilter_row_exs
+NANO.C.Proofs.ni_png_header_loop_exs
+NANO.C.Proofs.ni_png_header_loop_exs_init
 
 # JPEG
 NANO.C.Proofs.ni_jpeg_idct_acc_i16_exs
