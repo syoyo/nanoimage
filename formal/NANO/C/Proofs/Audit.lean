@@ -101,7 +101,7 @@ import NANO.C.Proofs.NiJpegLoad
 
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs_init
-#print axioms NANO.C.Proofs.ni_png_header_err_exs
+#print axioms NANO.C.Proofs.ni_png_header_exs
 
 /-! ### JPEG -/
 

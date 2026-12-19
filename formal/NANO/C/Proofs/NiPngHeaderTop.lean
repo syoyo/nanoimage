@@ -257,7 +257,7 @@ theorem png_null_guard_false_evE {s : State} {bd ob : Nat}
 
 
 /-- Error-only composed top theorem for `ni_png_header` (M4), codes 1..17. -/
-theorem ni_png_header_err_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
+theorem ni_png_header_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
     (hmemBd : m bd = some d) (hmemOb : m ob = some infoBlk)
     (hne : bd ≠ ob) (hsz : size ≤ d.length) (hsz64 : size < 18446744073709551616)
     (hlen : d.length < 18446744073709551616) :
