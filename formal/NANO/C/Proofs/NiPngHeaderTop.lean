@@ -255,7 +255,277 @@ theorem png_null_guard_false_evE {s : State} {bd ob : Nat}
     EvE.bin (EvE.var l2) (EvE.const _) (by simp [evalBin, evalBinInt, ptrEq, isPtr])
   exact EvE.lor_false h0 (truthy_boolVal false) h2 (truthy_boolVal false)
 
+
+/-- Error-only composed top theorem for `ni_png_header` (M4), codes 1..17. -/
+theorem ni_png_header_err_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
+    (hmemBd : m bd = some d) (hmemOb : m ob = some infoBlk)
+    (hne : bd ≠ ob) (hsz : size ≤ d.length) (hsz64 : size < 18446744073709551616)
+    (hlen : d.length < 18446744073709551616) :
+    ∀ e, pngHeader size d = .error e → e ≠ 99 → e ≤ 17 →
+      ∃ s', ExS Gen.prog
+        ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
+        Gen.ni_png_header.body (.ret (some (.int ⟨32,true⟩ e))) s' ∧
+        s'.mem bd = some d ∧ s'.ro = false := by
+  intro e herr h99 hle17
+  let s0 : State := ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
+  have l0 : s0.locals 0 = some (.ptr bd 0) := rfl
+  have l1 : s0.locals 1 = some (.int ⟨64,false⟩ size) := rfl
+  have l2 : s0.locals 2 = some (.ptr ob 0) := rfl
+  obtain ⟨sI, hInit, hi4, hi5, hi6, hi7, hi8, hi9, hi10, hi11, hi12, hi13, hi14, hi15, hi16, hi17l, hi18, hi19, l0I, l1I, l2I, hmemI, hroI⟩ :=
+    png_prologue_init_exs (s := s0)
+  have hmemBdI : sI.mem bd = some d := by rw [hmemI]; exact hmemBd
+  have hnullF := png_null_guard_false_evE (s := sI) (bd := bd) (ob := ob) l0I l2I
+  by_cases hsigBad : size < 8 ∨ pngSigOK d = false
+  · have he1 : e = 1 := by
+      unfold pngHeader at herr; simp only [bind, Except.bind] at herr
+      rw [if_pos hsigBad] at herr
+      simp only [throw, throwThe, MonadExceptOf.throw, Except.error.injEq] at herr
+      exact herr.symm
+    subst he1
+    have hsigT : EvE Gen.prog sI
+      (.lor (.lor (.lor (.lor (.lor (.lor (.lor (.lor
+        (.bin .lt (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 0)) 1))) (.const (.int ⟨32, false⟩ 137))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 1)) 1))) (.const (.int ⟨32, false⟩ 80))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 2)) 1))) (.const (.int ⟨32, false⟩ 78))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 3)) 1))) (.const (.int ⟨32, false⟩ 71))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 4)) 1))) (.const (.int ⟨32, false⟩ 13))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 5)) 1))) (.const (.int ⟨32, false⟩ 10))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 6)) 1))) (.const (.int ⟨32, false⟩ 26))))
+        (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 7)) 1))) (.const (.int ⟨32, false⟩ 10))))
+      (boolVal true) := by
+      rcases hsigBad with hlt8 | hsig
+      · have hc : EvE Gen.prog sI (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) := by
+          refine EvE.cast (EvE.const _) ?_; simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt]
+        have hlt : EvE Gen.prog sI (.bin .lt (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (boolVal true) := by
+          have := EvE.bin (EvE.var l1I) hc ?_
+          · simpa [show (decide (size < 8)) = true by decide_eq_true hlt8] using this
+          · simp [evalBin, evalBinInt, IntTy.toInt, show (decide (size < 8)) = true by decide_eq_true hlt8]
+        apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true
+        apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true
+        · exact hlt
+        all_goals exact (truthy_boolVal true)
+      · by_cases hlt8 : size < 8
+        · have hc : EvE Gen.prog sI (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) := by
+            refine EvE.cast (EvE.const _) ?_; simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt]
+          have hlt : EvE Gen.prog sI (.bin .lt (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (boolVal true) := by
+            have := EvE.bin (EvE.var l1I) hc ?_
+            · simpa [show (decide (size < 8)) = true by decide_eq_true hlt8] using this
+            · simp [evalBin, evalBinInt, IntTy.toInt, show (decide (size < 8)) = true by decide_eq_true hlt8]
+          apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true
+          apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true; apply EvE.lor_true
+          · exact hlt
+          all_goals exact (truthy_boolVal true)
+        · push_neg at hlt8
+          have hsize8 : 8 ≤ size := hlt8
+          simp only [pngSigOK, Bool.and_eq_true, decide_eq_true_eq] at hsig
+          have hszF : EvE Gen.prog sI (.bin .lt (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8)))) (boolVal false) := by
+            have hc : EvE Gen.prog sI (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 8))) (.int ⟨64, false⟩ 8) := by
+              refine EvE.cast (EvE.const _) ?_; simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt]
+            have := EvE.bin (EvE.var l1I) hc ?_
+            · simpa [show (decide (size < 8)) = false by decide_eq_false (by omega)] using this
+            · simp [evalBin, evalBinInt, IntTy.toInt, show (decide (size < 8)) = false by decide_eq_false (by omega)]
+          by_cases hb0 : byteAt d 0 = 0x89
+          · by_cases hb1 : byteAt d 1 = 0x50
+            · by_cases hb2 : byteAt d 2 = 0x4e
+              · by_cases hb3 : byteAt d 3 = 0x47
+                · by_cases hb4b : byteAt d 4 = 0x0d
+                  · by_cases hb5b : byteAt d 5 = 0x0a
+                    · by_cases hb6b : byteAt d 6 = 0x1a
+                      · by_cases hb7b : byteAt d 7 = 0x0a
+                        · exfalso; exact hsig ⟨hb0, hb1, hb2, hb3, hb4b, hb5b, hb6b, hb7b⟩
+                        · have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 7; omega) l0I (by omega)
+                          have hne7 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 7)) 1))) (.const (.int ⟨32, false⟩ 10))) (boolVal true) := by
+                            have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 10)) ?_
+                            · have hneq : (byteAt d 7 != 10) = true := by simp [bne, hb7b]
+                              simpa [hneq] using this
+                            · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb7b]
+                          have hb0f := by have hl0 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega); have := EvE.bin hl0 (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb1f := by have hl1 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega); have := EvE.bin hl1 (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb2f := by have hl2 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb2 (by omega) l0I (by omega); have := EvE.bin hl2 (EvE.const (v := .int ⟨32, false⟩ 78)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb3f := by have hl3 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb3 (by omega) l0I (by omega); have := EvE.bin hl3 (EvE.const (v := .int ⟨32, false⟩ 71)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb4f := by have hl4 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb4b (by omega) l0I (by omega); have := EvE.bin hl4 (EvE.const (v := .int ⟨32, false⟩ 13)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb5f := by have hl5 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb5b (by omega) l0I (by omega); have := EvE.bin hl5 (EvE.const (v := .int ⟨32, false⟩ 10)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          have hb6f := by have hl6 := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb6b (by omega) l0I (by omega); have := EvE.bin hl6 (EvE.const (v := .int ⟨32, false⟩ 26)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                          exact EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false hszF (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb3f (truthy_boolVal false)) (truthy_boolVal false) hb4f (truthy_boolVal false)) (truthy_boolVal false) hb5f (truthy_boolVal false)) (truthy_boolVal false) hb6f (truthy_boolVal false)) (truthy_boolVal false) hne7 (truthy_boolVal true)
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb1f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb2f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb2 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 78)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb3f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb3 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 71)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb4f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb4b (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 13)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb5f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb5b (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 10)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 6; omega) l0I (by omega)
+                        have hne6 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 6)) 1))) (.const (.int ⟨32, false⟩ 26))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 26)) ?_
+                          · have hneq : (byteAt d 6 != 26) = true := by simp [bne, hb6b]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb6b]
+                        exact (EvE.lor_true EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb3f (truthy_boolVal false)) (truthy_boolVal false) hb4f (truthy_boolVal false)) (truthy_boolVal false) hb5f (truthy_boolVal false)) (truthy_boolVal false) hne6 (truthy_boolVal true) (truthy_boolVal true))
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb1f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb2f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb2 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 78)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb3f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb3 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 71)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb4f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb4b (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 13)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 5; omega) l0I (by omega)
+                        have hne5 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 5)) 1))) (.const (.int ⟨32, false⟩ 10))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 10)) ?_
+                          · have hneq : (byteAt d 5 != 10) = true := by simp [bne, hb5b]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb5b]
+                        exact (EvE.lor_true (EvE.lor_true EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb3f (truthy_boolVal false)) (truthy_boolVal false) hb4f (truthy_boolVal false)) (truthy_boolVal false) hne5 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true))
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb1f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb2f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb2 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 78)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb3f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb3 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 71)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 4; omega) l0I (by omega)
+                        have hne4 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 4)) 1))) (.const (.int ⟨32, false⟩ 13))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 13)) ?_
+                          · have hneq : (byteAt d 4 != 13) = true := by simp [bne, hb4b]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb4b]
+                        exact (EvE.lor_true (EvE.lor_true (EvE.lor_true EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb3f (truthy_boolVal false)) (truthy_boolVal false) hne4 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true))
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb1f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb2f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb2 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 78)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 3; omega) l0I (by omega)
+                        have hne3 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 3)) 1))) (.const (.int ⟨32, false⟩ 71))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 71)) ?_
+                          · have hneq : (byteAt d 3 != 71) = true := by simp [bne, hb3]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb3]
+                        exact (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hne3 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true))
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hb1f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb1 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 80)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 2; omega) l0I (by omega)
+                        have hne2 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 2)) 1))) (.const (.int ⟨32, false⟩ 78))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 78)) ?_
+                          · have hneq : (byteAt d 2 != 78) = true := by simp [bne, hb2]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb2]
+                        exact (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true EvE.lor_false (EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hb1f (truthy_boolVal false)) (truthy_boolVal false) hne2 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true))
+                        have hb0f := by
+                          have hlb := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) hb0 (by omega) l0I (by omega)
+                          have := EvE.bin hlb (EvE.const (v := .int ⟨32, false⟩ 137)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 1; omega) l0I (by omega)
+                        have hne1 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 1)) 1))) (.const (.int ⟨32, false⟩ 80))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 80)) ?_
+                          · have hneq : (byteAt d 1 != 80) = true := by simp [bne, hb1]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb1]
+                        exact (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true EvE.lor_false (EvE.lor_false (hszF) (truthy_boolVal false) hb0f (truthy_boolVal false)) (truthy_boolVal false) hne1 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true))
+                        have hl := png_load_byte_const (s:=sI) hmemBdI hlen (by omega) rfl (by have := byteAt_lt d 0; omega) l0I (by omega)
+                        have hne0 : EvE Gen.prog sI (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 0)) 1))) (.const (.int ⟨32, false⟩ 137))) (boolVal true) := by
+                          have := EvE.bin hl (EvE.const (v := .int ⟨32, false⟩ 137)) ?_
+                          · have hneq : (byteAt d 0 != 137) = true := by simp [bne, hb0]
+                            simpa [hneq] using this
+                          · simp [evalBin, evalBinInt, IntTy.toInt, bne, hb0]
+                        exact (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true (EvE.lor_true EvE.lor_false (hszF) (truthy_boolVal false) hne0 (truthy_boolVal true) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true))
+    -- body composition: init ; null false ; sig true -> ret 1
+    refine ⟨sI, ?_, by rw [hmemI]; exact hmemBd, by rw [hroI]⟩
+    -- Gen.ni_png_header.body is the seq chain starting with init
+    -- expose structure
+    change ExS Gen.prog s0 Gen.ni_png_header.body (.ret (some (.int ⟨32, true⟩ 1))) sI
+    dsimp only [Gen.ni_png_header]
+    exact ExS.seq hInit (ExS.seq (ExS.ite hnullF (truthy_boolVal false) ExS.skip) (ExS.seq_ret (ExS.ite hsigT (truthy_boolVal true) (ExS.ret (EvE.const _)))))
+  · -- sig ok path
+    push_neg at hsigBad
+    have hsize8 : 8 ≤ size := hsigBad.1
+    have hsigOkB : pngSigOK d = true := by cases h : pngSigOK d <;> simp_all
+    simp only [pngSigOK, Bool.and_eq_true, decide_eq_true_eq] at hsigOkB
+    have hsigF := png_sig_guard_false_evE (s := sI) (bd := bd) (size := size) (d := d)
+      (by rw [hmemI]; exact hmemBd) hlen hsize8 hsz64 hsigOkB.1 hsigOkB.2.1 hsigOkB.2.2.1 hsigOkB.2.2.2.1 hsigOkB.2.2.2.2.1 hsigOkB.2.2.2.2.2.1 hsigOkB.2.2.2.2.2.2.1 hsigOkB.2.2.2.2.2.2.2 l0I l1I
+    have hsetOff : ExS Gen.prog sI (.set 3 (.cast ⟨64,false⟩ (.const (.int ⟨32,false⟩ 8)))) .normal
+        { sI with locals := sI.locals.upd 3 (.int ⟨64,false⟩ 8) } := by
+      refine ExS.set (EvE.cast (EvE.const _) ?_); simp [evalCast, IntTy.modulus, IntTy.wrap, IntTy.toInt]
+    let sOff := { sI with locals := sI.locals.upd 3 (.int ⟨64,false⟩ 8) }
+    have hmatchOff : PngLocalsMatch 8 pngStInit sOff := pngInit_match hi4 hi5 hi6 hi7 hi8 hi9 hi10 hi11 hi12 hi13 hi14 hi15 hi16 hi17l hi18 hi19
+    have hmemOff : sOff.mem bd = some d := by rw [show sOff.mem = sI.mem from rfl, hmemI]; exact hmemBd
+    have hroOff : sOff.ro = false := by simp [sOff, hroI]
+    have l0Off : sOff.locals 0 = some (.ptr bd 0) := by simp [sOff, Locals.upd_ne, l0I]
+    have l1Off : sOff.locals 1 = some (.int ⟨64,false⟩ size) := by simp [sOff, Locals.upd_ne, l1I]
+    have hloop := ni_png_header_loop_exs_init size bd size 8 d sOff hmemOff hlen hsz (by omega) (by omega) l0Off l1Off hmatchOff hroOff
+    unfold pngHeader at herr
+    simp only [bind, Except.bind] at herr
+    rw [if_neg hsigBad] at herr
+    cases hL : pngHeaderLoop size d size 8 pngStInit with
+    | error eL =>
+      simp only [hL, Except.bind] at herr
+      have herr' : e = eL := by simp only [throw, throwThe, MonadExceptOf.throw, Except.error.injEq] at herr; exact herr.symm
+      subst herr'
+      obtain ⟨sL, hLrun, hmemL, hroL⟩ := hloop.2 eL hL h99
+      refine ⟨sL, ?_, hmemL, hroL⟩
+      change ExS Gen.prog s0 Gen.ni_png_header.body (.ret (some (.int ⟨32, true⟩ eL))) sL
+      dsimp only [Gen.ni_png_header]
+      exact ExS.seq hInit (ExS.seq (ExS.ite hnullF (truthy_boolVal false) ExS.skip)
+        (ExS.seq (ExS.ite hsigF (truthy_boolVal false) ExS.skip)
+        (ExS.seq hsetOff (ExS.seq_ret hLrun))))
+    | ok st =>
+      simp only [hL, Except.bind] at herr
+      by_cases hmiss : st.sawIhdr = false ∨ st.sawIend = false ∨ st.idatSize = 0
+      · simp only [hmiss, ite_true, throw, throwThe, MonadExceptOf.throw, Except.error.injEq] at herr
+        subst herr
+        obtain ⟨off', sL, hLrun, hmatchL, hmemL, hroL⟩ := hloop.1 st hL
+        have hmissG := png_missing_guard_evE hmatchL hmiss
+        have hmissExS := png_header_missing_ret17 hmissG
+        refine ⟨sL, ?_, hmemL, hroL⟩
+        change ExS Gen.prog s0 Gen.ni_png_header.body (.ret (some (.int ⟨32, true⟩ 17))) sL
+        dsimp only [Gen.ni_png_header]
+        exact ExS.seq hInit (ExS.seq (ExS.ite hnullF (truthy_boolVal false) ExS.skip)
+          (ExS.seq (ExS.ite hsigF (truthy_boolVal false) ExS.skip)
+          (ExS.seq hsetOff (ExS.seq hLrun (ExS.seq_ret hmissExS)))))
+      · simp only [hmiss, ite_false] at herr
+        -- color matrix gives 18-25
+        exfalso
+        have h18 : 18 ≤ e := by
+          have := herr
+          revert this
+          cases hbc : pngBaseChannels st.colorType st.bitDepth st.palEntries <;> simp [hbc, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw]
+          · intro h; cases h; omega
+          · intro h; exact absurd h (by split <;> simp)
+        omega
+
 end NANO.C.Proofs
+
 
 
 
