@@ -423,3 +423,24 @@ simpa using this; simp [...]` sites were mostly accepted but the bullet ones
 `refine EvE.bin A B ?_` followed by the merged simp list. Recommend rebuilding
 `NiPngHeaderTop.lean` from the known-good earlier revision pieces rather than
 patching further, checking `git log --all -p` for missing helper lemmas.
+
+### Third repair pass findings (WIP patch3)
+
+`/tmp/opencode/NiPngHeaderTop_repair_wip3.patch` reduces compile errors further:
+- Re-added missing helper lemmas `png_load_byte_const`,
+  `png_sig_guard_false_evE` (signature needs an extra `hsl : size ≤ d.length`;
+  call sites need updating), plus `def pngColorMatrixStmt` and deduped
+  `png_color_matrix_err_exs`.
+- Rewrote bullet `have := EvE.bin ... ?_` blocks into
+  `refine EvE.bin ... ?_` + merged `simp` lists; fixed `exfalso` sig-byte
+  contradiction branch (`hsig` is `Bool`-equality not negation); fixed
+  positional `EvE.const _` etc.
+- Remaining structural issue: `Gen.ni_png_header.body` is a right-nested
+  16-set seq ending in `(seq (set 19) rest)`; `png_prologue_init_exs` gives
+  `ExS` for the 16-set seq *without* the continuation, so `ExS.seq hInit (rest)`
+  in `ni_png_header_exs` is a shape mismatch. Need a prefix lemma
+  `png_init_prefix_exs` that builds `ExS` for
+  `.seq set4 (... (.seq set19 rest))` given `ExS` for `rest` from the post-init
+  state (use the same explicit-state chain as `png_prologue_init_exs`).
+- Still many `have hbN := by refine EvE.bin ... ?_; simp [...]` in the
+  color-matrix ok/err lemmas lacking type ascriptions (need explicit EvE type).
