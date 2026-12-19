@@ -693,4 +693,164 @@ theorem png_color_matrix_err_exs {s : State} {st : PngSt}
             refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
           refine ⟨_, ExS.ite hnot (truthy_boolVal true) (ExS.ret (EvE.const _)), rfl, rfl⟩
 
+
+/-- When pngBaseChannels fails, the color-matrix stmt returns the same code. -/
+theorem png_color_matrix_err_exs {s : State} {st : PngSt}
+    (h13 : s.locals 13 = some (.int ⟨32,false⟩ st.colorType))
+    (h12 : s.locals 12 = some (.int ⟨32,false⟩ st.bitDepth))
+    (h16 : s.locals 16 = some (.int ⟨32,false⟩ st.palEntries))
+    (hbd : st.bitDepth < 4294967296) (hct : st.colorType < 4294967296) (hpe : st.palEntries < 4294967296) :
+    ∀ e, pngBaseChannels st.colorType st.bitDepth st.palEntries = .error e →
+      ∃ s', ExS Gen.prog s pngColorMatrixStmt (.ret (some (.int ⟨32,true⟩ e))) s' ∧ s'.mem = s.mem ∧ s'.ro = s.ro := by
+  intro e herr
+  unfold pngBaseChannels at herr
+  by_cases hc0 : st.colorType = 0
+  · subst hc0; simp only [↓reduceIte] at herr
+    have he18 : e = 18 := by split at herr <;> simp_all
+    subst he18
+    refine ⟨s, ?_, rfl, rfl⟩
+    unfold pngColorMatrixStmt
+    have hct0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 0))) (boolVal true) := by
+      refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    refine ExS.ite hct0 (truthy_boolVal true) ?_
+    refine ExS.seq (ExS.set (EvE.const _)) ?_
+    have h12' : ({s with locals := s.locals.upd 20 (.int ⟨32,false⟩ 1)} : State).locals 12 = some (.int ⟨32,false⟩ st.bitDepth) := by simp [Locals.upd_ne]; exact h12
+    have hb1 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    have hb2 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 2)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    have hb4 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 4)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    have hb8 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 8)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    have hb16 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 16)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+    have hne1 : st.bitDepth ≠ 1 := by intro h; subst h; simp at herr
+    have hne2 : st.bitDepth ≠ 2 := by intro h; subst h; simp at herr
+    have hne4 : st.bitDepth ≠ 4 := by intro h; subst h; simp at herr
+    have hne8 : st.bitDepth ≠ 8 := by intro h; subst h; simp at herr
+    have hne16 : st.bitDepth ≠ 16 := by intro h; subst h; simp at herr
+    simp only [beq_eq_false_iff_ne.mpr hne1, beq_eq_false_iff_ne.mpr hne2, beq_eq_false_iff_ne.mpr hne4, beq_eq_false_iff_ne.mpr hne8, beq_eq_false_iff_ne.mpr hne16] at hb1 hb2 hb4 hb8 hb16
+    have hor := EvE.lor_false (EvE.lor_false (EvE.lor_false (EvE.lor_false hb1 (truthy_boolVal false) hb2 (truthy_boolVal false)) (truthy_boolVal false) hb4 (truthy_boolVal false)) (truthy_boolVal false) hb8 (truthy_boolVal false)) (truthy_boolVal false) hb16 (truthy_boolVal false)
+    have hnot : EvE Gen.prog _ (.un .lnot ⟨32, true⟩ (.lor (.lor (.lor (.lor
+        (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1)))
+        (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 2))))
+        (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 4))))
+        (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 8))))
+        (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 16))))) (boolVal true) := by
+      refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+    exact ExS.ite hnot (truthy_boolVal true) (ExS.ret (EvE.const _))
+  · by_cases hc2 : st.colorType = 2
+    · subst hc2; simp only [↓reduceIte] at herr
+      have he19 : e = 19 := by split at herr <;> simp_all
+      subst he19
+      refine ⟨s, ?_, rfl, rfl⟩
+      unfold pngColorMatrixStmt
+      have hct0f : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 0))) (boolVal false) := by
+        refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+      have hct2 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (boolVal true) := by
+        refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+      refine ExS.ite hct0f (truthy_boolVal false) ?_
+      refine ExS.ite hct2 (truthy_boolVal true) ?_
+      refine ExS.seq (ExS.set (EvE.const _)) ?_
+      have h12' : ({s with locals := s.locals.upd 20 (.int ⟨32,false⟩ 3)} : State).locals 12 = some (.int ⟨32,false⟩ st.bitDepth) := by simp [Locals.upd_ne]; exact h12
+      have hb8 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 8)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+      have hb16 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 16)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+      have hne8 : st.bitDepth ≠ 8 := by intro h; subst h; simp at herr
+      have hne16 : st.bitDepth ≠ 16 := by intro h; subst h; simp at herr
+      simp only [beq_eq_false_iff_ne.mpr hne8, beq_eq_false_iff_ne.mpr hne16] at hb8 hb16
+      have hor := EvE.lor_false hb8 (truthy_boolVal false) hb16 (truthy_boolVal false)
+      have hnot : EvE Gen.prog _ (.un .lnot ⟨32, true⟩ (.lor (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 8))) (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 16))))) (boolVal true) := by
+        refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+      exact ExS.ite hnot (truthy_boolVal true) (ExS.ret (EvE.const _))
+    · by_cases hc3 : st.colorType = 3
+      · subst hc3; simp only [↓reduceIte] at herr
+        -- 20,21,22
+        have hct0f : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 0))) (boolVal false) := by
+          refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+        have hct2f : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 2))) (boolVal false) := by
+          refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+        have hct3t : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 13) (.const (.int ⟨32, false⟩ 3))) (boolVal true) := by
+          refine EvE.bin (EvE.var h13) (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+        refine ExS.ite hct0f (truthy_boolVal false) ?_
+        refine ExS.ite hct2f (truthy_boolVal false) ?_
+        refine ExS.ite hct3t (truthy_boolVal true) ?_
+        refine ExS.seq (ExS.set (EvE.const _)) ?_
+        have h12' : ({s with locals := s.locals.upd 20 (.int ⟨32,false⟩ 1)} : State).locals 12 = some (.int ⟨32,false⟩ st.bitDepth) := by simp [Locals.upd_ne]; exact h12
+        have h16' : ({s with locals := s.locals.upd 20 (.int ⟨32,false⟩ 1)} : State).locals 16 = some (.int ⟨32,false⟩ st.palEntries) := by simp [Locals.upd_ne]; exact h16
+        by_cases hbdok : st.bitDepth = 1 ∨ st.bitDepth = 2 ∨ st.bitDepth = 4 ∨ st.bitDepth = 8
+        · have hb1 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb2 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 2)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb4 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 4)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb8 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 8)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hbdF : EvE Gen.prog _ (.un .lnot ⟨32, true⟩ (.lor (.lor (.lor
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1)))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 2))))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 4))))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 8))))) (boolVal false) := by
+            rcases hbdok with h1|h2|h4|h8
+            · subst h1; simp only [beq_self_eq_true] at hb1
+              have hor := EvE.lor_true (EvE.lor_true (EvE.lor_true hb1 (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)
+              refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+            · subst h2; simp only [beq_self_eq_true] at hb2
+              have hb1f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hor := EvE.lor_true (EvE.lor_true (EvE.lor_false hb1f (truthy_boolVal false) hb2 (truthy_boolVal true)) (truthy_boolVal true)) (truthy_boolVal true)
+              refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+            · subst h4; simp only [beq_self_eq_true] at hb4
+              have hb1f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hb2f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 2))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 2)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hor := EvE.lor_true (EvE.lor_false (EvE.lor_false hb1f (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb4 (truthy_boolVal true)) (truthy_boolVal true)
+              refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+            · subst h8; simp only [beq_self_eq_true] at hb8
+              have hb1f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hb2f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 2))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 2)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hb4f : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 4))) (boolVal false) := by
+                have := EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 4)) ?_; simpa using this; simp [evalBin, evalBinInt, IntTy.toInt]
+              have hor := EvE.lor_false (EvE.lor_false (EvE.lor_false hb1f (truthy_boolVal false) hb2f (truthy_boolVal false)) (truthy_boolVal false) hb4f (truthy_boolVal false)) (truthy_boolVal false) hb8 (truthy_boolVal true)
+              refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+          refine ExS.ite hbdF (truthy_boolVal false) ?_
+          by_cases hpe0 : st.palEntries = 0
+          · subst hpe0
+            have he21 : e = 21 := by
+              have herr' := herr; simp only [hbdok] at herr'; simp at herr'; exact herr'.symm
+            subst he21
+            have hpeEq : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (boolVal true) := by
+              refine EvE.bin (EvE.var h16') (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+            refine ⟨_, ExS.seq (ExS.ite hpeEq (truthy_boolVal true) (ExS.ret (EvE.const _))) ExS.skip, rfl, rfl⟩
+          · have hpeNe : EvE Gen.prog _ (.bin .eq (some ⟨32, false⟩) (.var 16) (.const (.int ⟨32, false⟩ 0))) (boolVal false) := by
+              refine EvE.bin (EvE.var h16') (EvE.const _) ?_; simp [evalBin, evalBinInt, IntTy.toInt, beq_eq_false_iff_ne, hpe0]
+            have he22 : e = 22 := by
+              have herr' := herr; simp only [hbdok] at herr'; have : ¬ st.palEntries = 0 := hpe0; simp [this] at herr'
+              split at herr' <;> simp_all
+            subst he22
+            have hgt : EvE Gen.prog _ (.bin .gt (some ⟨32, false⟩) (.var 16) (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 12))) (boolVal true) := by
+              have hshift : EvE Gen.prog _ (.bin .shl (some ⟨32, false⟩) (.const (.int ⟨32, false⟩ 1)) (.var 12)) (.int ⟨32,false⟩ (1 <<< st.bitDepth % 4294967296)) := by
+                refine EvE.bin (EvE.const _) (EvE.var h12') ?_; simp [evalBin, evalBinInt, IntTy.toInt, hbd]
+              have hcmp := EvE.bin (EvE.var h16') hshift ?_
+              · have herr' := herr; simp only [hbdok] at herr'; have : ¬ st.palEntries = 0 := hpe0; simp [this] at herr'
+                rcases hbdok with h1|h2|h4|h8 <;> subst_vars <;> simp_all [evalBin, evalBinInt, IntTy.toInt]
+              · rcases hbdok with h1|h2|h4|h8 <;> subst_vars <;> simp [evalBin, evalBinInt, IntTy.toInt]
+            refine ⟨_, ExS.seq (ExS.ite hpeNe (truthy_boolVal false) ExS.skip) (ExS.ite hgt (truthy_boolVal true) (ExS.ret (EvE.const _))), rfl, rfl⟩
+        · have he20 : e = 20 := by
+            have : ¬ (st.bitDepth = 1 ∨ st.bitDepth = 2 ∨ st.bitDepth = 4 ∨ st.bitDepth = 8) := hbdok
+            simp [this] at herr; exact herr.symm
+          subst he20
+          have hb1 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 1)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb2 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 2)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb4 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 4)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hb8 := by refine EvE.bin (EvE.var h12') (EvE.const (v := .int ⟨32,false⟩ 8)) ?_; simp [evalBin, evalBinInt, IntTy.toInt]
+          have hne1 : st.bitDepth ≠ 1 := by intro h; apply hbdok; exact Or.inl h
+          have hne2 : st.bitDepth ≠ 2 := by intro h; apply hbdok; exact Or.inr (Or.inl h)
+          have hne4 : st.bitDepth ≠ 4 := by intro h; apply hbdok; exact Or.inr (Or.inr (Or.inl h))
+          have hne8bd : st.bitDepth ≠ 8 := by intro h; apply hbdok; exact Or.inr (Or.inr (Or.inr h))
+          simp only [beq_eq_false_iff_ne.mpr hne1, beq_eq_false_iff_ne.mpr hne2, beq_eq_false_iff_ne.mpr hne4, beq_eq_false_iff_ne.mpr hne8bd] at hb1 hb2 hb4 hb8
+          have hor := EvE.lor_false (EvE.lor_false (EvE.lor_false hb1 (truthy_boolVal false) hb2 (truthy_boolVal false)) (truthy_boolVal false) hb4 (truthy_boolVal false)) (truthy_boolVal false) hb8 (truthy_boolVal false)
+          have hnot : EvE Gen.prog _ (.un .lnot ⟨32, true⟩ (.lor (.lor (.lor
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 1)))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 2))))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 4))))
+              (.bin .eq (some ⟨32, false⟩) (.var 12) (.const (.int ⟨32, false⟩ 8))))) (boolVal true) := by
+            refine EvE.un hor ?_; simp [evalUn, evalUnInt, IntTy.toInt, IntTy.bits]
+          refine ⟨_, ExS.ite hnot (truthy_boolVal true) (ExS.ret (EvE.const _)), rfl, rfl⟩
+
 end NANO.C.Proofs
