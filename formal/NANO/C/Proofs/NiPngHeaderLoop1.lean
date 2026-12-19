@@ -22,6 +22,12 @@ set_option maxHeartbeats 16000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 
+private theorem locals_upd_of_ne_eq {l : Locals} {i j : Nat} {w : Val}
+    (hij : j ≠ i) : (l.upd i w) j = l j := by
+  simp [Locals.upd, hij]
+
+
+
 /-- `(set 31 xs; set 32 ys; set 33 xst; set 34 yst)` from the Adam7 loop. -/
 private def pngSet4 (xs ys xst yst : Nat) : Stmt :=
   (.seq (.set 31 (.const (.int ⟨32, false⟩ xs)))
@@ -49,10 +55,13 @@ private theorem png_set4_full_exs (s : State) (xs ys xst yst : Nat) :
       s'.locals 21 = s.locals 21 ∧
       s'.locals 27 = s.locals 27 ∧
       s'.locals 30 = s.locals 30 ∧
+      (∀ k, k ≠ 31 → k ≠ 32 → k ≠ 33 → k ≠ 34 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   let s' : State := { s with locals := ((((s.locals.upd 31 (.int ⟨32, false⟩ xs)).upd 32 (.int ⟨32, false⟩ ys)).upd 33 (.int ⟨32, false⟩ xst)).upd 34 (.int ⟨32, false⟩ yst)) }
-  refine ⟨s', png_set4_exs s xs ys xst yst, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl⟩
+  refine ⟨s', png_set4_exs s xs ys xst yst, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, rfl, rfl⟩
   all_goals simp [s', Locals.upd]
+  intro k h1 h2 h3 h4
+  simp [s', Locals.upd, h1, h2, h3, h4]
 
 /-- The schedule if-chain of the Adam7 loop. -/
 private def pngLoop1Sched : Stmt := (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 8))) (.set 34 (.const (.int ⟨32, false⟩ 8)))))) (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 1))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 4))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 8))) (.set 34 (.const (.int ⟨32, false⟩ 8)))))) (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 2))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 4))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 4))) (.set 34 (.const (.int ⟨32, false⟩ 8)))))) (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 3))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 2))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 4))) (.set 34 (.const (.int ⟨32, false⟩ 4)))))) (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 4))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 2))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 2))) (.set 34 (.const (.int ⟨32, false⟩ 4)))))) (.ite (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 5))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 1))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 2))) (.set 34 (.const (.int ⟨32, false⟩ 2)))))) (.seq (.set 31 (.const (.int ⟨32, false⟩ 0))) (.seq (.set 32 (.const (.int ⟨32, false⟩ 1))) (.seq (.set 33 (.const (.int ⟨32, false⟩ 1))) (.set 34 (.const (.int ⟨32, false⟩ 2))))))))))))
@@ -78,12 +87,13 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
       s'.locals 21 = s.locals 21 ∧
       s'.locals 27 = s.locals 27 ∧
       s'.locals 30 = s.locals 30 ∧
+      (∀ k, k < 30 → s'.locals k = s.locals k) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   have hpc : p = 0 ∨ p = 1 ∨ p = 2 ∨ p = 3 ∨ p = 4 ∨ p = 5 ∨ p = 6 := by omega
   rcases hpc with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 0 0 8 8
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 0 0 8 8
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal true) :=
         ev_u32_eq_true h30 rfl
@@ -98,11 +108,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 4 0 8 8
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 4 0 8 8
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -120,11 +131,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 0 4 4 8
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 0 4 4 8
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -145,11 +157,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 2 0 4 4
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 2 0 4 4
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -173,11 +186,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 0 2 2 4
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 0 2 2 4
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -204,11 +218,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 1 0 2 2
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 1 0 2 2
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -238,11 +253,12 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
-  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hmem, hro⟩ := png_set4_full_exs s 0 1 1 2
+  · obtain ⟨s1, hs1, h31, h32, h33, h34, h10, h11, h21, h27, h30s, hpres, hmem, hro⟩ := png_set4_full_exs s 0 1 1 2
     unfold pngLoop1Sched
-    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨s1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     ·
       have hc0 : EvE Gen.prog s (.bin .eq (some ⟨32, false⟩) (.var 30) (.const (.int ⟨32, false⟩ 0))) (boolVal false) :=
         ev_u32_eq_false h30 (by decide)
@@ -272,6 +288,7 @@ private theorem png_loop1_schedule_exs (p : Nat) (hp : p < 7) (s : State)
     · exact h21
     · exact h27
     · exact h30s
+    · intro k hk; exact hpres k (by omega) (by omega) (by omega) (by omega)
     · exact hmem
     · exact hro
 
@@ -297,6 +314,7 @@ private theorem png_loop1_tail_exs {s : State} {width height bpp acc xs ys xst y
       s'.locals 11 = some (.int ⟨32, false⟩ height) ∧
       s'.locals 21 = some (.int ⟨32, false⟩ bpp) ∧
       s'.locals 30 = s.locals 30 ∧
+      (∀ k, k < 30 → k ≠ 27 → s'.locals k = s.locals k) ∧
       s'.locals 27 = some (.int ⟨64, false⟩
         ((acc + (if pngPassSize width xs xst ≠ 0 ∧ pngPassSize height ys yst ≠ 0
                  then (pngRowBytes (pngPassSize width xs xst) bpp + 1) * pngPassSize height ys yst
@@ -522,7 +540,20 @@ private theorem png_loop1_tail_exs {s : State} {width height bpp acc xs ys xst y
     have h30_27 : s27.locals 30 = s.locals 30 := by simp [s27, Locals.upd, h30_37]
     have h27_27 : s27.locals 27 = some v27 := by simp [s27]
     refine ⟨s27, ExS.seq hcall1 (ExS.seq hcall2
-      (ExS.ite hcondT (truthy_boolVal true) (ExS.seq hset37 hset27))), h10_27, h11_27, h21_27, h30_27, ?_, rfl, rfl⟩
+      (ExS.ite hcondT (truthy_boolVal true) (ExS.seq hset37 hset27))), h10_27, h11_27, h21_27, h30_27, ?_,
+      ?_, rfl, rfl⟩
+    · intro k hk h27k
+      have hk37 : k ≠ 37 := by omega
+      have hk27 : k ≠ 27 := h27k
+      have hk36 : k ≠ 36 := by omega
+      have hk35 : k ≠ 35 := by omega
+      have h10_36k := h10_36
+      -- We need s27.locals k = s.locals k.  The only locals written by
+      -- calls 35/36 and sets 37/27 are 35,36,37,27.
+      rw [show s27.locals k = s37.locals k from locals_upd_of_ne_eq (i := 27) (j := k) (w := v27) hk27]
+      rw [show s37.locals k = s36.locals k from locals_upd_of_ne_eq (i := 37) (j := k) (w := v37) hk37]
+      rw [show s36.locals k = s35.locals k from locals_upd_of_ne_eq (i := 36) (j := k) (w := v36) hk36]
+      rw [show s35.locals k = s.locals k from locals_upd_of_ne_eq (i := 35) (j := k) (w := v35) hk35]
     have hv : v27 = .int ⟨64, false⟩
         ((acc + (if pngPassSize width xs xst ≠ 0 ∧ pngPassSize height ys yst ≠ 0
                  then (pngRowBytes (pngPassSize width xs xst) bpp + 1) * pngPassSize height ys yst
@@ -575,7 +606,12 @@ private theorem png_loop1_tail_exs {s : State} {width height bpp acc xs ys xst y
                     (.cast ⟨64, false⟩ (.var 36))))))))
           .skip) .normal s36 :=
       ExS.ite hcondF (truthy_boolVal false) ExS.skip
-    refine ⟨s36, ExS.seq hcall1 (ExS.seq hcall2 hiter), h10_36, h11_36, h21_36, h30_36, ?_, hmem36, hro36⟩
+    refine ⟨s36, ExS.seq hcall1 (ExS.seq hcall2 hiter), h10_36, h11_36, h21_36, h30_36, ?_, ?_, hmem36, hro36⟩
+    · intro k hk h27k
+      have hk36 : k ≠ 36 := by omega
+      have hk35 : k ≠ 35 := by omega
+      rw [show s36.locals k = s35.locals k from locals_upd_of_ne_eq (i := 36) (j := k) (w := v36) hk36]
+      rw [show s35.locals k = s.locals k from locals_upd_of_ne_eq (i := 35) (j := k) (w := v35) hk35]
     have h27eq : s36.locals 27 = some (.int ⟨64, false⟩
         ((acc + (if pngPassSize width xs xst ≠ 0 ∧ pngPassSize height ys yst ≠ 0
                  then (pngRowBytes (pngPassSize width xs xst) bpp + 1) * pngPassSize height ys yst
@@ -626,6 +662,7 @@ private theorem png_loop1_iter_exs {s : State} {p width height bpp acc : Nat}
       s'.locals 10 = some (.int ⟨32, false⟩ width) ∧
       s'.locals 11 = some (.int ⟨32, false⟩ height) ∧
       s'.locals 21 = some (.int ⟨32, false⟩ bpp) ∧
+      (∀ k, k < 30 → k ≠ 27 → s'.locals k = s.locals k) ∧
       s'.locals 27 = some (.int ⟨64, false⟩ acc') ∧
       acc' = (acc + pngAdam7PassTerm width height bpp p) % 18446744073709551616 ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
@@ -659,8 +696,15 @@ private theorem png_loop1_iter_exs {s : State} {p width height bpp acc : Nat}
     simp [z4, z3, z2, z1, Locals.upd, h30]
   have hmem_z4 : z4.mem = s.mem := rfl
   have hro_z4 : z4.ro = s.ro := rfl
+  have hpres_z4 : ∀ k, k < 30 → z4.locals k = s.locals k := by
+    intro k hk
+    have hk31 : k ≠ 31 := by omega
+    have hk32 : k ≠ 32 := by omega
+    have hk33 : k ≠ 33 := by omega
+    have hk34 : k ≠ 34 := by omega
+    simp [z4, z3, z2, z1, Locals.upd, hk31, hk32, hk33, hk34]
   obtain ⟨s1, hsched, h31_s1, h32_s1, h33_s1, h34_s1,
-    h10eq, h11eq, h21eq, h27eq, h30eq, hmem1, hro1⟩ :=
+    h10eq, h11eq, h21eq, h27eq, h30eq, hpres_s1, hmem1, hro1⟩ :=
     png_loop1_schedule_exs p hp z4 h30_z4
   have hmem_s1 : s1.mem = s.mem := by rw [hmem1, hmem_z4]
   have hro_s1 : s1.ro = s.ro := by rw [hro1, hro_z4]
@@ -677,7 +721,7 @@ private theorem png_loop1_iter_exs {s : State} {p width height bpp acc : Nat}
   have hsafeH : height - pngAdam7YStart.getD p 0 + pngAdam7YStep.getD p 0 < 4294967296 := by
     have h1 : height - pngAdam7YStart.getD p 0 ≤ height := Nat.sub_le _ _
     omega
-  obtain ⟨s2, htail, h10_2, h11_2, h21_2, h30_2, h27_2, hmem2, hro2⟩ :=
+  obtain ⟨s2, htail, h10_2, h11_2, h21_2, h30_2, hpres_2, h27_2, hmem2, hro2⟩ :=
     png_loop1_tail_exs (s := s1) (width := width) (height := height) (bpp := bpp) (acc := acc)
       (xs := pngAdam7XStart.getD p 0) (ys := pngAdam7YStart.getD p 0)
       (xst := pngAdam7XStep.getD p 0) (yst := pngAdam7YStep.getD p 0)
@@ -694,10 +738,12 @@ private theorem png_loop1_iter_exs {s : State} {p width height bpp acc : Nat}
     refine ExS.ite hltCond (truthy_boolVal true) ?_
     exact ExS.seq hset31 (ExS.seq hset32 (ExS.seq hset33 (ExS.seq hset34 (ExS.seq hsched htail))))
   refine ⟨s2, (acc + pngAdam7PassTerm width height bpp p) % 18446744073709551616,
-    hbody, h30_res, h10_res, h11_res, h21_res, ?_, rfl, hmem_s2, hro_s2⟩
-  rw [h27_2]
-  unfold pngAdam7PassTerm
-  rfl
+    hbody, h30_res, h10_res, h11_res, h21_res, ?_, ?_, rfl, hmem_s2, hro_s2⟩
+  · intro k hk h27k
+    rw [hpres_2 k hk h27k, hpres_s1 k hk, hpres_z4 k hk]
+  · rw [h27_2]
+    unfold pngAdam7PassTerm
+    rfl
 
 private theorem png_add_mod_assoc (a b c M : Nat) :
     ((a + b) % M + c) % M = (a + (b + c)) % M := by
@@ -718,6 +764,7 @@ private theorem png_loop1_aux :
         s'.locals 10 = some (.int ⟨32, false⟩ width) ∧
         s'.locals 11 = some (.int ⟨32, false⟩ height) ∧
         s'.locals 21 = some (.int ⟨32, false⟩ bpp) ∧
+        (∀ k, k < 30 → k ≠ 27 → s'.locals k = s.locals k) ∧
         s'.locals 27 = some (.int ⟨64, false⟩
           ((acc + pngAdam7RawSum width height bpp p) % 18446744073709551616)) ∧
         s'.mem = s.mem ∧ s'.ro = s.ro := by
@@ -738,7 +785,8 @@ private theorem png_loop1_aux :
     have hloop : ExS Gen.prog s Gen.ni_png_header_loop1 .normal s := by
       have h := ExS.loop_brk (p := Gen.prog) (body := pngLoop1Body) (step := pngLoop1Step) hbodyBrk
       simpa [Gen.ni_png_header_loop1, pngLoop1Body, pngLoop1Step] using h
-    refine ⟨s, hloop, h30, h10, h11, h21, ?_, rfl, rfl⟩
+    refine ⟨s, hloop, h30, h10, h11, h21, ?_, ?_, rfl, rfl⟩
+    · intro k hk h27k; rfl
     have hsum7 : pngAdam7RawSum width height bpp 7 = 0 := by
       rw [pngAdam7RawSum]
       simp
@@ -750,7 +798,7 @@ private theorem png_loop1_aux :
     intro p hpk s width height bpp acc h30 h10 h11 h21 h27 hw32 hh32 hwidth8 hheight8 hbpp64 hacc64
     have hp_lt : p < 7 := by omega
     have hp_next : p + 1 + k = 7 := by omega
-    obtain ⟨sBody, accBody, hbody, h30b, h10b, h11b, h21b, h27b, haccEq, hmemB, hroB⟩ :=
+    obtain ⟨sBody, accBody, hbody, h30b, h10b, h11b, h21b, hpresBody, h27b, haccEq, hmemB, hroB⟩ :=
       png_loop1_iter_exs (s := s) (p := p) hp_lt h30 h10 h11 h21 h27
         hw32 hh32 hwidth8 hheight8 hbpp64 hacc64
     have hp32 : p < 4294967296 := by omega
@@ -795,7 +843,7 @@ private theorem png_loop1_aux :
     have haccBody64 : accBody < 18446744073709551616 := by
       rw [haccEq]
       exact Nat.mod_lt _ (by decide)
-    obtain ⟨sFin, hloopRest, h30Fin, h10Fin, h11Fin, h21Fin, h27Fin, hmemFin, hroFin⟩ :=
+    obtain ⟨sFin, hloopRest, h30Fin, h10Fin, h11Fin, h21Fin, hpresFin, h27Fin, hmemFin, hroFin⟩ :=
       ih (p + 1) hp_next sNext width height bpp accBody h30N h10N h11N h21N h27N
         hw32 hh32 hwidth8 hheight8 hbpp64 haccBody64
     have hloop : ExS Gen.prog s Gen.ni_png_header_loop1 .normal sFin := by
@@ -812,7 +860,12 @@ private theorem png_loop1_aux :
       rw [hsum, haccEq]
       exact png_add_mod_assoc acc (pngAdam7PassTerm width height bpp p)
         (pngAdam7RawSum width height bpp (p + 1)) 18446744073709551616
-    refine ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, ?_, ?_, ?_⟩
+    refine ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, ?_, ?_, ?_, ?_⟩
+    · intro k hk h27k
+      rw [hpresFin k hk h27k]
+      change (sBody.locals.upd 30 v30) k = s.locals k
+      rw [locals_upd_of_ne_eq (i := 30) (j := k) (w := v30) (by omega)]
+      exact hpresBody k hk h27k
     · rw [h27Fin, heq]
     · rw [hmemFin, hmemN]
     · rw [hroFin, hroN]
@@ -879,13 +932,14 @@ theorem png_header_loop1_exs {s : State} {width height bpp acc interlace : Nat}
       s'.locals 10 = some (.int ⟨32, false⟩ width) ∧
       s'.locals 11 = some (.int ⟨32, false⟩ height) ∧
       s'.locals 21 = some (.int ⟨32, false⟩ bpp) ∧
+      (∀ k, k < 30 → k ≠ 27 → s'.locals k = s.locals k) ∧
       s'.locals 27 = some (.int ⟨64, false⟩
         ((acc + pngRawSize width height bpp interlace) % 18446744073709551616)) ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
-  obtain ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, h27Fin, hmemFin, hroFin⟩ :=
+  obtain ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, hpresFin, h27Fin, hmemFin, hroFin⟩ :=
     png_loop1_aux 7 0 (by decide) s width height bpp acc h30 h10 h11 h21 h27
       hw32 hh32 hwidth8 hheight8 hbpp64 hacc64
-  refine ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, ?_, hmemFin, hroFin⟩
+  refine ⟨sFin, hloop, h30Fin, h10Fin, h11Fin, h21Fin, hpresFin, ?_, hmemFin, hroFin⟩
   rw [h27Fin, png_adam7_rawSum_eq width height bpp interlace hint]
 
 end NANO.C.Proofs
