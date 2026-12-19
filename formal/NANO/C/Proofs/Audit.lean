@@ -97,7 +97,7 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.ni_png_crc32_at_exs
 #print axioms NANO.C.Proofs.ni_png_unfilter_row_exs
 
-/-! ### PNG header loop -/
+/-! ### PNG header loop / top -/
 
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs
 #print axioms NANO.C.Proofs.ni_png_header_loop_exs_init
