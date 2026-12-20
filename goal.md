@@ -131,7 +131,17 @@ Resource notes: host has ~28 GB RAM; use serialized Lake builds (the toolchain
 
 ## Progress log (latest)
 
-M2 interface work committed (all `sorry`-free, gate green):
+M2 COMPLETE (all `sorry`-free, `make verify` green, manifest 78):
+`SuccessFull.jpegHeaderOkExs_of_spec` (+ zero-entry corollary) proves header
+success from `jpegHeader size d = .ok hdr` with an `ExS` run of
+`ni_jpeg_header` and `InfoMatches` on the final block.  New modules:
+`NiJpegLoopMark`, `NiJpegSofData`, `NiJpegSosGoC`, `NiJpegSosData`,
+`NiJpegSosCall`, `NiJpegTraceStep{Sos,Seg,Sof}`, `NiJpegHeaderTraceSkip`,
+`NiJpegHeaderTraceLift`, `NiJpegHeaderTraceBuild`, `NiJpegHeaderOk`.
+`NiJpegLoadHeader` discharges the header hypothesis of `ni_jpeg_load_exs`
+(leaving only the conditional decode side).
+
+Earlier M2 interface work committed (all `sorry`-free, gate green):
 
 - `5b0a780` InfoMatches + have-quant/quant agreement, all preservation layers.
 - `91e314e` DHT segment-list extraction (`dhtSegs_of_ok`).
