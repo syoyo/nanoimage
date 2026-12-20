@@ -35,6 +35,7 @@ theorem jpegSOS_goC_eq (d : List UInt8) (off2 : Nat) :
         · exact jpegSOS_goC_eq d off2 n (c + 1) st st' h
 
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
+    (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
     stF.width = st.width ∧ stF.height = st.height ∧
     stF.restart = st.restart ∧ stF.haveRestart = st.haveRestart ∧
@@ -45,7 +46,8 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (byteAt d (off + 2) = 1 ∨ byteAt d (off + 2) = 3) ∧
     (st.channels = 1 ∨ st.channels = 3) ∧
     stF.scanOffset = off + 2 + (rd16be d off - 2) ∧
-    off + 2 ≤ size ∧ 6 ≤ rd16be d off ∧ off + 2 + rd16be d off - 2 ≤ size := by
+    off + 2 ≤ size ∧ 6 ≤ rd16be d off ∧ off + 2 + rd16be d off - 2 ≤ size ∧
+    stF.scanOffset < 18446744073709551616 := by
   unfold jpegSOS at h
   simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
     Except.pure] at h
@@ -111,6 +113,10 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
         by_contra hc
         exact h2 (Or.inr (by omega))
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp, rfl, hn13, hch13, rfl,
-        g1, g2, g3⟩
+        g1, g2, g3, by
+          show off + 2 + (rd16be d off - 2) < 18446744073709551616
+          have h2 : 2 ≤ rd16be d off := by omega
+          have hEq : off + 2 + (rd16be d off - 2) = off + 2 + rd16be d off - 2 := by omega
+          exact lt_of_le_of_lt (by rw [hEq]; exact g3) hsize⟩
 
 end NANO.C.Proofs.SosFields
