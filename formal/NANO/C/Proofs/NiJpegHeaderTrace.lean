@@ -19,6 +19,7 @@ import NANO.C.Proofs.NiJpegHeaderStateInv
 import NANO.C.Proofs.NiJpegSegMarker
 import NANO.C.Proofs.NiJpegDhtExtract
 import NANO.C.Proofs.NiJpegHeaderLoopEq
+import NANO.C.Proofs.NiJpegHeaderSpecOk
 import NANO.C.Proofs.NiJpegDqtStrong
 import NANO.C.Proofs.NiJpegHeaderDhtFold
 import NANO.C.Proofs.NiJpegHeaderSosInv
@@ -660,5 +661,27 @@ theorem sosInfoHyp_of_infoMatches (m : Mem) (ip : Nat) (blk : List UInt8) (st : 
       have hb := hhf t ht hf'
       rw [if_neg hf]
       rw [slice1_of_byteAt blk (295 + t) (by rw [h.hlen]; omega), hb]
+
+/-- A successful loop reaching an SOS marker: positive fuel, in-range offset
+    and the SOS spec verdict. -/
+theorem loop_step_sos (d : List UInt8) (size off : Nat) (st stF : JpegSt) :
+    ∀ (fuel : Nat), jpegHeaderLoop fuel d size off st = .ok stF →
+      byteAt d off = 218 →
+      0 < fuel ∧ off + 1 < size ∧ jpegSOS d size (off + 1) st = .ok stF
+  | 0, hloop, _ => absurd hloop (by simp [jpegHeaderLoop])
+  | n + 1, hloop, hmark => by
+      have hstep := NANO.C.Proofs.SpecOk.loop_step (n + 1) size off d st stF (by omega) hloop
+      obtain ⟨off1, mk, hlt, hskip, hlt1, hmk, hmk255, _, hbranch⟩ := hstep
+      have hoff1 : off1 = off := by
+        rw [← hskip]
+        exact jpegSkipFF_of_not d size off (size + 1)
+          (by rw [hmark]; norm_num)
+      subst hoff1
+      rw [hmark] at hmk
+      subst hmk
+      refine ⟨by omega, hlt, ?_⟩
+      rcases hbranch with ⟨_, hsos⟩ | ⟨hne, _⟩
+      · exact hsos
+      · exact absurd rfl hne
 
 end NANO.C.Proofs.Trace
