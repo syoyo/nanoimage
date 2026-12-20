@@ -12,7 +12,7 @@ collection are out of scope. See `formal/README.md` for the method and
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
 | Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8100 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 69 top theorems |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 71 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 
@@ -32,10 +32,10 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
 | Phase 4 GIF | **header complete** — error branches and the full image-descriptor success path (`ni_gif_header_ok_exs`, `NiGifHeaderOk.lean`); LZW/emit decode remains |
-| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), and the header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success) proven; raw decode/load (M5) remains |
+| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success), raw decode refinement (`ni_png_decode_raw_into_exs`) and hand-written composed load shell (`ni_png_load_exs`, with zlib inflate as declared oracle) proven |
 | Phase 6 DEFLATE/zlib | **not started** — zlib inflate is a declared oracle (see Trusted boundary) |
 | Phase 7 JPEG | IDCT, bit reader, Huffman, header error branches, decode loop stack and composed decode/load are proven; header success invariant and decode-bundle instantiation remain |
-| Phase 8 composition | per-format load theorems for BMP/TGA/JPEG exist; PNG/GIF load composition remains |
+| Phase 8 composition | per-format load theorems for BMP/TGA/JPEG exist; PNG load shell composed (inflate oracle declared); GIF load composition remains |
 | Phase 9 assurance | local gates done (`make verify`); CI not configured |
 
 ## Proven top theorems (audited)
@@ -80,7 +80,19 @@ patching). M4 header refinement is complete: `ni_png_header_loop_exs(_init)`
 writes `pngInfoBlock h`, assuming overflow-free size/dimensions and a zeroed
 64-byte padding block; `NiPngHeaderOk.lean`, with the Adam7 loop in
 `NiPngHeaderLoop1.lean`, geometry in `NiPngHeaderGeom.lean`, and the 16 stores
-in `NiPngHeaderStores.lean`).
+in `NiPngHeaderStores.lean`; the success theorem now also exposes
+`s'.mem = m.upd ob (pngInfoBlock h)`). M5 raw decode is complete:
+`ni_png_decode_raw_into_exs` (`NiPngDecodeRawTop.lean`, built on
+`NiPngDecodeRawLoop0/1/2.lean` and the branch/geometry layers
+`NiPngDecodeRawBranches.lean`, `NiPngDecodeRawBranchProofs.lean`,
+`NiPngDecodeRawHelpers.lean`, `NiPngDecodeRawCopy.lean`,
+`NiPngDecodeRawGeom.lean`) refines `pngDecodeRaw` including Adam7 passes,
+filtered rows, palette/tRNS/CgBI sample conversion, and errors 28/29. The
+hand-written composed load shell `ni_png_load_concrete_exs` / `ni_png_load_exs`
+(`NiPngDecodeRawTop.lean`) composes `ni_png_header` → `ni_png_decode_raw_into`
+with `PngInflateOk` as the declared zlib-inflate oracle
+(`niZlibInflateRawSpans` for CgBI, `niZlibInflateStoredSpans` otherwise) and
+zero-initialised output buffer.
 
 **JPEG** — `ni_jpeg_idct_{acc_i16,acc_i64,finish,pass1,pass2,block}_exs`
 (`NiJpegIdct*.lean`), `ni_jpeg_br_fill_exs`, `ni_jpeg_br_get_bits_exs`,
@@ -114,11 +126,11 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    lemmas `loop2_cond_of_invariant` / `loop8_cond_of_invariant` are available.
 3. **JPEG load.** `ni_jpeg_load_exs` consumes `JpegHeaderOkExs` /
    `JpegDecodeOkExs`; `jpegDecodeOkExs_of_final` is itself conditional.
-4. **PNG.** `ni_png_header` (chunk walk, CRC, color matrix, Adam7 raw size,
-   info stores) and `ni_png_decode_raw_into` (pass/row/column loops, sample
-   conversion, palette + tRNS, CgBI) are unproven. The generated loop bodies are
-   already lifted as `ni_png_header_loop{0,1}` and
-   `ni_png_decode_raw_into_loop{0,1,2}`.
+4. **PNG.** Core header and raw-decode refinement are complete (M4/M5),
+   including the composed hand-written load shell with `PngInflateOk` as the
+   declared zlib oracle. Remaining PNG work is outside the core scope: actual
+   inflate verification, allocator/shell IDAT-span collection, and tying the
+   concrete shell memory model to the C loader's malloc/free path.
 5. **GIF.** The spec-side descriptor terminal step
    (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`) and the C descriptor
    prefix (`NiGifHeaderDesc.ni_gif_header_desc_prefix_exs`) and generic 40-byte

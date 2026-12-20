@@ -2,26 +2,27 @@
 
 ## Latest handoff (2026-12-20)
 
-M4 (PNG header refinement) is complete. HEAD adds:
+M5 (PNG raw decode + composed load shell) is complete. HEAD adds:
 
-- `NiPngHeaderTop.lean`: rewritten around generator-emitted phase statements
-  (`ni_png_header_phase_*` from `formal/tools/c2lean.py`), proving the full
-  error theorem `ni_png_header_exs` for codes 1–25 (with the overflow bound
-  `size + 4294967308 < 2^64`) and the colour-matrix lemmas.
-- `NiPngHeaderLoop1.lean`: Adam7 raw-size loop `png_header_loop1_exs`, plus
-  arithmetic/local-preservation infrastructure.
-- `NiPngHeaderGeom.lean`: `png_geom_phase_exs` (geometry, output/row/raw
-  size, interlace loop).
-- `NiPngHeaderStores.lean`: `png_stores_phase_exs` (all 16 stores write
-  `pngInfoBlock`).
-- `NiPngHeaderOk.lean`: `ni_png_header_ok_exs` (success branch composes all
-  phases and returns 0; requires `infoBlk.length = 64`, `infoBlk.drop 63 = [0]`,
-  overflow-free size, and `h.width + 8 < 2^32`, `h.height + 8 < 2^32` for the
-  Adam7 `ni_png_pass_size` helper).
+- `NiPngDecodeRawHelpers.lean`, `NiPngDecodeRawCopy.lean`,
+  `NiPngDecodeRawBranches.lean`, `NiPngDecodeRawBranchProofs.lean`,
+  `NiPngDecodeRawGeom.lean`, `NiPngDecodeRawLoop0.lean`,
+  `NiPngDecodeRawLoop1.lean`, `NiPngDecodeRawLoop2.lean`: sample branches,
+  pass/row/column loop refinements against `pngDecodeRaw.{passLoop,rowLoop,colLoop}`,
+  Adam7 schedule/raw-span accounting, and filter-0–4 in-place unfilter reuse.
+- `NiPngDecodeRawTop.lean`: `ni_png_decode_raw_into_exs` (full refinement,
+  outcomes `.ok px`, `.error 28`, `.error 29`), `ni_png_load_exs` /
+  `ni_png_load_concrete_exs` (hand-written header→decode load shell),
+  `PngInflateOk` (zlib oracle predicate using `niZlibInflateRawSpans` /
+  `niZlibInflateStoredSpans`), and `pngHeaderOkExs_of_header` /
+  `pngDecodeOkExs_of_top` predicate adapters.
+- `NiPngHeaderStores.lean` / `NiPngHeaderOk.lean`: success theorem now also
+  exposes the exact memory update `s'.mem = m.upd ob (pngInfoBlock h)`.
 
-Both `ni_png_header_exs` and `ni_png_header_ok_exs` are in
+Both `ni_png_decode_raw_into_exs` and `ni_png_load_exs` are in
 `formal/tools/top_theorems.txt` and `formal/NANO/C/Proofs/Audit.lean`
-(manifest now 69 theorems). Next: M5 PNG raw decode + load composition.
+(manifest now 71 theorems). Remaining work: JPEG gaps (M2/M3) and GIF LZW/load
+(M7); DEFLATE/zlib and shell allocation/span collection remain out of scope.
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
@@ -36,7 +37,7 @@ the manifest cannot. `make lean-audit` cross-checks the two.
 - Gates: `make verify` = `make test` + `make lean-check` + `make lean-diff` +
   `make lean-audit`.
 - Baseline at the last checkpoint: `make lean-check` green, `cdiff` 8100 cases
-  0 mismatches, audit **69 theorems**, axioms ⊆
+  0 mismatches, audit **71 theorems**, axioms ⊆
   `{propext, Classical.choice, Quot.sound}`, `make test` green.
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
 
@@ -82,10 +83,12 @@ must avoid Mathlib-only tactics.
   on top of the whole descriptor / GCE / sub-block step library in
   `NiGifHeaderDesc.lean`. Error branches too (`NiGifHeader.lean`).
   **Missing:** all of LZW decode / load (M7).
-- **PNG** — `ni_png_pass_size_exs`, `ni_png_crc32_exs`,
-  `ni_png_crc32_at_exs` (interior-pointer form the header gate needs),
-  `ni_png_unfilter_row_exs`. M4/M5 groundwork landed (see below); the header and
-  raw-decode top theorems are **not** proven yet.
+- **PNG** — **M4/M5 complete**: `ni_png_pass_size_exs`, `ni_png_crc32_exs`,
+  `ni_png_crc32_at_exs`, `ni_png_unfilter_row_exs`, header refinement
+  (`ni_png_header_exs` / `ni_png_header_ok_exs`), raw decode
+  (`ni_png_decode_raw_into_exs`), and composed load shell (`ni_png_load_exs`)
+  with zlib inflate as a declared oracle. Missing: actual inflate, allocator,
+  and shell IDAT-span collection (out of core proof scope).
 - **JPEG** — IDCT (all helpers + `ni_jpeg_idct_block_exs`), bit reader, Huffman,
   header **error** branches (`Final.ni_jpeg_header_exs`), decode loop stack and
   `Final.ni_jpeg_decode_into_exs`, and `ni_jpeg_load_exs`, but the decode/load
@@ -105,12 +108,13 @@ must avoid Mathlib-only tactics.
    `hColData`, `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … No file
    constructs the bundles or the state sequences. `ni_jpeg_load_exs` then
    consumes the still-unproduced `JpegHeaderOkExs`/`JpegDecodeOkExs`.
-3. **PNG header (M4) and raw decode + load (M5)** — see the next section.
+3. **PNG header (M4), raw decode and load (M5)** — complete in the core model;
+   see the historical notes below and trusted-boundary notes above.
 4. **GIF LZW decode / load (M7)** — untouched.
 5. **DEFLATE/zlib remains an oracle** (`src/nanoimage_zlib.c` wraps zlib). PNG
    and JPEG enter the core with bytes already inflated.
 
-## PNG M4/M5 checkpoint (where to resume)
+## PNG M4/M5 checkpoint (historical; both milestones complete)
 
 Scope decisions already taken: **do M4 then M5**, and the CRC layer stays
 **unified on the offset form** (the offset-0 theorem is a corollary).

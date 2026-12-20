@@ -192,7 +192,8 @@ theorem png_stores_phase_exs {s : State} {st : PngSt} {off bc ob bd : Nat}
     (hr : PngRanges st) (hro : s.ro = false) :
     ∃ s', ExS Gen.prog s Gen.ni_png_header_phase_stores .normal s' ∧
       s'.mem ob = some (pngInfoBlock (pngInfoOfSt st bc)) ∧
-      s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd ob (pngInfoBlock (pngInfoOfSt st bc)) := by
   have hrow_small : (pngRowBytes st.width (pngBitsPerPixel bc st.bitDepth)) ≤ 4294967295 * 64 + 7 := by
     unfold pngRowBytes
     apply le_trans (Nat.div_le_self _ _)
@@ -439,6 +440,8 @@ theorem png_stores_phase_exs {s : State} {st : PngSt} {off bc ob bd : Nat}
   have hfinalMem : s16.mem ob = some (pngInfoBlock (pngInfoOfSt st bc)) := by
     rw [hmem16, hblkapp, happly, hflatten_eq, hfinalPatch]
   have hro16 : s16.ro = false := hro
-  exact ⟨s16, hall, hfinalMem, hmem16_bd, hro16⟩
+  have hfinalEq : s16.mem = s.mem.upd ob (pngInfoBlock (pngInfoOfSt st bc)) := by
+    rw [hmem16_eq, hblkapp, happly, hflatten_eq, hfinalPatch]
+  exact ⟨s16, hall, hfinalMem, hmem16_bd, hro16, hfinalEq⟩
 
 end NANO.C.Proofs

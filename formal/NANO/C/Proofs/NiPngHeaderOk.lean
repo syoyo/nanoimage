@@ -357,7 +357,8 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
       ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
       Gen.ni_png_header.body (.ret (some (.int ⟨32,true⟩ 0))) s' ∧
       s'.mem ob = some (pngInfoBlock h) ∧
-      s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = m.upd ob (pngInfoBlock h) := by
   let s0 : State := ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
   have l0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have l1 : s0.locals 1 = some (.int ⟨64,false⟩ size) := rfl
@@ -501,7 +502,7 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
         unfold pngBitsPerPixel
         exact le_trans (Nat.mul_le_mul hbc4 hbd16) (by decide)
       -- phase stores
-      obtain ⟨sS, hStores, hmemSob, hmemSbd, hroS⟩ :=
+      obtain ⟨sS, hStores, hmemSob, hmemSbd, hroS, hmemSG⟩ :=
         png_stores_phase_exs (s := sG) (st := st) (off := off') (bc := bc)
           (ob := ob) (bd := bd) (d := d) (infoBlk := infoBlk)
           hmatchG h2G hmemBdG hmemObG hne hinfoLen hinfoPad
@@ -515,7 +516,11 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
         rw [png_body_phase_chain]
         exact ExS.seq hInit (ExS.seq hguardsOk (ExS.seq hLrun (ExS.seq hmissSkip
           (ExS.seq hCok (ExS.seq hG (ExS.seq hStores hret))))))
-      refine ⟨sS, hbody, ?_, hmemSbd, hroS⟩
+      have hmemSfull : sS.mem = m.upd ob (pngInfoBlock h) := by
+        have h1 : sS.mem = sG.mem.upd ob (pngInfoBlock h) := by
+          rw [hmemSG, hh]
+        rw [h1, hmemG_eq]
+      refine ⟨sS, hbody, ?_, hmemSbd, hroS, hmemSfull⟩
       rw [hh]
       exact hmemSob
 

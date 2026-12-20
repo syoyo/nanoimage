@@ -24,6 +24,10 @@ set_option maxHeartbeats 8000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 
+/-- Previous-row bytes presented to the spec: empty for the first row. -/
+def pngPrevList (d : List UInt8) (prev_off rowbytes hasPrevRep : Nat) : List UInt8 :=
+  if hasPrevRep = 1 then (d.drop prev_off).take rowbytes else []
+
 /-! ### Byte-list helpers -/
 
 theorem getD_set (d : List UInt8) (i j : Nat) (v : UInt8) :
@@ -719,13 +723,11 @@ theorem ni_png_loop1_iter
     (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
     (row_off prev_off rowbytes bpp filter hasPrevRep : Nat)
     (hlen : d.length < 2 ^ 64) (hrb : row_off + rowbytes ≤ d.length)
-    (hpb : prev_off + rowbytes ≤ d.length)
-    (hdisj : prev_off + rowbytes ≤ row_off ∨ row_off + rowbytes ≤ prev_off)
+    (hpb : hasPrevRep = 1 → prev_off + rowbytes ≤ d.length)
+    (hdisj : hasPrevRep = 1 → prev_off + rowbytes ≤ row_off ∨ row_off + rowbytes ≤ prev_off)
     (hbpp1 : 1 ≤ bpp) (hbppRB : bpp ≤ rowbytes) (hfilter : filter < 256)
     (hfcase : filter = 1 ∨ filter = 3 ∨ filter = 4)
     (hhas : hasPrevRep = 0 ∨ hasPrevRep = 1)
-    (hprevZero : hasPrevRep = 1 ∨ (∀ i, i < rowbytes →
-      (((d.drop prev_off).take rowbytes).getD i 0).toNat = 0))
     (ro : Bool) :
     ∀ (n i : Nat) (s : State), rowbytes - i = n → i ≤ rowbytes →
       s.locals 0 = some (.ptr bd 0) →
@@ -737,14 +739,14 @@ theorem ni_png_loop1_iter
       s.locals 6 = some (.int u8 filter) →
       s.locals 7 = some (.int u64 i) →
       s.mem = m.upd bd (patch d row_off (outPrefix ((d.drop row_off).take rowbytes)
-        ((d.drop prev_off).take rowbytes) bpp filter i)) →
+        (pngPrevList d prev_off rowbytes hasPrevRep) bpp filter i)) →
       s.ro = false →
       ∃ s', ExS Gen.prog s Gen.ni_png_unfilter_row_loop1 .normal s' ∧
         s'.mem = m.upd bd (patch d row_off (outPrefix ((d.drop row_off).take rowbytes)
-          ((d.drop prev_off).take rowbytes) bpp filter rowbytes)) ∧
+          (pngPrevList d prev_off rowbytes hasPrevRep) bpp filter rowbytes)) ∧
         s'.locals 7 = some (.int u64 rowbytes) ∧ s'.ro = false := by
   let row := (d.drop row_off).take rowbytes
-  let prev := (d.drop prev_off).take rowbytes
+  let prev := pngPrevList d prev_off rowbytes hasPrevRep
   let eRow : Expr := .bin .add (some u64) (.var 1) (.var 7)
   let eLeft : Expr := .bin .sub (some u64) eRow (.var 5)
   let ePrev : Expr := .bin .add (some u64) (.var 2) (.var 7)
@@ -799,8 +801,6 @@ theorem ni_png_loop1_iter
       have hvar7 : EvE Gen.prog s (.var 7) (.int u64 i) := EvE.var hl7
       have heRow : EvE Gen.prog s eRow (.int u64 (row_off+i)) := by
         dsimp [eRow]; exact ev_u64_add hvar1 hvar7 (by omega)
-      have hePrev : EvE Gen.prog s ePrev (.int u64 (prev_off+i)) := by
-        dsimp [ePrev]; exact ev_u64_add hvar2 hvar7 (by omega)
       have hloadRow : EvE Gen.prog s eLoadRow (.int u8 srcN) := by
         have h0 := ev_load_at s hl0 (patch d row_off acc) hmemBlk heRow hpBlk
         have hpatch : (patch d row_off acc).getD (row_off+i) 0 = d.getD (row_off+i) 0 :=
@@ -812,10 +812,12 @@ theorem ni_png_loop1_iter
       have hneHas : EvE Gen.prog s (.bin .ne (some i32) (.var 3) (.const (.int i32 0)))
           (boolVal (decide (hasPrevRep ≠ 0))) :=
         ev_i32_ne_zero hl3 (by rcases hhas with rfl | rfl <;> omega)
-      have hpatchPrev (j : Nat) (hj : j < rowbytes) :
+      have hpatchPrev (hh : hasPrevRep = 1) (j : Nat) (hj : j < rowbytes) :
           (patch d row_off acc).getD (prev_off+j) 0 = d.getD (prev_off+j) 0 := by
         apply patch_getD_old
-        rcases hdisj with hdp | hrd
+        have hpb' := hpb hh
+        have hdisj' := hdisj hh
+        rcases hdisj' with hdp | hrd
         · exact Or.inl (by omega)
         · exact Or.inr (by omega)
       have hleftE : EvE Gen.prog s eLoadLeft (.int u8 leftN) := by
@@ -862,11 +864,14 @@ theorem ni_png_loop1_iter
           have hres := ev_cast_u8_u32_small (x := 0) (by omega) hcond
           simpa [eLoadUp, upN, hp0] using hres
         · have htf : truthy (boolVal (decide (hasPrevRep ≠ 0))) = .ok true := by exact truthy_decide_true (by omega)
+          have hePrev : EvE Gen.prog s ePrev (.int u64 (prev_off+i)) := by
+            dsimp [ePrev]
+            exact ev_u64_add hvar2 hvar7 (by have := hpb hp1; omega)
           have hpPrev : prev_off+i < (patch d row_off acc).length := by rw [patch_length]; omega
           have h0 := ev_load_at s hl0 (patch d row_off acc) hmemBlk hePrev hpPrev
           have hload : EvE Gen.prog s (.load (.int u8) (.index (.var 0) ePrev 1))
               (.int u8 (byteAt d (prev_off+i))) := by
-            have hp := hpatchPrev i hilt
+            have hp := hpatchPrev hp1 i hilt
             rw [List.getD_eq_getElem?_getD] at hp
             simpa [byteAt, hp] using h0
           have hcast32 : EvE Gen.prog s (.cast u32 (.load (.int u8) (.index (.var 0) ePrev 1)))
@@ -892,6 +897,9 @@ theorem ni_png_loop1_iter
         by_cases hall : hasPrevRep = 1 ∧ bpp ≤ i
         · have htf : truthy (boolVal (decide (hasPrevRep ≠ 0 ∧ bpp ≤ i))) = .ok true := by
             exact truthy_decide_true (by omega)
+          have hePrev : EvE Gen.prog s ePrev (.int u64 (prev_off+i)) := by
+            dsimp [ePrev]
+            exact ev_u64_add hvar2 hvar7 (by have := hpb hall.1; omega)
           have heUL : EvE Gen.prog s eUL (.int u64 (prev_off+i-bpp)) := by
             dsimp [eUL]
             exact ev_u64_sub hePrev hvar5 (by omega) (by omega)
@@ -899,7 +907,7 @@ theorem ni_png_loop1_iter
           have h0 := ev_load_at s hl0 (patch d row_off acc) hmemBlk heUL hpUL
           have hload : EvE Gen.prog s (.load (.int u8) (.index (.var 0) eUL 1))
               (.int u8 (byteAt d (prev_off+i-bpp))) := by
-            have hp := hpatchPrev (i-bpp) (by omega)
+            have hp := hpatchPrev hall.1 (i-bpp) (by omega)
             rw [List.getD_eq_getElem?_getD] at hp
             have hpidx : prev_off + (i-bpp) = prev_off+i-bpp := by omega
             rw [hpidx] at hp
@@ -997,24 +1005,17 @@ theorem ni_png_loop1_iter
         exact hleftAlt hge
       have hpf : (prev.getD i 0).toNat = upN := by
         rcases hhas with hp0 | hp1
-        · simp [prev, hp0, upN, hprevZero]
-          rcases hprevZero with hz | hz
-          · omega
-          · exact hz i hilt
-        · simp [prev, hp1, upN, hprevGet, byteAt]
-      have hpfG : (((List.take rowbytes (List.drop prev_off d))[i]?.getD 0)).toNat = upN := by
+        · simp [prev, pngPrevList, hp0, upN]
+        · simp [prev, pngPrevList, hp1, upN, hprevGet, byteAt]
+      have hpfG : ((prev[i]?.getD 0)).toNat = upN := by
         rw [← List.getD_eq_getElem?_getD]
         exact hpf
       have hpulf (hge : bpp ≤ i) : (prev.getD (i-bpp) 0).toNat = ulN := by
         rcases hhas with hp0 | hp1
-        · simp [prev, hp0, ulN, hge, hprevZero]
-          rcases hprevZero with hz | hz
-          · omega
-          · exact hz (i-bpp) (by omega)
-        · simp [prev, hp1, ulN, hge, hprevGet2, byteAt,
+        · simp [prev, pngPrevList, hp0, ulN, hge]
+        · simp [prev, pngPrevList, hp1, ulN, hge, hprevGet2, byteAt,
             show prev_off + (i-bpp) = prev_off+i-bpp by omega]
-      have hpulfG (hge : bpp ≤ i) :
-          (((List.take rowbytes (List.drop prev_off d))[i-bpp]?.getD 0)).toNat = ulN := by
+      have hpulfG (hge : bpp ≤ i) : ((prev[i-bpp]?.getD 0)).toNat = ulN := by
         rw [← List.getD_eq_getElem?_getD]
         exact hpulf hge
       have hspecNat : v.toNat = (unfilterByte row prev bpp filter i acc).toNat := by
@@ -1053,8 +1054,8 @@ theorem ni_png_loop1_iter
           have htt : truthy (boolVal (decide (1 = 1))) = .ok true := rfl
           have hform : (unfilterByte row prev bpp 1 i acc).toNat = (srcN + leftN) % 256 := by
             by_cases hge : bpp ≤ i
-            · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hleftAltG hge, hge]
-            · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hge, leftN]
+            · simp [unfilterByte, row, srcN, byteAt, hrowGet, hleftAltG hge, hge]
+            · simp [unfilterByte, row, srcN, byteAt, hrowGet, hge, leftN]
           have hv : v.toNat = (srcN + leftN) % 256 := by rw [hspecNat, hform]
           have hsum := ev_i32_add_small hsrcI hleftI
             (by have := byteAt_lt d (row_off+i); omega) (by omega : leftN < 4294967296)
@@ -1071,8 +1072,8 @@ theorem ni_png_loop1_iter
             have hform : (unfilterByte row prev bpp 3 i acc).toNat =
                 (srcN + (leftN + upN) / 2) % 256 := by
               by_cases hge : bpp ≤ i
-              · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hleftAltG hge, hge, hpfG]
-              · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hge, leftN, hpfG, ulN]
+              · simp [unfilterByte, row, srcN, byteAt, hrowGet, hleftAltG hge, hge, hpfG]
+              · simp [unfilterByte, row, srcN, byteAt, hrowGet, hge, leftN, hpfG, ulN]
             have hv : v.toNat = (srcN + (leftN + upN) / 2) % 256 := by rw [hspecNat, hform]
             have h9u16 := ev_cast_u8_u16 hleftBound hl9
             have h9i32 := ev_i32_from_u16 (by omega : leftN < 65536) h9u16
@@ -1102,8 +1103,8 @@ theorem ni_png_loop1_iter
             have hform : (unfilterByte row prev bpp 4 i acc).toNat =
                 (srcN + paeth leftN upN ulN) % 256 := by
               by_cases hge : bpp ≤ i
-              · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hleftAltG hge, hge, hpfG, hpulfG hge]
-              · simp [unfilterByte, row, prev, srcN, byteAt, hrowGet, hge, leftN, hpfG, ulN]
+              · simp [unfilterByte, row, srcN, byteAt, hrowGet, hleftAltG hge, hge, hpfG, hpulfG hge]
+              · simp [unfilterByte, row, srcN, byteAt, hrowGet, hge, leftN, hpfG, ulN]
             have hv : v.toNat = (srcN + paeth leftN upN ulN) % 256 := by rw [hspecNat, hform]
             rcases ni_paeth_exs s11.mem leftN upN ulN hleftBound hupBound hulBound true with ⟨sP, hP⟩
             have hcall : EvE Gen.prog s11 (.call 10 [(.var 9), (.var 10), (.var 11)])
@@ -1210,14 +1211,12 @@ theorem ni_png_unfilter_row_exs
     (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
     (row_off prev_off rowbytes bpp filter hasPrevRep : Nat)
     (hlen : d.length < 2 ^ 64) (hrb : row_off + rowbytes ≤ d.length)
-    (hpb : prev_off + rowbytes ≤ d.length)
-    (hdisj : prev_off + rowbytes ≤ row_off ∨ row_off + rowbytes ≤ prev_off)
+    (hpb : hasPrevRep = 1 → prev_off + rowbytes ≤ d.length)
+    (hdisj : hasPrevRep = 1 → prev_off + rowbytes ≤ row_off ∨ row_off + rowbytes ≤ prev_off)
     (hbpp1 : 1 ≤ bpp) (hbppRB : bpp ≤ rowbytes) (hfilter : filter < 256)
-    (hhas : hasPrevRep = 0 ∨ hasPrevRep = 1)
-    (hprevZero : hasPrevRep = 1 ∨ (∀ i, i < rowbytes →
-      (((d.drop prev_off).take rowbytes).getD i 0).toNat = 0)) :
+    (hhas : hasPrevRep = 0 ∨ hasPrevRep = 1) :
     let row := (d.drop row_off).take rowbytes
-    let prev := (d.drop prev_off).take rowbytes
+    let prev := pngPrevList d prev_off rowbytes hasPrevRep
     let out := (pngUnfilterRow row prev rowbytes bpp filter).getD []
     let finalBlk := if filter > 4 then d else patch d row_off out
     let ret := if filter > 4 then 0 else 1
@@ -1229,7 +1228,7 @@ theorem ni_png_unfilter_row_exs
       s'.mem = m.upd bd finalBlk ∧ (∀ j, j ≠ bd → s'.mem j = m j) ∧ s'.ro = false := by
   dsimp only
   let row := (d.drop row_off).take rowbytes
-  let prev := (d.drop prev_off).take rowbytes
+  let prev := pngPrevList d prev_off rowbytes hasPrevRep
   let s0 : State := ⟨frameLocals [0,1,2,3,4,5,6]
     [.ptr bd 0, .int u64 row_off, .int u64 prev_off, .int i32 hasPrevRep,
      .int u64 rowbytes, .int u64 bpp, .int u8 filter], m, false⟩
@@ -1324,12 +1323,10 @@ theorem ni_png_unfilter_row_exs
               (ExS.seq_ret (ExS.ite (bc := true) hc2 ht2 hbranch)))
           refine ⟨s0, ?_, ?_, ?_, ?_⟩
           · simpa [show ¬ ((2:Nat) > 4) by omega] using hbody
-          · have hz := hprevZero
-            have hz' : ∀ i, i < rowbytes → (prev.getD i 0).toNat = 0 := by
+          · have hz' : ∀ i, i < rowbytes → (prev.getD i 0).toNat = 0 := by
               intro i hi
-              rcases hz with hz1 | hz0
-              · omega
-              · simpa [prev] using hz0 i hi
+              subst hasPrevRep
+              simp [prev, pngPrevList]
             have hout : (pngUnfilterRow row prev rowbytes bpp 2).getD [] = row := by
               rw [pngUnfilterRow_filter2_zero row prev rowbytes bpp hrowlen hz']
               simp [List.take_of_length_le (by omega : row.length ≤ rowbytes), hrowlen]
@@ -1351,7 +1348,7 @@ theorem ni_png_unfilter_row_exs
           have hset7 : ExS Gen.prog s0 (.set 7 (.cast u64 (.const (.int u32 0)))) .normal s7 :=
             ExS.set ev_u64_const_zero_u32
           have hloop := ni_png_loop0_iter m bd d hm row_off prev_off rowbytes bpp
-            hlen hrb hpb hdisj false rowbytes 0 s7 (by omega) (by omega)
+            hlen hrb (hpb hp1) (hdisj hp1) false rowbytes 0 s7 (by omega) (by omega)
             (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go])
             (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7])
             (by
@@ -1384,7 +1381,12 @@ theorem ni_png_unfilter_row_exs
               have h4 : ¬ ((2:Nat) > 4) := by omega
               rw [pngUnfilterRow_eq_outPrefix row prev rowbytes bpp 2 h4 (by omega)]
               simp
-            simpa [show ¬ ((2:Nat) > 4) by omega, row, prev, hout] using hmemL
+            have hout' : (pngUnfilterRow ((d.drop row_off).take rowbytes)
+                ((d.drop prev_off).take rowbytes) rowbytes bpp 2).getD [] =
+                outPrefix ((d.drop row_off).take rowbytes) ((d.drop prev_off).take rowbytes)
+                  bpp 2 rowbytes := by
+              simpa [row, prev, pngPrevList, hp1] using hout
+            simpa [show ¬ ((2:Nat) > 4) by omega, row, prev, pngPrevList, hp1, hout'] using hmemL
           · intro j hj
             rw [hmemL]
             simp [Mem.upd, hj]
@@ -1395,7 +1397,7 @@ theorem ni_png_unfilter_row_exs
         have hset7 : ExS Gen.prog s0 (.set 7 (.cast u64 (.const (.int u32 0)))) .normal s7 :=
           ExS.set ev_u64_const_zero_u32
         have hloop := ni_png_loop1_iter m bd d hm row_off prev_off rowbytes bpp filter
-          hasPrevRep hlen hrb hpb hdisj hbpp1 hbppRB hfilter hfcase hhas hprevZero false
+          hasPrevRep hlen hrb hpb hdisj hbpp1 hbppRB hfilter hfcase hhas false
           rowbytes 0 s7 (by omega) (by omega)
           (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go])
           (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7, s0, frameLocals, List.idxOf?, List.findIdx?, List.findIdx?.go]) (by simp [s7])

@@ -54,6 +54,8 @@ NANO.C.Proofs.ni_png_header_loop_exs
 NANO.C.Proofs.ni_png_header_loop_exs_init
 NANO.C.Proofs.ni_png_header_exs
 NANO.C.Proofs.ni_png_header_ok_exs
+NANO.C.Proofs.ni_png_decode_raw_into_exs
+NANO.C.Proofs.ni_png_load_exs
 
 # JPEG
 NANO.C.Proofs.ni_jpeg_idct_acc_i16_exs
