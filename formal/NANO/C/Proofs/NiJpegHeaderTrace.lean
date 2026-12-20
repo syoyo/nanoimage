@@ -446,8 +446,75 @@ theorem sof_record_eq (blk d : List UInt8) (st : JpegSt) (off : Nat) :
      let id : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 6 + j * 3)
      let raw : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 7 + j * 3)
      let q : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 8 + j * 3)
-     let mh : Nat := (List.range ncomp).map (fun i => raw i / 16) |>.foldl max 1
-     let mv : Nat := (List.range ncomp).map (fun i => raw i % 16) |>.foldl max 1
-     ({ st with width := rd16be d (off + 1 + 5), height := rd16be d (off + 1 + 3), channels := if st.channels = 0 then ncomp else st.channels, precision := byteAt d (off + 1 + 2), maxH := mh, maxV := mv, sofIds := List.map id (List.range ncomp), sofH := List.map (fun j => raw j / 16) (List.range ncomp), sofV := List.map (fun j => raw j % 16) (List.range ncomp), sofQ := List.map q (List.range ncomp) } : JpegSt)) := rfl
+     let mh : Nat := sfMaxAcc 1 (fun j => raw j / 16) ncomp
+     let mv : Nat := sfMaxAcc 1 (fun j => raw j % 16) ncomp
+     ({ st with width := rd16be d (off + 1 + 5), height := rd16be d (off + 1 + 3), channels := if st.channels = 0 then ncomp else st.channels, precision := byteAt d (off + 1 + 2), maxH := mh, maxV := mv, sofIds := List.map id (List.range ncomp), sofH := List.map (fun j => raw j / 16) (List.range ncomp), sofV := List.map (fun j => raw j % 16) (List.range ncomp), sofQ := List.map q (List.range ncomp) } : JpegSt)) := by
+  simp [sfMaxAcc, List.foldl_map]
+
+/-- SOF0 segment step carrying the info-block invariant.  The data-level facts
+    are parameters; they are consequences of the successful `jpegSeg`. -/
+def sof_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < 18446744073709551616)
+    (hinfo : m ip = some blk) (hbdne : bd ≠ ip) (hblklen : blk.length = 3328)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = 192)
+    (hnotTrunc : ¬ off + 3 > size) (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hseg2 : 2 ≤ segLen) (hseg16 : segLen < 65536)
+    (hoff3 : off + 3 < 18446744073709551616) (hoff4 : off + 4 < 18446744073709551616)
+    (hoffseg : off + 3 + segLen < 18446744073709551616)
+    (st : JpegSt) (st' : JpegSt)
+    (hchan : (blk.drop 18).take 1 = [st.channels.toUInt8]) (hchan8 : st.channels < 256)
+    (hID : (d.drop (off + 3)).take 1 = [(byteAt d (off + 1 + 2)).toUInt8])
+    (hprec8 : byteAt d (off + 1 + 2) < 256)
+    (hhgt : rd16be d (off + 3 + 1) = rd16be d (off + 1 + 3))
+    (hhgt32 : rd16be d (off + 1 + 3) < 4294967296)
+    (hwid : rd16be d (off + 3 + 3) = rd16be d (off + 1 + 5))
+    (hwid32 : rd16be d (off + 1 + 5) < 4294967296)
+    (hnc : (d.drop (off + 3 + 5)).take 1 = [(byteAt d (off + 1 + 7)).toUInt8])
+    (hncomp8 : byteAt d (off + 1 + 7) < 256)
+    (hoff6 : off + 3 + 6 ≤ d.length)
+    (hprecEq : byteAt d (off + 1 + 2) = 8)
+    (hwidNe : rd16be d (off + 1 + 5) ≠ 0) (hhgtNe : rd16be d (off + 1 + 3) ≠ 0)
+    (hncompVal : byteAt d (off + 1 + 7) = 1 ∨ byteAt d (off + 1 + 7) = 3)
+    (hsdl23 : 6 + 3 * byteAt d (off + 1 + 7) ≤ segLen - 2)
+    (hcompLen : off + 3 + 6 + 3 * byteAt d (off + 1 + 7) ≤ d.length)
+    (hId : ∀ j, j < byteAt d (off + 1 + 7) →
+      (d.drop (off + 3 + 6 + j * 3)).take 1 = [(byteAt d (off + 1 + 2 + 6 + j * 3)).toUInt8])
+    (hRaw : ∀ j, j < byteAt d (off + 1 + 7) →
+      (d.drop (off + 3 + 7 + j * 3)).take 1 = [(byteAt d (off + 1 + 2 + 7 + j * 3)).toUInt8])
+    (hQ : ∀ j, j < byteAt d (off + 1 + 7) →
+      (d.drop (off + 3 + 8 + j * 3)).take 1 = [(byteAt d (off + 1 + 2 + 8 + j * 3)).toUInt8])
+    (hgood : ∀ j, j < byteAt d (off + 1 + 7) →
+      sfGood (fun j => byteAt d (off + 1 + 2 + 7 + j * 3))
+        (fun j => byteAt d (off + 1 + 2 + 8 + j * 3)) j)
+    (hspecSeg : jpegSeg d size 192 (off + 1) st = .ok (st', SuccessFull.nextOffOf off segLen))
+    (hinfoInv: StateInv.InfoMatches blk st) :
+    WalkSegI bd ip size d ro m off 192 segLen st st' := by
+  let ncomp := byteAt d (off + 1 + 7)
+  let id : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 6 + j * 3)
+  let raw : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 7 + j * 3)
+  let q : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 8 + j * 3)
+  let mh : Nat := sfMaxAcc 1 (fun i => raw i / 16) ncomp
+  let mv : Nat := sfMaxAcc 1 (fun i => raw i % 16) ncomp
+  have hst' := (SegMarker.jpegSeg_sof_ok d size (off + 1) st st'
+    (SuccessFull.nextOffOf off segLen) hspecSeg).1
+  have hrec := sof_record_eq blk d st off
+  have hst'' : st' = _ := hst'.trans hrec
+  rw [hst''] at hspecSeg ⊢
+  refine ⟨sof_segment_ok m bd ip size off segLen d blk ro hro hm hsl hlen hinfo hbdne hblklen
+    hltoff hmark hnotTrunc hSegLen hnotBad hseg2 hseg16 hoff3 hoff4 hoffseg
+    (byteAt d (off + 1 + 2)) (rd16be d (off + 1 + 5)) (rd16be d (off + 1 + 3)) ncomp
+    st.channels id raw q (by omega) hID hprec8 hhgt (rd16be_lt d _) hwid (rd16be_lt d _)
+    hnc hncomp8 hoff6 hprecEq hwidNe hhgtNe hncompVal hsdl23 hcompLen
+    (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _)
+    hId hRaw hQ hgood hchan hchan8 st _ hspecSeg, ?_⟩
+  conv_lhs =>
+    arg 1
+    rw [sof_segment_ok]
+  exact StateInv.sof_preserves blk st (byteAt d (off + 1 + 2)) (rd16be d (off + 1 + 3))
+    (rd16be d (off + 1 + 5)) ncomp st.channels id raw q mh mv hinfoInv
+    hprec8 hncomp8 (by omega) (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _)
+    (fun j _ => byteAt_lt d _) hchan8 hchan hwid32 hhgt32
 
 end NANO.C.Proofs.Trace
