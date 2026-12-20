@@ -109,6 +109,9 @@ import NANO.C.Proofs.NiJpegLoad
 /-! ### PNG raw decode / load (M5) -/
 
 #print axioms NANO.C.Proofs.ni_png_decode_raw_into_exs
+#print axioms NANO.C.Proofs.ni_png_load_concrete_exs
+#print axioms NANO.C.Proofs.pdr_row_loop_exs
+#print axioms NANO.C.Proofs.pdr_pass_loop_exs
 #print axioms NANO.C.Proofs.ni_png_load_exs
 
 /-! ### JPEG -/
