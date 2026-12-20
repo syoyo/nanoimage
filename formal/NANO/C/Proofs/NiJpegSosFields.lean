@@ -34,6 +34,30 @@ theorem jpegSOS_goC_eq (d : List UInt8) (off2 : Nat) :
         · simp at h
         · exact jpegSOS_goC_eq d off2 n (c + 1) st st' h
 
+/-- A non-empty component-check run implies the SOF component list is
+    non-empty (the first lookup must succeed). -/
+theorem jpegSOS_goC_sofIds_ne (d : List UInt8) (off2 : Nat) :
+    ∀ (n : Nat), 0 < n → ∀ (c : Nat) (st st' : JpegSt),
+      jpegSOS.goC d off2 n c st = .ok st' → st.sofIds ≠ [] := by
+  intro n
+  induction n with
+  | zero => intro h; omega
+  | succ n ih =>
+      intro hn c st st' h
+      rw [jpegSOS.goC] at h
+      split at h
+      · simp at h
+      · rename_i sofIdx hidx
+        split at h
+        · simp at h
+        · by_cases hn0 : n = 0
+          · subst hn0
+            simp only [jpegSOS.goC] at h
+            intro hempty
+            rw [hempty] at hidx
+            simp at hidx
+          · exact ih (by omega) (c + 1) st st' h
+
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
