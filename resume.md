@@ -1,28 +1,34 @@
 # nanoimage Lean verification: resumption prompt
 
-## Latest handoff (2026-12-20)
+## Latest handoff (2026-12-21)
 
-M5 (PNG raw decode + composed load shell) is complete. HEAD adds:
+M2 (JPEG header success) is complete and audited; the composed JPEG load now
+discharges its header hypothesis. Verified state: `make verify` green,
+manifest **80 audited theorems**, axioms ⊆
+`{propext, Classical.choice, Quot.sound}`, clean tree.
 
-- `NiPngDecodeRawHelpers.lean`, `NiPngDecodeRawCopy.lean`,
-  `NiPngDecodeRawBranches.lean`, `NiPngDecodeRawBranchProofs.lean`,
-  `NiPngDecodeRawGeom.lean`, `NiPngDecodeRawLoop0.lean`,
-  `NiPngDecodeRawLoop1.lean`, `NiPngDecodeRawLoop2.lean`: sample branches,
-  pass/row/column loop refinements against `pngDecodeRaw.{passLoop,rowLoop,colLoop}`,
-  Adam7 schedule/raw-span accounting, and filter-0–4 in-place unfilter reuse.
-- `NiPngDecodeRawTop.lean`: `ni_png_decode_raw_into_exs` (full refinement,
-  outcomes `.ok px`, `.error 28`, `.error 29`), `ni_png_load_exs` /
-  `ni_png_load_concrete_exs` (hand-written header→decode load shell),
-  `PngInflateOk` (zlib oracle predicate using `niZlibInflateRawSpans` /
-  `niZlibInflateStoredSpans`), and `pngHeaderOkExs_of_header` /
-  `pngDecodeOkExs_of_top` predicate adapters.
-- `NiPngHeaderStores.lean` / `NiPngHeaderOk.lean`: success theorem now also
-  exposes the exact memory update `s'.mem = m.upd ob (pngInfoBlock h)`.
+Landed since the PNG checkpoint:
 
-Both `ni_png_decode_raw_into_exs` and `ni_png_load_exs` are in
-`formal/tools/top_theorems.txt` and `formal/NANO/C/Proofs/Audit.lean`
-(manifest now 71 theorems). Remaining work: JPEG gaps (M2/M3) and GIF LZW/load
-(M7); DEFLATE/zlib and shell allocation/span collection remain out of scope.
+- `NiJpegLoopMark.lean` — marker-offset loop step and `0xFF` skip transfer.
+- `NiJpegSofData.lean`, `NiJpegSosGoC.lean`, `NiJpegSosData.lean`,
+  `NiJpegSosCall.lean` — pure spec extraction from successful SOF0/SOS and
+  instantiation of `sos_success_full_exs` from `jpegSOS = .ok`.
+- `NiJpegTraceStepSeg.lean`, `NiJpegTraceStepSof.lean`,
+  `NiJpegTraceStepSos.lean` — DRI/skip/DQT/DHT/SOF/SOS trace steps from
+  successful `jpegSeg`/`jpegSOS`.
+- `NiJpegHeaderTraceSkip.lean`, `NiJpegHeaderTraceLift.lean` — skip-aware
+  `WalkTraceLoopI` trace and `ExS` lifts to `ni_jpeg_header_walk` /
+  `ni_jpeg_header`.
+- `NiJpegHeaderTraceBuild.lean`, `NiJpegHeaderOk.lean` —
+  `SuccessFull.jpegHeaderOkExs_of_spec` (and `_zero` corollary).
+- `NiJpegLoadHeader.lean` — `jpegHeaderOkExs_of_spec` and
+  `ni_jpeg_load_exs_of_spec` (header side of the load now unconditional;
+  decode side remains conditional on `JpegDecodeOkExs`).
+- Strengthened `InfoMatches` with list lengths, unconditional restart slice,
+  and `sofQ ≤ 3`.
+
+All of the above are `sorry`-free and in the audit manifest. **Next work:
+M3, M7 and final M9.** See the Remaining tasks section below.
 
 Repository: `~/work/nanoimage` (branch `main`). This file is the standing hand-off:
 current state, remaining work, and how to resume.
@@ -36,9 +42,9 @@ the manifest cannot. `make lean-audit` cross-checks the two.
 
 - Gates: `make verify` = `make test` + `make lean-check` + `make lean-diff` +
   `make lean-audit`.
-- Baseline at the last checkpoint: `make lean-check` green, `cdiff` 8100 cases
-  0 mismatches, audit **76 theorems**, axioms ⊆
-  `{propext, Classical.choice, Quot.sound}`, `make test` green.
+- Baseline at the last checkpoint (HEAD `c592802`): `make verify` green,
+  `cdiff` 8100 cases 0 mismatches, audit **80 theorems**, axioms ⊆
+  `{propext, Classical.choice, Quot.sound}`.
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
 
 ## ⚠ Mathlib setup (required for the JPEG/PNG proof files)
@@ -90,9 +96,13 @@ must avoid Mathlib-only tactics.
   with zlib inflate as a declared oracle. Missing: actual inflate, allocator,
   and shell IDAT-span collection (out of core proof scope).
 - **JPEG** — IDCT (all helpers + `ni_jpeg_idct_block_exs`), bit reader, Huffman,
-  header **error** branches (`Final.ni_jpeg_header_exs`), decode loop stack and
-  `Final.ni_jpeg_decode_into_exs`, and `ni_jpeg_load_exs`, but the decode/load
-  top theorems are still **conditional** (see gaps).
+  header **error** branches (`Final.ni_jpeg_header_exs`), and **M2 header
+  success complete** (`SuccessFull.jpegHeaderOkExs_of_spec`,
+  `SuccessFull.jpegHeaderOkExs_of_spec_zero`, with skip-aware trace and
+  `InfoMatches` conclusion). The composed load shell is in `NiJpegLoad.lean`;
+  `NiJpegLoadHeader.lean` discharges its header hypothesis. The decode top
+  (`Final.ni_jpeg_decode_into_exs`) and composed `ni_jpeg_load_exs` remain
+  **conditional on the decode bundle/data providers** (M3; see blocker below).
 
 **Real remaining gaps:**
 
@@ -289,42 +299,63 @@ Ordered; commit at each checkpoint.
 - [x] **M1** — `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` + the
   whole-buffer cdiff arms (suite 8100 cases).
 - [x] **M2** — JPEG header success: `SuccessFull.jpegHeaderOkExs_of_spec` + `jpegHeaderOkExs_of_spec_zero` landed, with skip-aware trace and `InfoMatches` conclusion.
-- [ ] **M3** — JPEG decode instantiation: all six bundles, the
-  `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`, spec-only load premises.
-- [ ] **M4 (in progress)** — PNG header refinement. Groundwork landed; remaining
-  is the dispatch/step lemma, the loop induction, prologue+epilogue,
-  `ni_png_header_exs`.
-- [ ] **M5** — PNG raw decode + oracle-bounded load.
+- [ ] **M3** — JPEG decode instantiation: refactor the bundle `hnext`/provider
+  interface to be invariant/reachable-state conditioned, then construct all six
+  bundles, `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`, and remove
+  `JpegDecodeOkExs` from the load.
+- [x] **M4** — PNG header refinement (`ni_png_header_exs` /
+  `ni_png_header_ok_exs`).
+- [x] **M5** — PNG raw decode + oracle-bounded load (`ni_png_decode_raw_into_exs`,
+  `ni_png_load_exs`; zlib remains an oracle).
 - [x] **M6** — GIF header success refinement (`a688671`).
-- [ ] **M7** — GIF LZW decode + load (optionally add the core sub-block
-  collector so `gifDecode` is spec-complete).
+- [ ] **M7** — GIF LZW decode + load: add `gifLzw` spec to `NANO/Gif.lean`,
+  prove `gifDecode = gifPixels ∘ gifLzw`, refine the generated decode loops,
+  and compose the load (optionally add the core sub-block collector so
+  `gifDecode` is spec-complete).
 - [x] **M8** — BMP mid-loop palette-index failure.
-- [ ] **M9** — final audit coverage, targeted cdiff cases, final docs.
+- [ ] **M9** — final audit coverage (M3/M7 tops), targeted cdiff cases, final
+  docs (`VERIFICATION.md`, `resume.md`, `goal.md`).
 
 Need a refresher after editing a core C function:
 `python3 formal/tools/c2lean.py` (regenerate `Gen.lean`) → `make lean-check` →
 `make lean-diff` → `make lean-audit`.
 
-## Resuming prompt (copy/paste)
+## Remaining tasks (prioritized, as of 2026-12-21)
 
-> Continue formalizing/validating nanoimage. Work from the filesystem and
-> `formal/tools/top_theorems.txt`, not old summaries. First run `make verify`
-> and `git status`.
->
-> Goal: finish PNG M4 (header) then M5 (raw decode + oracle-bounded load).
-> GIF's header is already done — do not redo it.
->
-> Start from `formal/NANO/C/Proofs/NiPngHeaderChunk.lean` and
-> `NiPngHeaderInv.lean`. The chunk loop writes no memory (see above), so use a
-> fuel recursion with `PngLocalsMatch`, not a trace inductive. The 6-way
-> dispatch arms, the `pngStep` correspondence, the loop induction, the
-> prologue/epilogue and `ni_png_header_exs` are all still to write. Then M5.
->
-> Rules: no `sorry`/`admit`/`native_decide`; axioms limited to `propext`,
-> `Classical.choice`, `Quot.sound`; one clean commit per verified layer; run
-> `make lean-check`, `make lean-diff`, `make lean-audit`, `make test` before
-> committing. Never claim completion unless every remaining milestone is proven
-> and `make verify` is green.
+1. **M3 — JPEG decode instantiation (next).**
+   - First fix the bundle interface in `NiJpegDecodeFinal.lean`: several
+     `hnext` fields (`McuBundle`, `SampleBundle`, `PixelBundle`, `RowBundle`,
+     `ColBundle`) and top-level `hColData` / `hScanAll3` / `hcond*` quantify
+     over arbitrary states without a reachability/invariant premise and are not
+     inhabitable as stated. Make them conditional on the exact reachable
+     post-state or an explicit invariant (keep the existing loop-step theorems
+     working).
+   - Then build concrete providers for `BlockBundle`, `McuBundle`,
+     `SampleBundle`, `PixelBundle`, `RowBundle`, `ColBundle` from
+     `(d.drop st.scanOffset)` plus the spec Huffman tables, using
+     `ni_jpeg_decode_huffman_exs`, `ni_jpeg_br_get_bits_exs`, and the existing
+     per-loop constructors.
+   - Supply `localsAt` / `memAt`, `hLocAt`, `hLoc0`, `hMem0`, `hLoc18State`,
+     `hmemFinal`, `hcond3..hcond7`, `hScanAll3`, and the `hColInv`/`hColData`
+     correspondence; register the unconditioned `ni_jpeg_decode_into_exs` and
+     update the load to drop `JpegDecodeOkExs`.
+2. **M7 — GIF LZW decode + load.**
+   - `formal/NANO/Gif.lean` currently has `gifPixels` but no `gifLzw`.
+   - Mirror `src/nanoimage_gif_core.c:159-313` in a `gifLzw` spec
+     (clear/end codes, code-size growth, prefix/suffix dictionary, LIFO stack),
+     and prove a `gifDecode = gifPixels ∘ gifLzw`-style composition.
+   - Refine `ni_gif_decode_into` loops (`Gen.ni_gif_decode_into_loop0..4`:
+     bit reader, stack push/pop, emit/interlace, dictionary update), compose
+     the GIF load shell, register tops and update docs.
+3. **M9 — final audit and docs.**
+   - Add every new M3/M7 top theorem to `formal/NANO/C/Proofs/Audit.lean` and
+     `formal/tools/top_theorems.txt`.
+   - Add targeted cdiff arms for the new decode/load paths; keep 0 mismatches.
+   - Update `formal/VERIFICATION.md`, `resume.md`, `goal.md`, and milestone
+     checklist; run `make verify`.
+
+Out of core proof scope: actual DEFLATE/zlib verification, allocator/free path,
+and PNG shell IDAT-span collection.
 
 ## Key constraints & lessons
 
