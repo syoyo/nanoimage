@@ -17,7 +17,7 @@ not from old summaries. Run `git status` and `make verify` first.
   `formal/tools/top_theorems.txt`; update `formal/VERIFICATION.md` and
   `resume.md`.
 
-## Current state (HEAD 73ef7f6, manifest 71 theorems)
+## Current state (manifest 75 theorems)
 
 - PNG: M4/M5 complete (`ni_png_header_exs`, `ni_png_header_ok_exs`,
   `ni_png_decode_raw_into_exs`, `ni_png_load_exs`). Do not redo.
@@ -126,3 +126,31 @@ make verify           # all of the above
 Resource notes: host has ~28 GB RAM; use serialized Lake builds (the toolchain
 `lean` wrapper with `flock /tmp/opencode/lean.lock`) and
 `/tmp/opencode/limit_run.sh <cpus> <mem_kb> <cmd>` when resource-limited.
+
+## Progress log (latest)
+
+M2 interface work committed (all `sorry`-free, gate green):
+
+- `5b0a780` InfoMatches + have-quant/quant agreement, all preservation layers.
+- `91e314e` DHT segment-list extraction (`dhtSegs_of_ok`).
+- `234e13d`, `73ef7f6` per-marker `jpegSeg` spec-state extraction.
+- `9484a5a` `WalkTraceInfo` infrastructure (erasure + invariant threading).
+- `d93bef8`, `12a8bd4`, `523da79`, `4408476`, `95061d3` `WalkSegI`
+  constructors (DRI, skip, DQT, DHT, SOF).
+- `6f95687` `WalkSosI` bridge.
+- `2692059`, `2ec3e62`, `a3504cf`, `643cf48`, `38d24fe`, `14c2d0d`,
+  `7a1cb1e`, `e8788fc`, `516ec70` SOS spec/data facts
+  (`jpegSOS_fields`, length gates, scan tail, component list, findIdx?).
+
+Remaining M2 sub-problems (in order):
+
+1. Apply `sos_success_full_exs` with the facts above to obtain the SOS
+   callee body, final-block characterization and `SosPost`; feed them to
+   `sos_segment_ok_info`.
+2. Induct over `jpegHeaderLoop` using `SpecOk.loop_step` and the
+   `WalkSegI`/`WalkSosI` constructors to build `WalkTraceInfo`.
+3. Erase to `WalkTraceSuccessG`, lift with `walk_body_success_exs_from`
+   and `ni_jpeg_header_exs_ok_of_trace`; register `jpegHeaderOkExs_of_spec`.
+
+Then M3 (JPEG decode bundles), M7 (GIF LZW spec + decode/load) and the final
+M9 coverage/docs.
