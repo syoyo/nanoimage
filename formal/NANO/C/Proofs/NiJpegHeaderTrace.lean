@@ -432,4 +432,22 @@ noncomputable def dht_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
     segs hsegs st _ hspecSeg, ?_⟩
   exact hinfoF
 
+/-- The SOF record written by `jpegSeg` is definitionally the record built by
+    `sof_preserves` (the offsets and component lists are let-bound aliases). -/
+theorem sof_record_eq (blk d : List UInt8) (st : JpegSt) (off : Nat) :
+    (let ncomp := byteAt d (off + 1 + 7)
+     let id : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 6 + j * 3)
+     let raw : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 7 + j * 3)
+     let q : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 8 + j * 3)
+     let mh : Nat := (List.range ncomp).map (fun i => raw i / 16) |>.foldl max 1
+     let mv : Nat := (List.range ncomp).map (fun i => raw i % 16) |>.foldl max 1
+     ({ st with width := rd16be d (off + 1 + 5), height := rd16be d (off + 1 + 3), channels := if st.channels = 0 then byteAt d (off + 1 + 7) else st.channels, precision := byteAt d (off + 1 + 2), maxH := List.foldl max 1 (List.map (fun i => byteAt d (off + 1 + 2 + 7 + i * 3) / 16) (List.range (byteAt d (off + 1 + 7)))), maxV := List.foldl max 1 (List.map (fun i => byteAt d (off + 1 + 2 + 7 + i * 3) % 16) (List.range (byteAt d (off + 1 + 7)))), sofIds := List.map (fun i => byteAt d (off + 1 + 2 + 6 + i * 3)) (List.range (byteAt d (off + 1 + 7))), sofH := List.map (fun i => byteAt d (off + 1 + 2 + 7 + i * 3) / 16) (List.range (byteAt d (off + 1 + 7))), sofV := List.map (fun i => byteAt d (off + 1 + 2 + 7 + i * 3) % 16) (List.range (byteAt d (off + 1 + 7))), sofQ := List.map (fun i => byteAt d (off + 1 + 2 + 8 + i * 3)) (List.range (byteAt d (off + 1 + 7))) } : JpegSt)) =
+    (let ncomp := byteAt d (off + 1 + 7)
+     let id : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 6 + j * 3)
+     let raw : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 7 + j * 3)
+     let q : Nat → Nat := fun j => byteAt d (off + 1 + 2 + 8 + j * 3)
+     let mh : Nat := (List.range ncomp).map (fun i => raw i / 16) |>.foldl max 1
+     let mv : Nat := (List.range ncomp).map (fun i => raw i % 16) |>.foldl max 1
+     ({ st with width := rd16be d (off + 1 + 5), height := rd16be d (off + 1 + 3), channels := if st.channels = 0 then ncomp else st.channels, precision := byteAt d (off + 1 + 2), maxH := mh, maxV := mv, sofIds := List.map id (List.range ncomp), sofH := List.map (fun j => raw j / 16) (List.range ncomp), sofV := List.map (fun j => raw j % 16) (List.range ncomp), sofQ := List.map q (List.range ncomp) } : JpegSt)) := rfl
+
 end NANO.C.Proofs.Trace
