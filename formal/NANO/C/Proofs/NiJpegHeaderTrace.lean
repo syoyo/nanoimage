@@ -83,4 +83,28 @@ theorem WalkTraceInfo.info {bd ip size : Nat} {d : List UInt8} {ro : Bool} :
       intro blk hblk hinfo
       exact ⟨hs.w.blkF, hs.hinfoF⟩
 
+/-! ### Segment constructors -/
+
+/-- DRI segment step carrying the info-block invariant. -/
+def dri_segment_ok_info (m : Mem) (bd ip size off segLen restart : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < 18446744073709551616)
+    (hinfo : m ip = some blk) (hblklen : blk.length = 3328)
+    (hbdne : bd ≠ ip) (hr16 : restart < 65536)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = 221)
+    (hnotTrunc : ¬ off + 3 > size)
+    (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hseg2 : 2 ≤ segLen) (hseg16 : segLen < 65536)
+    (hoff3 : off + 3 < 18446744073709551616) (hoff4 : off + 4 < 18446744073709551616)
+    (hoffseg : off + 3 + segLen < 18446744073709551616)
+    (hval : rd16be d (off + 3) = restart) (hsdl2 : segLen - 2 = 2)
+    (st : JpegSt) (hinfoInv : StateInv.InfoMatches blk st) :
+    WalkSegI bd ip size d ro m off 221 segLen st
+      ({ st with restart := restart, haveRestart := true } : JpegSt) := by
+  refine ⟨dri_segment_ok m bd ip size off segLen restart d blk ro hro hm hsl hlen
+    hinfo hblklen hbdne hr16 hltoff hmark hnotTrunc hSegLen hnotBad hseg2 hseg16 hoff3 hoff4
+    hoffseg hval hsdl2 st, ?_⟩
+  exact StateInv.dri_preserves blk st restart hinfoInv hr16
+
 end NANO.C.Proofs.Trace
