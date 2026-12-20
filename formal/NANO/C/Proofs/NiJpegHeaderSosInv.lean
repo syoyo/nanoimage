@@ -219,12 +219,13 @@ theorem sos_preserves_info (blk : List UInt8) (scanOff nscan : Nat)
     InfoMatches (sosFinalBlock blk scanOff nscan sofIdx sel) st' := by
   have hlenF := sosFinalBlock_length blk scanOff nscan sofIdx sel h.hlen hnscan3
   have hb18 := sosFinalBlock_byteAt_18 blk scanOff nscan sofIdx sel h.hlen hnscan3 hnscan8
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
   · simpa [hrestart] using h.restart16
   · simpa [hchannels] using hnscan8
   · simpa [hids] using h.ncomp8
+  · rw [hids]; exact h.comp3
   · intro j
     simpa [hids] using h.sofId8 j
   · intro j

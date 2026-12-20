@@ -25,6 +25,7 @@ structure InfoMatches (blk : List UInt8) (st : JpegSt) : Prop where
   restart16 : st.restart < 65536
   channels8 : st.channels < 256
   ncomp8 : st.sofIds.length < 256
+  comp3 : st.sofIds.length ≤ 3
   sofId8 : ∀ j, st.sofIds.getD j 0 < 256
   sofQ8 : ∀ j, st.sofQ.getD j 0 < 256
   widthSlice : st.width ≠ 0 → (blk.drop 8).take 4 = encodeLE 4 st.width

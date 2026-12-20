@@ -637,12 +637,13 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     have hs := ds_dqtRunFrom_slice_outside d sdl off 0 st blk k n hlen hkn hdis
     rw [hres] at hs
     exact hs
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hw] using h.width32
   · simpa [hh] using h.height32
   · simpa [hr] using h.restart16
   · simpa [hch] using h.channels8
   · simpa [hsids] using h.ncomp8
+  · rw [hsids]; exact h.comp3
   · intro j
     simpa [hsids] using h.sofId8 j
   · intro j

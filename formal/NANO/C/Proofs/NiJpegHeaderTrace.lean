@@ -19,6 +19,7 @@ import NANO.C.Proofs.NiJpegHeaderStateInv
 import NANO.C.Proofs.NiJpegSegMarker
 import NANO.C.Proofs.NiJpegDhtExtract
 import NANO.C.Proofs.NiJpegHeaderLoopEq
+import NANO.C.Proofs.NiJpegDqtStrong
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -275,5 +276,117 @@ def skip_segment_ok_info (m : Mem) (bd ip size off segLen mk : Nat)
     · rw [hmemEnd, hmemSdl]
       exact hm
   · exact hinfoInv
+
+/-- DQT segment step carrying the info-block invariant, using the strong DQT
+    block theorem (final block supplied with its run equation). -/
+noncomputable def dqt_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < 18446744073709551616)
+    (hinfo : m ip = some blk) (hbdne : bd ≠ ip) (hblklen : blk.length = 3328)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = 219)
+    (hnotTrunc : ¬ off + 3 > size) (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hseg2 : 2 ≤ segLen) (hseg16 : segLen < 65536)
+    (hoff3 : off + 3 < 18446744073709551616) (hoff4 : off + 4 < 18446744073709551616)
+    (hoffseg : off + 3 + segLen < 18446744073709551616)
+    (st : JpegSt) (st' : JpegSt) (stD : JpegSt) (blkF : List UInt8)
+    (hspecSeg : jpegSeg d size 219 (off + 1) st = .ok (st', SuccessFull.nextOffOf off segLen))
+    (hstD : jpegDQT d (segLen - 2) (off + 3) st = .ok stD)
+    (hres : dqtRunFrom d (segLen - 2) (off + 3) st blk 0 = (.ok stD, blkF))
+    (hinfoInv : StateInv.InfoMatches blk st)
+    (hhaveLen : 4 ≤ st.haveQuant.length) (hquantLen : 4 ≤ st.quant.length) :
+    WalkSegI bd ip size d ro m off 219 segLen st st' := by
+  classical
+  let sdl := segLen - 2
+  have hsdl64 : sdl + 65 < 18446744073709551616 := by dsimp [sdl]; omega
+  have hinstDqt : off + 3 + sdl ≤ d.length := by dsimp [sdl]; omega
+  let hex := SegMarker.jpegSeg_dqt_ok d size (off + 1) st st' (SuccessFull.nextOffOf off segLen) hspecSeg
+  let stD' := Classical.choose hex
+  have hDqt' : jpegDQT d (rd16be d (off + 1) - 2) (off + 1 + 2) st = .ok stD' :=
+    (Classical.choose_spec hex).1
+  have hst'Eq : st' = stD' := (Classical.choose_spec hex).2.1
+  rw [hSegLen, show off + 1 + 2 = off + 3 by omega] at hDqt'
+  rw [hstD] at hDqt'
+  injection hDqt' with hEq
+  have hstEq : st' = stD := by rw [hst'Eq, ← hEq]
+  rw [hstEq] at hspecSeg ⊢
+  have hres' : dqtRunFrom d sdl (off + 3) st blk 0 = (.ok stD, blkF) := hres
+  refine ⟨⟨blkF, hltoff, hmark, by omega, by omega, by omega, hoff3, hnotTrunc,
+    hSegLen, hnotBad, hseg2, hseg16, hoff4, hoffseg, ?_, hspecSeg⟩, ?_⟩
+  · intro sP hagreeP hmemP
+    have hagreePcopy := hagreeP
+    rcases hagreeP with ⟨hl0P, hl1P, hl2P, hl3P, hl4P, hroP⟩
+    have hres'' : dqtRunFrom d sdl (off + 3) st blk 0 =
+        (.ok stD, (dqtRunFrom d sdl (off + 3) st blk 0).2) := by rw [hres']
+    obtain ⟨sF, hbody0, hmIpF, hroF, hmemOther, _⟩ :=
+      NANO.C.Proofs.DqtStrong.ni_jpeg_header_dqt_exs_strong m bd ip (off + 3) sdl d blk st stD
+        hm hlen hsdl64 hinstDqt hinfo hblklen hbdne false rfl
+        hhaveLen hquantLen hinfoInv.haveIff hinfoInv.quantMatch hres''
+    have hbody : ExS Gen.prog
+        ⟨frameLocals Gen.ni_jpeg_header_dqt.params
+          [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 sdl], m, false⟩
+        Gen.ni_jpeg_header_dqt.body (.ret (some (.int i32 0))) sF := by
+      have hparams : Gen.ni_jpeg_header_dqt.params = [0, 1, 2, 3] := rfl
+      rw [hparams]
+      simpa [sdl] using hbody0
+    let sSdl : State := ⟨((sP.locals.upd 6 (.int ⟨16, false⟩ segLen)).upd 3 (.int u64 (off + 3))).upd 7 (.int u64 sdl), sP.mem, false⟩
+    let sCall : State := ⟨sSdl.locals.upd 8 (.int i32 0), sF.mem, false⟩
+    have hargs : EvArgs Gen.prog sSdl [(.var 0), (.var 2), (.var 3), (.var 7)]
+        [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 sdl] := by
+      refine EvArgs.cons (EvE.var (by simp [sSdl, hl0P]))
+        (EvArgs.cons (EvE.var (by simp [sSdl, hl2P]))
+          (EvArgs.cons (EvE.var (by simp [sSdl]))
+            (EvArgs.cons (EvE.var (by simp [sSdl, sdl])) EvArgs.nil)))
+    have hcall0 : ExS Gen.prog sSdl
+        (.call (some 8) 49 [(.var 0), (.var 2), (.var 3), (.var 7)]) .normal sCall := by
+      have hc := ExS.call_dst (d := 8) (s' := sF) (v := .int i32 0) hargs
+        (show Gen.prog 49 = some Gen.ni_jpeg_header_dqt from rfl)
+        (show Gen.ni_jpeg_header_dqt.params.length = 4 from rfl)
+        (by simpa [sSdl, hmemP] using hbody)
+      simpa [sCall, sSdl, hmemP] using hc
+    have hrcFalse : EvE Gen.prog sCall
+        (.bin .ne (some i32) (.var 8) (.const (.int i32 0))) (boolVal false) := by
+      have h := Full.w_rc_ne_ev sCall 0 (by simp [sCall]) (by omega) false (by norm_num)
+      simpa using h
+    have hcall : ExS Gen.prog sSdl Full.wDqtCall .normal sCall := by
+      dsimp [Full.wDqtCall]
+      exact ExS.seq hcall0 (ExS.ite hrcFalse (truthy_boolVal false) ExS.skip)
+    have hmk32 : (219 : Nat) < 4294967296 := by omega
+    have hdqtT : EvE Gen.prog sSdl NANO.C.Proofs.wDqtExpr (boolVal true) := by
+      have h := NANO.C.Proofs.w_marker_ev sSdl 219 (by simp [sSdl, hl4P]) 219 hmk32
+        (decide (219 = 219)) rfl
+      simpa [NANO.C.Proofs.wDqtExpr] using h
+    have hdisp : ExS Gen.prog sSdl Full.dispatchChain .normal sCall := by
+      dsimp [Full.dispatchChain]
+      exact ExS.ite hdqtT (truthy_boolVal true) hcall
+    obtain ⟨sEnd, htail, hagreeEnd, hmemEnd, _hroEnd⟩ :=
+      walkTail_of_dispatch_from m bd ip size off 219 segLen d ro hro hm hsl hlen
+        hltoff hmark hnotTrunc hSegLen hnotBad hseg2 hseg16 hoff3 hoff4 hoffseg
+        hmk32 (by omega) (by omega) (by omega) sP hagreePcopy hmemP
+        sCall
+        (by simp [sCall, sSdl, hl0P])
+        (by simp [sCall, sSdl, hl1P])
+        (by simp [sCall, sSdl, hl2P])
+        (by simp [sCall, sSdl])
+        (by simp [sCall, sSdl, sdl])
+        (by simp [sCall])
+        hdisp
+    refine ⟨sEnd, htail, hagreeEnd, ?_, ?_⟩
+    · rw [hmemEnd]
+      change sF.mem = m.upd ip blkF
+      have h1 : sF.mem ip = some blkF := by
+        rw [hres'] at hmIpF
+        exact hmIpF
+      have h2 : ∀ j, j ≠ ip → sF.mem j = m j := hmemOther
+      funext j
+      by_cases hj : j = ip
+      · subst hj
+        simp [Mem.upd, h1]
+      · simp [Mem.upd, hj, h2 j hj]
+    · rw [hmemEnd]
+      rw [hmemOther bd hbdne]
+      exact hm
+  · exact NANO.C.Proofs.DqtStrong.dqt_preserves_info d sdl (off + 3) st stD blk blkF hinfoInv
+      hhaveLen hquantLen hinfoInv.comp3 hinfoInv.haveIff hinfoInv.quantMatch hres'
 
 end NANO.C.Proofs.Trace

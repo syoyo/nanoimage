@@ -380,13 +380,14 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     simp [dhtMaxAddr]
     omega
   have hslen : st.sofIds.length < 256 := h.ncomp8
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [dhtFinalBlock, h.hlen]
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
   · simpa [hrestart] using h.restart16
   · simpa [hchannels] using h.channels8
   · simpa [hids] using h.ncomp8
+  · rw [hids]; exact h.comp3
   · intro j
     simpa [hids] using h.sofId8 j
   · intro j

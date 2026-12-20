@@ -57,7 +57,7 @@ theorem quant_getD_zero (t j : Nat) :
     rfl
 
 theorem infoMatches_zero : InfoMatches (List.replicate 3328 0) ({} : JpegSt) := by
-  refine ⟨by simp, by simp, by simp, by simp, by simp, by simp, ?_, ?_,
+  refine ⟨by simp, by simp, by simp, by simp, by simp, by simp, by simp, ?_, ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; simp
   · intro j; simp
@@ -142,7 +142,7 @@ theorem dri_preserves (blk : List UInt8) (st : JpegSt) (restart : Nat)
       (by rw [h.hlen]; omega) (by simp [encodeLE_length, h.hlen])
       (by rw [h.hlen]; omega) (by simp [encodeLE_length, h.hlen])
       hd1 (Or.inl (by simpa [encodeLE_length] using hk))
-  refine ⟨hlenF, h.width32, h.height32, hr16, h.channels8, h.ncomp8, h.sofId8, h.sofQ8,
+  refine ⟨hlenF, h.width32, h.height32, hr16, h.channels8, h.ncomp8, h.comp3, h.sofId8, h.sofQ8,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hw; rw [hout 8 4 (Or.inl (by omega)) (by omega)]; exact h.widthSlice hw
   · intro hh; rw [hout 12 4 (Or.inl (by omega)) (by omega)]; exact h.heightSlice hh
@@ -500,7 +500,7 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
   refine ⟨hlenF, by simpa [st'] using hwid32, by simpa [st'] using hhgt32,
     by simpa [st'] using h.restart16, by
       dsimp [st']; by_cases hz : st.channels = 0 <;> simp [hz, hnc8, h.channels8],
-    by simpa [st'] using hnc8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    by simpa [st'] using hnc8, by rw [hst'len]; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; by_cases hj : j < ncomp
     · have := hid8 j hj
       simpa [st', List.getD_eq_getElem?, hj] using this
