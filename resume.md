@@ -96,13 +96,12 @@ must avoid Mathlib-only tactics.
 
 **Real remaining gaps:**
 
-1. **JPEG header success branch is not closed** (M2). `Final.ni_jpeg_header_exs`
-   is error-only; `SuccessFull.ni_jpeg_header_exs_ok` is conditional on a
-   `WalkTraceSuccessG` that has to be constructed from `jpegHeaderLoop = .ok`.
-   All spec-side preservation layers are done (DQT/SOS/DHT/`dhtSpecApply`).
-   Remaining: add `InfoMatches` to `WalkSegG`/`WalkSosG`, fill it in
-   `dri/sof/dht_segment_ok`, expose `blkF = (dqtRunFrom …).2`, construct
-   `WalkSosG`, then `jpegHeaderOkExs_of_spec`.
+1. **JPEG header success branch (M2) — complete.** `SuccessFull.jpegHeaderOkExs_of_spec`
+   (and `jpegHeaderOkExs_of_spec_zero`) proves the success branch from
+   `jpegHeader = .ok`, concluding an `ExS` for `ni_jpeg_header` and
+   `InfoMatches blkF stF`. Built from the skip-aware loop trace
+   (`NiJpegHeaderTraceSkip.lean` / `NiJpegHeaderTraceLift.lean`), per-marker
+   step wrappers, and the `sos_success_full_exs` instantiation.
 2. **JPEG decode is conditional** (M3): `Final.ni_jpeg_decode_into_exs` takes
    `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`,
    `hColData`, `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … No file
@@ -279,8 +278,7 @@ Ordered; commit at each checkpoint.
   `NANO.C.Lemmas`.
 - [x] **M1** — `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` + the
   whole-buffer cdiff arms (suite 8100 cases).
-- [ ] **M2** — JPEG header success: preservation layers done; remaining is the
-  `WalkTraceSuccessG` producer, `InfoMatches` conclusion, `jpegHeaderOkExs_of_spec`.
+- [x] **M2** — JPEG header success: `SuccessFull.jpegHeaderOkExs_of_spec` + `jpegHeaderOkExs_of_spec_zero` landed, with skip-aware trace and `InfoMatches` conclusion.
 - [ ] **M3** — JPEG decode instantiation: all six bundles, the
   `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`, spec-only load premises.
 - [ ] **M4 (in progress)** — PNG header refinement. Groundwork landed; remaining

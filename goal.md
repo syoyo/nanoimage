@@ -17,7 +17,7 @@ not from old summaries. Run `git status` and `make verify` first.
   `formal/tools/top_theorems.txt`; update `formal/VERIFICATION.md` and
   `resume.md`.
 
-## Current state (manifest 75 theorems)
+## Current state (manifest 78 theorems)
 
 - PNG: M4/M5 complete (`ni_png_header_exs`, `ni_png_header_ok_exs`,
   `ni_png_decode_raw_into_exs`, `ni_png_load_exs`). Do not redo.
@@ -34,7 +34,9 @@ not from old summaries. Run `git status` and `make verify` first.
   - `NiJpegSegMarker.lean`: per-marker extraction of the spec state from a
     successful `jpegSeg` (DQT, DHT, DRI, SOF0, skip markers).
 
-## M2 — JPEG header success branch
+## M2 — JPEG header success branch (complete)
+
+Landed `SuccessFull.jpegHeaderOkExs_of_spec` / `jpegHeaderOkExs_of_spec_zero` via the skip-aware trace and SOS/DHT/DQT/SOF spec-step modules.
 
 Goal: `jpegHeaderOkExs_of_spec`, i.e. from `jpegHeader size d = .ok hdr`
 derive a `WalkTraceSuccessG` and then

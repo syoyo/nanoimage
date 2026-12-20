@@ -43,6 +43,7 @@ import NANO.C.Proofs.NiJpegHeaderSosInv
 import NANO.C.Proofs.NiJpegHeaderDhtFold
 import NANO.C.Proofs.NiJpegHeaderFinal
 import NANO.C.Proofs.NiJpegHeaderSuccessFull
+import NANO.C.Proofs.NiJpegHeaderOk
 import NANO.C.Proofs.NiJpegDecodeFinal
 import NANO.C.Proofs.NiJpegLoad
 
@@ -130,6 +131,8 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.ni_jpeg_header_dqt_exs
 #print axioms NANO.C.Proofs.Final.ni_jpeg_header_exs
 #print axioms NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok
+#print axioms NANO.C.Proofs.SuccessFull.jpegHeaderOkExs_of_spec
+#print axioms NANO.C.Proofs.SuccessFull.jpegHeaderOkExs_of_spec_zero
 #print axioms NANO.C.Proofs.SosFields.jpegSOS_fields
 #print axioms NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 #print axioms NANO.C.Proofs.ni_jpeg_load_exs

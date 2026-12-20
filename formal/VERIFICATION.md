@@ -98,26 +98,30 @@ zero-initialised output buffer.
 (`NiJpegIdct*.lean`), `ni_jpeg_br_fill_exs`, `ni_jpeg_br_get_bits_exs`,
 `ni_jpeg_decode_huffman_exs`, `ni_jpeg_decode_mcu_exs`,
 `ni_jpeg_header_dqt_exs`, `Final.ni_jpeg_header_exs` (error branches),
-`SuccessFull.ni_jpeg_header_exs_ok`, `Final.ni_jpeg_decode_into_exs`, and
+`SuccessFull.ni_jpeg_header_exs_ok`, `SuccessFull.jpegHeaderOkExs_of_spec`
+(unconditional header success from `jpegHeader = .ok`, with the info-block
+invariant `InfoMatches`), `Final.ni_jpeg_decode_into_exs`, and
 `ni_jpeg_load_exs` / `ni_jpeg_load_short_exs`. All six IDCT tops and the audited
 JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
 `[propext, Quot.sound]`.
 
 ## Remaining gap details
 
-1. **JPEG header success.** `Final.ni_jpeg_header_exs` covers
-   `jpegHeader size d = .error code` only. `SuccessFull.ni_jpeg_header_exs_ok`
-   is conditional on a concrete SOS location/segment and does not conclude the
-   info-block invariant `InfoMatches`. `NiJpegDqtStrong.dqt_preserves_info`,
-   `NiJpegHeaderStateInv.sof_preserves`, `NiJpegHeaderSosInv.sos_preserves_info`,
-   `NiJpegHeaderDhtInv.dht_seg_preserves_info`, and
-   `NiJpegHeaderDhtFold.dhtSpecApply_preserves_info` exist, so all spec-side
-   preservation layers are done. The remaining work is the C-trace producer:
-   `WalkTraceSuccessG` has no constructor yet (it is a hypothesis of
-   `ni_jpeg_header_exs_ok`). It needs an `InfoMatches` field threaded through
-   `WalkSegG`/`WalkSosG`, filled by the four segment constructors plus a
-   `WalkSosG` built from `sos_success_full_exs`; the DQT constructor first needs
-   its block exposed as `(dqtRunFrom …).2`. Then `jpegHeaderOkExs_of_spec`.
+1. **JPEG header success (M2, complete).**
+   `SuccessFull.jpegHeaderOkExs_of_spec` (and its zero-entry-block corollary
+   `jpegHeaderOkExs_of_spec_zero`) now proves success from
+   `jpegHeader size d = .ok hdr`: the generated `ni_jpeg_header` body returns
+   0 and leaves a final block satisfying `InfoMatches` at the spec's final
+   `JpegSt`. The proof is in `NiJpegHeaderTraceBuild.lean` /
+   `NiJpegHeaderOk.lean`, built from the skip-aware trace
+   (`NiJpegHeaderTraceSkip.lean`, `NiJpegHeaderTraceLift.lean`), the
+   per-marker spec-step wrappers (`NiJpegTraceStep{Sof,Seg,Sos}.lean`), the
+   SOS success instantiation (`NiJpegSosCall.lean`), and the pure spec
+   extractors (`NiJpegLoopMark.lean`, `NiJpegSofData.lean`,
+   `NiJpegSosData.lean`, `NiJpegSosGoC.lean`). Extra hypotheses are the entry
+   block invariant (`InfoMatches blk0 {}`), DHT well-formedness
+   (`dhtBuildValid` over the input), and the overflow margin
+   `size + 2 < 2^64`; these are documented in the theorem signature.
 2. **JPEG decode.** `Final.ni_jpeg_decode_into_exs` still takes `hBlockData`,
    `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
    `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, and the final-memory

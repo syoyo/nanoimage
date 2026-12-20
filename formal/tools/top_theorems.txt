@@ -74,6 +74,8 @@ NANO.C.Proofs.ni_jpeg_decode_mcu_exs
 NANO.C.Proofs.ni_jpeg_header_dqt_exs
 NANO.C.Proofs.Final.ni_jpeg_header_exs
 NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok
+NANO.C.Proofs.SuccessFull.jpegHeaderOkExs_of_spec
+NANO.C.Proofs.SuccessFull.jpegHeaderOkExs_of_spec_zero
 NANO.C.Proofs.SosFields.jpegSOS_fields
 NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 NANO.C.Proofs.ni_jpeg_load_exs
