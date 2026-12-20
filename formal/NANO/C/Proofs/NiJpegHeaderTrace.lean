@@ -107,4 +107,173 @@ def dri_segment_ok_info (m : Mem) (bd ip size off segLen restart : Nat)
     hoffseg hval hsdl2 st, ?_⟩
   exact StateInv.dri_preserves blk st restart hinfoInv hr16
 
+/-! ### Boolean combinators for `EvE` -/
+
+theorem EvE.land_boolVal {p : Prog} {s : State} {a b : Expr} {x y : Bool}
+    (ha : EvE p s a (boolVal x)) (hb : EvE p s b (boolVal y)) :
+    EvE p s (.land a b) (boolVal (x && y)) := by
+  cases x with
+  | false =>
+      rw [show (false && y) = false from rfl]
+      exact EvE.land_false ha (truthy_boolVal false)
+  | true =>
+      cases y with
+      | false =>
+          rw [show (true && false) = false from rfl]
+          exact EvE.land_true ha (truthy_boolVal true) hb (truthy_boolVal false)
+      | true =>
+          rw [show (true && true) = true from rfl]
+          exact EvE.land_true ha (truthy_boolVal true) hb (truthy_boolVal true)
+
+theorem EvE.lor_boolVal {p : Prog} {s : State} {a b : Expr} {x y : Bool}
+    (ha : EvE p s a (boolVal x)) (hb : EvE p s b (boolVal y)) :
+    EvE p s (.lor a b) (boolVal (x || y)) := by
+  cases x with
+  | true =>
+      rw [show (true || y) = true from rfl]
+      exact EvE.lor_true ha (truthy_boolVal true)
+  | false =>
+      cases y with
+      | false =>
+          rw [show (false || false) = false from rfl]
+          exact EvE.lor_false ha (truthy_boolVal false) hb (truthy_boolVal false)
+      | true =>
+          rw [show (false || true) = true from rfl]
+          exact EvE.lor_false ha (truthy_boolVal false) hb (truthy_boolVal true)
+
+/-- The encoding-marker test is false for a marker outside its range. -/
+theorem w_enc_false (s : State) (mk : Nat)
+    (hl4 : s.locals 4 = some (.int u8 mk)) (hmk32 : mk < 4294967296)
+    (hnot : ¬ ((193 ≤ mk ∧ mk ≤ 207 ∧ mk ≠ 196 ∧ mk ≠ 200 ∧ mk ≠ 204) ∨ mk = 194)) :
+    EvE Gen.prog s Full.wEncExpr (boolVal false) := by
+  have hc : EvE Gen.prog s (.cast u32 (.var 4)) (.int u32 mk) :=
+    EvE.cast (EvE.var hl4) (by simp [evalCast, IntTy.modulus, Nat.mod_eq_of_lt hmk32])
+  have hge := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (193 ≤ mk))) (by rw [Full.bin_u32_ge])
+  have hle := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (mk ≤ 207))) (by rw [bin_u32_le])
+  have hn196 := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (mk ≠ 196))) (by rw [bin_u32_ne])
+  have hn200 := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (mk ≠ 200))) (by rw [bin_u32_ne])
+  have hn204 := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (mk ≠ 204))) (by rw [bin_u32_ne])
+  have h194 := EvE.bin hc (EvE.const _)
+    (v := boolVal (decide (mk = 194))) (by rw [bin_u32_eq])
+  have hA := EvE.land_boolVal (EvE.land_boolVal (EvE.land_boolVal
+    (EvE.land_boolVal hge hle) hn196) hn200) hn204
+  have hAll := EvE.lor_boolVal hA h194
+  have hbf :
+      (((((decide (193 ≤ mk) && decide (mk ≤ 207)) && decide (mk ≠ 196))
+        && decide (mk ≠ 200)) && decide (mk ≠ 204)) || decide (mk = 194)) = false := by
+    cases hb : (((((decide (193 ≤ mk) && decide (mk ≤ 207)) && decide (mk ≠ 196))
+        && decide (mk ≠ 200)) && decide (mk ≠ 204)) || decide (mk = 194)) with
+    | false => rfl
+    | true =>
+        exfalso
+        simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at hb
+        rcases hb with hb | hb
+        · exact hnot (Or.inl (by
+            rcases hb with ⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h5⟩
+            exact ⟨h1, h2, h3, h4, h5⟩))
+        · exact hnot (Or.inr hb)
+  rw [hbf] at hAll
+  exact hAll
+
+/-- A successful `jpegSeg` for a marker outside the encoding range. -/
+theorem jpegSeg_not_enc (d : List UInt8) (size off : Nat) (mk : Nat)
+    (st st' : JpegSt) (noff : Nat)
+    (hseg : jpegSeg d size mk off st = .ok (st', noff)) :
+    ¬ ((mk ≥ 193 ∧ mk ≤ 207 ∧ mk ≠ 196 ∧ mk ≠ 200 ∧ mk ≠ 204) ∨ mk = 194) := by
+  intro henc
+  obtain ⟨hsz, hseg2, hbound⟩ := SegMarker.jpegSeg_gates d size mk off st st' noff hseg
+  unfold jpegSeg at hseg
+  simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
+    Except.pure] at hseg
+  rw [if_neg (by omega), if_neg (by omega)] at hseg
+  have h219 : mk ≠ 219 := by
+    rintro rfl; rcases henc with h | h <;> omega
+  have h192 : mk ≠ 192 := by
+    rintro rfl; rcases henc with h | h <;> omega
+  have h196 : mk ≠ 196 := by
+    rintro rfl; rcases henc with h | h <;> omega
+  have h221 : mk ≠ 221 := by
+    rintro rfl; rcases henc with h | h <;> omega
+  rw [if_neg h219, if_neg h192, if_neg h196, if_neg h221] at hseg
+  rw [if_pos henc] at hseg
+  exact absurd hseg (by simp)
+
+/-- Skip-marker segment step carrying the info-block invariant. -/
+def skip_segment_ok_info (m : Mem) (bd ip size off segLen mk : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < 18446744073709551616)
+    (hinfo : m ip = some blk) (hblklen : blk.length = 3328)
+    (hbdne : bd ≠ ip)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = mk)
+    (hnotTrunc : ¬ off + 3 > size)
+    (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hseg2 : 2 ≤ segLen) (hseg16 : segLen < 65536)
+    (hoff3 : off + 3 < 18446744073709551616) (hoff4 : off + 4 < 18446744073709551616)
+    (hoffseg : off + 3 + segLen < 18446744073709551616)
+    (hmk219 : mk ≠ 219) (hmk192 : mk ≠ 192) (hmk196 : mk ≠ 196) (hmk221 : mk ≠ 221)
+    (hmk255 : mk ≠ 255) (hmk217 : mk ≠ 217) (hmk218 : mk ≠ 218)
+    (st : JpegSt)
+    (hspecSeg : jpegSeg d size mk (off + 1) st = .ok (st, SuccessFull.nextOffOf off segLen))
+    (hinfoInv : StateInv.InfoMatches blk st) :
+    WalkSegI bd ip size d ro m off mk segLen st st := by
+  have hmkEnc := jpegSeg_not_enc d size (off + 1) mk st st
+    (SuccessFull.nextOffOf off segLen) hspecSeg
+  have hmk32 : mk < 4294967296 := by
+    have := byteAt_lt d off
+    omega
+  refine ⟨⟨blk, hltoff, hmark, hmk255, hmk217, hmk218, hoff3, hnotTrunc,
+    hSegLen, hnotBad, hseg2, hseg16, hoff4, hoffseg, ?_, hspecSeg⟩, ?_⟩
+  · intro sP hagreeP hmemP
+    have hagreePcopy := hagreeP
+    rcases hagreeP with ⟨hl0P, hl1P, hl2P, hl3P, hl4P, hroP⟩
+    let sSdl : State := ⟨((sP.locals.upd 6 (.int ⟨16, false⟩ segLen)).upd 3 (.int u64 (off + 3))).upd 7 (.int u64 (segLen - 2)), sP.mem, false⟩
+    have hmemSdl : sSdl.mem = m := by simp [sSdl, hmemP]
+    have hl4Sdl : sSdl.locals 4 = some (.int u8 mk) := by simp [sSdl, hl4P]
+    have hEncF := w_enc_false sSdl mk hl4Sdl hmk32 hmkEnc
+    have hEncSkip : ExS Gen.prog sSdl Full.wEncITE .normal sSdl := by
+      dsimp [Full.wEncITE]
+      exact ExS.ite hEncF (truthy_boolVal false) ExS.skip
+    have hdqtF : EvE Gen.prog sSdl NANO.C.Proofs.wDqtExpr (boolVal false) :=
+      NANO.C.Proofs.w_marker_ev sSdl mk hl4Sdl 219 hmk32 false (by simp [hmk219])
+    have hsofF : EvE Gen.prog sSdl NANO.C.Proofs.wSofExpr (boolVal false) :=
+      NANO.C.Proofs.w_marker_ev sSdl mk hl4Sdl 192 hmk32 false (by simp [hmk192])
+    have hdhtF : EvE Gen.prog sSdl NANO.C.Proofs.wDhtExpr (boolVal false) :=
+      NANO.C.Proofs.w_marker_ev sSdl mk hl4Sdl 196 hmk32 false (by simp [hmk196])
+    have hdriF : EvE Gen.prog sSdl NANO.C.Proofs.wDriExpr (boolVal false) :=
+      NANO.C.Proofs.w_marker_ev sSdl mk hl4Sdl 221 hmk32 false (by simp [hmk221])
+    have hdisp : ExS Gen.prog sSdl Full.dispatchChain .normal sSdl := by
+      dsimp [Full.dispatchChain]
+      exact ExS.ite hdqtF (truthy_boolVal false)
+        (ExS.ite hsofF (truthy_boolVal false)
+          (ExS.ite hdhtF (truthy_boolVal false)
+            (ExS.ite hdriF (truthy_boolVal false) hEncSkip)))
+    obtain ⟨sEnd, htail, hagreeEnd, hmemEnd, _hroEnd⟩ :=
+      walkTail_of_dispatch_from m bd ip size off mk segLen d ro hro hm hsl hlen
+        hltoff hmark hnotTrunc hSegLen hnotBad hseg2 hseg16 hoff3 hoff4 hoffseg
+        hmk32 (by omega) (by omega) (by omega) sP hagreePcopy hmemP
+        sSdl
+        (by simp [sSdl, hl0P])
+        (by simp [sSdl, hl1P])
+        (by simp [sSdl, hl2P])
+        (by simp [sSdl])
+        (by simp [sSdl])
+        (by simp [sSdl])
+        hdisp
+    refine ⟨sEnd, htail, hagreeEnd, ?_, ?_⟩
+    · rw [hmemEnd, hmemSdl]
+      funext j
+      by_cases hj : j = ip
+      · subst hj
+        simp [Mem.upd, hinfo]
+      · simp [Mem.upd, hj]
+    · rw [hmemEnd, hmemSdl]
+      exact hm
+  · exact hinfoInv
+
 end NANO.C.Proofs.Trace
