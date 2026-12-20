@@ -20,6 +20,7 @@ import NANO.C.Proofs.NiJpegSegMarker
 import NANO.C.Proofs.NiJpegDhtExtract
 import NANO.C.Proofs.NiJpegHeaderLoopEq
 import NANO.C.Proofs.NiJpegDqtStrong
+import NANO.C.Proofs.NiJpegHeaderDhtFold
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -388,5 +389,47 @@ noncomputable def dqt_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
       exact hm
   · exact NANO.C.Proofs.DqtStrong.dqt_preserves_info d sdl (off + 3) st stD blk blkF hinfoInv
       hhaveLen hquantLen hinfoInv.comp3 hinfoInv.haveIff hinfoInv.quantMatch hres'
+
+/-- DHT segment step carrying the info-block invariant. -/
+noncomputable def dht_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < 18446744073709551616)
+    (hinfo : m ip = some blk) (hbdne : bd ≠ ip) (hblklen : blk.length = 3328)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = 196)
+    (hnotTrunc : ¬ off + 3 > size) (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hseg2 : 2 ≤ segLen) (hseg16 : segLen < 65536)
+    (hoff3 : off + 3 < 18446744073709551616) (hoff4 : off + 4 < 18446744073709551616)
+    (hoffseg : off + 3 + segLen < 18446744073709551616)
+    (segs : List DhtSegInfo) (hsegs : dhtSegsGood d (off + 3) (segLen - 2) 0 segs)
+    (st : JpegSt) (st' : JpegSt)
+    (hspecSeg : jpegSeg d size 196 (off + 1) st = .ok (st', SuccessFull.nextOffOf off segLen))
+    (hinfoInv : StateInv.InfoMatches blk st) :
+    WalkSegI bd ip size d ro m off 196 segLen st st' := by
+  classical
+  let sdl := segLen - 2
+  let hex := SegMarker.jpegSeg_dht_ok d size (off + 1) st st'
+    (SuccessFull.nextOffOf off segLen) hspecSeg
+  let stD := Classical.choose hex
+  have hDqt' : jpegDHT d (rd16be d (off + 1) - 2) (off + 1 + 2) st = .ok stD :=
+    (Classical.choose_spec hex).1
+  have hst'Eq : st' = stD := (Classical.choose_spec hex).2.1
+  rw [hSegLen, show off + 1 + 2 = off + 3 by omega] at hDqt'
+  let hex2 := dhtSpecApply_preserves_info d (off + 3) sdl segs hsegs st blk hinfoInv
+  let stF := Classical.choose hex2
+  have hDHT : jpegDHT d sdl (off + 3) st = .ok stF := (Classical.choose_spec hex2).1
+  have hinfoF : StateInv.InfoMatches
+      (dhtSpecApply blk (d.drop (off + 3)) (dhtSegsApply [] segs)) stF :=
+    (Classical.choose_spec hex2).2
+  have hstF : stF = stD := by
+    rw [hDqt'] at hDHT
+    injection hDHT with h
+    exact h.symm
+  have hstEq : st' = stF := by rw [hst'Eq, ← hstF]
+  rw [hstEq] at hspecSeg ⊢
+  refine ⟨dht_segment_ok m bd ip size off segLen d blk ro hro hm hsl hlen hinfo hbdne
+    hblklen hltoff hmark hnotTrunc hSegLen hnotBad hseg2 hseg16 hoff3 hoff4 hoffseg
+    segs hsegs st _ hspecSeg, ?_⟩
+  exact hinfoF
 
 end NANO.C.Proofs.Trace
