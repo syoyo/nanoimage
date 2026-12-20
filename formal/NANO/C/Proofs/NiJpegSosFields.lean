@@ -187,7 +187,8 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
      byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 2) = 0) ∧
     byteAt d (off + 2) ≤ 3 ∧
     1 + byteAt d (off + 2) * 2 + 3 ≤ rd16be d off - 2 ∧
-    jpegSOS.goC d (off + 2) (byteAt d (off + 2)) 0 st = .ok st := by
+    jpegSOS.goC d (off + 2) (byteAt d (off + 2)) 0 st = .ok st ∧
+    st.width ≠ 0 ∧ st.height ≠ 0 := by
   unfold jpegSOS at h
   simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
     Except.pure] at h
@@ -275,6 +276,8 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
           · exfalso; exact h6 (by simp [b0]),
         by omega,
         by omega,
-        by simpa [hg]⟩
+        by simpa [hg],
+        by intro hw; exact h3 (Or.inl hw),
+        by intro hh; exact h3 (Or.inr (Or.inl hh))⟩
 
 end NANO.C.Proofs.SosFields
