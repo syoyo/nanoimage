@@ -38,7 +38,7 @@ def sosSofIdx (d : List UInt8) (off : Nat) (st : JpegSt) (j : Nat) : Nat :=
 def sosQIdx (d : List UInt8) (off : Nat) (st : JpegSt) (j : Nat) : Nat :=
   st.sofQ.getD (sosSofIdx d off st j) 0
 
-private theorem sos_slice1 (d : List UInt8) (k : Nat) (hk : k < d.length) :
+theorem sos_slice1 (d : List UInt8) (k : Nat) (hk : k < d.length) :
     (d.drop k).take 1 = [(byteAt d k).toUInt8] := by
   apply List.ext_getElem?
   intro j
@@ -65,7 +65,7 @@ theorem sos_bounds (d : List UInt8) (size off : Nat) (st stF : JpegSt)
       off + 2 + 2 + j * 2 < size ∧ off + 2 + 3 + j * 2 ≤ size := by
   intro n
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, h_off2, h_6, h_bound, _,
-    _, _, _, h_gate, _, _, _⟩ := jpegSOS_fields d size off st stF hsize h
+    _, _, _, h_gate, _, _, _, _⟩ := jpegSOS_fields d size off st stF hsize h
   have hn1 : 1 ≤ n := by rcases h_n13 with h | h <;> omega
   have hbound' : off + rd16be d off ≤ size := by omega
   have hsp : off + 2 + 1 + n * 2 + 2 < size := by
@@ -109,7 +109,7 @@ theorem sos_tail_slice (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (d.drop (sp + 2)).take 1 = [(0 : Nat).toUInt8] ∧
     off + 2 + 4 + n * 2 ≤ d.length := by
   intro n sp
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, h_spD, _, _, _, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, h_spD, _, _, _, _, _, _⟩ :=
     jpegSOS_fields d size off st stF hsize h
   have hb := sos_bounds d size off st stF hsize h
   have hsp : sp + 2 < size := hb.1
@@ -136,7 +136,7 @@ theorem sos_findIdx_facts (d : List UInt8) (size off : Nat) (st stF : JpegSt)
       st.sofIds.getD (sosSofIdx d off st j) 0 = sosCompId d off j ∧
       (∀ t, t < sosSofIdx d off st j → st.sofIds.getD t 0 ≠ sosCompId d off j) := by
   intro n j hj
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _, _⟩ :=
     jpegSOS_fields d size off st stF hsize h
   have hn1 : 0 < n := by rcases h_n13 with h | h <;> omega
   obtain ⟨i, hfind, hval, hbefore⟩ :=
@@ -165,7 +165,7 @@ theorem sos_component_good (d : List UInt8) (size off : Nat) (st stF : JpegSt)
       st.haveHuff.getD (4 + sosSel d off j % 16) false = true ∧
       st.haveQuant.getD (sosQIdx d off st j) false = true := by
   intro n j hj
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _, _⟩ :=
     jpegSOS_fields d size off st stF hsize h
   have hn1 : 0 < n := by rcases h_n13 with h | h <;> omega
   obtain ⟨htd, hta, hhd, hha, i, hfind, hhq⟩ :=
@@ -208,7 +208,7 @@ theorem sos_present_slices (d : List UInt8) (size off : Nat) (st stF : JpegSt)
 theorem sos_sofIds_ne_nil (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) : st.sofIds ≠ [] := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, h_n13, _, _, _, _, _, _, _, _, _, _, h_goC, _, _, _⟩ :=
     jpegSOS_fields d size off st stF hsize h
   apply jpegSOS_goC_sofIds_ne d (off + 2) (byteAt d (off + 2))
   · rcases h_n13 with h | h <;> omega
