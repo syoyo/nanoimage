@@ -13,15 +13,13 @@ import NANO.C.Lemmas
 import NANO.Jpeg
 import NANO.C.Proofs.Core
 import NANO.C.Proofs.NiJpegHeaderSpec
+import NANO.C.Proofs.NiJpegHeaderInfo
 import NANO.C.Proofs.NiJpegHeaderDqt
 import NANO.C.Proofs.NiJpegHeaderSofLoop2
 import NANO.C.Proofs.NiJpegHeaderSofTop2
 import NANO.C.Proofs.NiJpegHeaderSofFull
 import NANO.C.Proofs.NiJpegHeaderDhtSegment
 import NANO.C.Proofs.NiJpegHeaderDhtTop3
-import NANO.C.Proofs.NiJpegHeaderSuccess
-import NANO.C.Proofs.NiJpegHeaderSuccessFull
-import NANO.C.Proofs.NiJpegHeaderSpecOk
 import NANO.C.Mono
 
 set_option linter.unusedVariables false
@@ -30,44 +28,37 @@ set_option maxRecDepth 10000000
 set_option maxHeartbeats 10000000
 
 namespace NANO.C.Proofs.StateInv
-open NANO NANO.C NANO.C.Proofs NANO.C.Proofs.Full NANO.C.Proofs.Success
-  NANO.C.Proofs.SuccessFull NANO.C.Proofs.SpecOk
+open NANO NANO.C NANO.C.Proofs
 
 abbrev U64MAX : Nat := 18446744073709551616
 
-/-- The info-block fields read by the generated SOS helper, tied to a spec
-    `JpegSt`.  A slice is only required once the spec state says the field has
-    been parsed (e.g. `st.width ≠ 0` means a SOF segment supplied it).  This
-    makes the predicate hold of the arbitrary entry block and be preserved by
-    every segment step. -/
-structure InfoMatches (blk : List UInt8) (st : JpegSt) : Prop where
-  hlen : blk.length = 3328
-  width32 : st.width < 4294967296
-  height32 : st.height < 4294967296
-  restart16 : st.restart < 65536
-  channels8 : st.channels < 256
-  ncomp8 : st.sofIds.length < 256
-  sofId8 : ∀ j, st.sofIds.getD j 0 < 256
-  sofQ8 : ∀ j, st.sofQ.getD j 0 < 256
-  widthSlice : st.width ≠ 0 → (blk.drop 8).take 4 = encodeLE 4 st.width
-  heightSlice : st.height ≠ 0 → (blk.drop 12).take 4 = encodeLE 4 st.height
-  restartSlice : st.haveRestart = true → (blk.drop 16).take 2 = encodeLE 2 st.restart
-  channelsSlice : (blk.drop 18).take 1 = [st.channels.toUInt8]
-  ncompSlice : st.sofIds.length ≠ 0 → (blk.drop 22).take 1 = [st.sofIds.length.toUInt8]
-  sofIdSlice : ∀ j, j < st.sofIds.length →
-    (blk.drop (23 + j)).take 1 = [(st.sofIds.getD j 0).toUInt8]
-  sofQSlice : ∀ j, j < st.sofIds.length →
-    (blk.drop (32 + j)).take 1 = [(st.sofQ.getD j 0).toUInt8]
-  haveQuantSlice : ∀ t, t < 4 → st.haveQuant.getD t false = true →
-    (blk.drop (35 + t)).take 1 = [(1 : Nat).toUInt8]
-  haveHuffSlice : ∀ t, t < 8 → st.haveHuff.getD t false = true →
-    (blk.drop (295 + t)).take 1 = [(1 : Nat).toUInt8]
-  haveRestartSlice : (blk.drop 3322).take 1 =
-    [((if st.haveRestart then 1 else 0 : Nat)).toUInt8]
+
+theorem byteAt_replicate_zero (n i : Nat) : byteAt (List.replicate n 0) i = 0 := by
+  unfold byteAt
+  rw [List.getD_eq_getElem?_getD, List.getElem?_replicate]
+  by_cases h : i < n <;> simp [h]
+
+theorem getD_replicate {α : Type} (n i : Nat) (a d : α) :
+    (List.replicate n a).getD i d = if i < n then a else d := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_replicate]
+  split <;> rfl
+
+theorem quant_getD_zero (t j : Nat) :
+    (({} : JpegSt).quant.getD t []).getD j 0 = 0 := by
+  have h : ({} : JpegSt).quant = List.replicate 4 (List.replicate 64 0) := rfl
+  rw [h]
+  rw [getD_replicate]
+  by_cases ht : t < 4
+  · rw [if_pos ht]
+    by_cases hj : j < 64
+    · rw [getD_replicate, if_pos hj]
+    · rw [getD_replicate, if_neg hj]
+  · rw [if_neg ht]
+    rfl
 
 theorem infoMatches_zero : InfoMatches (List.replicate 3328 0) ({} : JpegSt) := by
   refine ⟨by simp, by simp, by simp, by simp, by simp, by simp, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; simp
   · intro j; simp
   · intro h; simp at h
@@ -80,6 +71,26 @@ theorem infoMatches_zero : InfoMatches (List.replicate 3328 0) ({} : JpegSt) := 
   · intro t ht hq; interval_cases t <;> simp at hq
   · intro t ht hh; interval_cases t <;> simp at hh
   · simp
+  · intro t ht
+    have hq : ({} : JpegSt).haveQuant.getD t false = false := by
+      show (List.replicate 4 false).getD t false = false
+      rw [List.getD_eq_getElem?_getD, List.getElem?_replicate, if_pos ht]
+      rfl
+    rw [byteAt_replicate_zero, hq]
+    simp
+  · intro t ht j hj
+    have hq : (({} : JpegSt).quant.getD t []).getD j 0 = 0 :=
+      quant_getD_zero t j
+    rw [byteAt_replicate_zero, hq]
+
+/-- Equal one-byte slices at `k` imply equal `byteAt` values. -/
+theorem byteAt_of_slice1 {a b : List UInt8} {k : Nat}
+    (h : (a.drop k).take 1 = (b.drop k).take 1) : byteAt a k = byteAt b k := by
+  unfold byteAt
+  have h' : ((a.drop k).take 1).getD 0 0 = ((b.drop k).take 1).getD 0 0 := by rw [h]
+  have h'' : a.getD k 0 = b.getD k 0 := by
+    simpa [getD_drop_take a k 1 0 (by omega), getD_drop_take b k 1 0 (by omega)] using h'
+  exact congrArg UInt8.toNat h''
 
 /-- A patch leaves a slice untouched when their byte ranges are disjoint. -/
 theorem patch_slice_outside (buf bs : List UInt8) (off k n : Nat)
@@ -132,7 +143,7 @@ theorem dri_preserves (blk : List UInt8) (st : JpegSt) (restart : Nat)
       (by rw [h.hlen]; omega) (by simp [encodeLE_length, h.hlen])
       hd1 (Or.inl (by simpa [encodeLE_length] using hk))
   refine ⟨hlenF, h.width32, h.height32, hr16, h.channels8, h.ncomp8, h.sofId8, h.sofQ8,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hw; rw [hout 8 4 (Or.inl (by omega)) (by omega)]; exact h.widthSlice hw
   · intro hh; rw [hout 12 4 (Or.inl (by omega)) (by omega)]; exact h.heightSlice hh
   · intro hr
@@ -149,6 +160,14 @@ theorem dri_preserves (blk : List UInt8) (st : JpegSt) (restart : Nat)
   · rw [sf2_patch_at_u8 (jbrPatch blk 16 (encodeLE 2 restart)) 3322 1
       (by rw [hlen1]; omega) (by omega)]
     simp
+  · intro t ht
+    rw [byteAt_of_slice1 (b := blk) (k := 35 + t)
+      (hout (35 + t) 1 (Or.inr (by omega)) (by omega))]
+    exact h.haveIff t ht
+  · intro t ht j hj
+    rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j)
+      (hout (39 + t * 64 + j) 1 (Or.inr (by omega)) (by omega))]
+    exact h.quantMatch t ht j hj
 
 theorem sfSet_slice_outside (buf : List UInt8) (off k n v : Nat)
     (hoff : off + 1 ≤ buf.length) (h : k + n ≤ off ∨ off + 1 ≤ k) :
@@ -481,7 +500,7 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
   refine ⟨hlenF, by simpa [st'] using hwid32, by simpa [st'] using hhgt32,
     by simpa [st'] using h.restart16, by
       dsimp [st']; by_cases hz : st.channels = 0 <;> simp [hz, hnc8, h.channels8],
-    by simpa [st'] using hnc8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    by simpa [st'] using hnc8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; by_cases hj : j < ncomp
     · have := hid8 j hj
       simpa [st', List.getD_eq_getElem?, hj] using this
@@ -534,5 +553,16 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
   · rw [hfin_after 3322 1 (by omega), hcomps_after 3322 1 (by omega),
       hpro_after 3322 1 (by omega)]
     simpa [st'] using h.haveRestartSlice
+  · intro t ht
+    rw [byteAt_of_slice1 (b := blk) (k := 35 + t) (by
+      rw [hfin_after (35 + t) 1 (by omega), hcomps_after (35 + t) 1 (by omega),
+        hpro_after (35 + t) 1 (by omega)])]
+    simpa [st'] using h.haveIff t ht
+  · intro t ht j hj
+    rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j) (by
+      rw [hfin_after (39 + t * 64 + j) 1 (by omega),
+        hcomps_after (39 + t * 64 + j) 1 (by omega),
+        hpro_after (39 + t * 64 + j) 1 (by omega)])]
+    simpa [st'] using h.quantMatch t ht j hj
 
 end NANO.C.Proofs.StateInv

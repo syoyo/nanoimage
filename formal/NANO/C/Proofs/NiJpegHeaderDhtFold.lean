@@ -178,7 +178,7 @@ theorem dhtSpecGo_segs_info (d : List UInt8) (off sdl p : Nat) (st : JpegSt)
               rwa [getD_set_bool_ne _ _ _ hti] at hget
           have hsegInfo : InfoMatches (dhtSpecSeg blk (d.drop off) seg) st' :=
             dht_seg_preserves_info blk (d.drop off) seg st st' hinfo hidx hok.hcnt256
-              rfl rfl rfl rfl rfl rfl rfl rfl hhuff
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl hhuff
           obtain ⟨stF, blkF, hgo, hblkEq, hinfoF⟩ :=
             ih (seg.p + 17 + seg.count) st' (dhtSpecSeg blk (d.drop off) seg)
               hrest n hn' hsegInfo

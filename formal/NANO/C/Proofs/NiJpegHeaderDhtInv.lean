@@ -330,6 +330,7 @@ theorem dht_seg_preserves_info (blk : List UInt8) (d : List UInt8) (seg : DhtSeg
     (hchannels : st'.channels = st.channels)
     (hids : st'.sofIds = st.sofIds) (hqs : st'.sofQ = st.sofQ)
     (hquant : st'.haveQuant = st.haveQuant)
+    (hquantVals : st'.quant = st.quant)
     (hhuff : ∀ t, t < 8 → st'.haveHuff.getD t false = true →
       t = seg.idx ∨ st.haveHuff.getD t false = true) :
     InfoMatches (dhtSpecSeg blk d seg) st' := by
@@ -353,7 +354,7 @@ theorem dht_seg_preserves_info (blk : List UInt8) (d : List UInt8) (seg : DhtSeg
     exact dhtMid_byteAt_low blk d seg j h.hlen (by omega)
   have hmid : InfoMatches mid st := by
     refine ⟨hmidLen, h.width32, h.height32, h.restart16, h.channels8,
-      h.ncomp8, h.sofId8, h.sofQ8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      h.ncomp8, h.sofId8, h.sofQ8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro hw
       rw [hmidSlice 8 4 (by omega)]
       exact h.widthSlice hw
@@ -387,8 +388,14 @@ theorem dht_seg_preserves_info (blk : List UInt8) (d : List UInt8) (seg : DhtSeg
         intro j hj1 hj2
         exact dhtMid_byteAt_high blk d seg j h.hlen hidx hcount (by omega) (by omega)]
       exact h.haveRestartSlice
+    · intro t ht
+      rw [byteAt_of_slice1 (b := blk) (k := 35 + t) (hmidSlice (35 + t) 1 (by omega))]
+      exact h.haveIff t ht
+    · intro t ht j hj
+      rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j) (hmidSlice (39 + t * 64 + j) 1 (by omega))]
+      exact h.quantMatch t ht j hj
   have hfin := dht_final_preserves_info mid st st' seg.idx hmid hidx
-    hwidth hheight hrestart hhaveRestart hchannels hids hqs hquant hhuff
+    hwidth hheight hrestart hhaveRestart hchannels hids hqs hquant hquantVals hhuff
   simpa [dhtSpecSeg, mid] using hfin
 
 end NANO.C.Proofs

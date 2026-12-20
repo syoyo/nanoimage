@@ -370,6 +370,7 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     (hchannels : st'.channels = st.channels)
     (hids : st'.sofIds = st.sofIds) (hqs : st'.sofQ = st.sofQ)
     (hquant : st'.haveQuant = st.haveQuant)
+    (hquantVals : st'.quant = st.quant)
     (hhuff : ∀ t, t < 8 → st'.haveHuff.getD t false = true →
       t = idx ∨ st.haveHuff.getD t false = true) :
     InfoMatches (dhtFinalBlock blk idx) st' := by
@@ -379,7 +380,7 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     simp [dhtMaxAddr]
     omega
   have hslen : st.sofIds.length < 256 := h.ncomp8
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [dhtFinalBlock, h.hlen]
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
@@ -439,6 +440,16 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
       (Or.inr (by omega))
       (Or.inr (by simp [dhtMaxAddr]; omega))]
     simpa [hhaveRestart] using h.haveRestartSlice
+  · intro t ht
+    rw [byteAt_of_slice1 (b := blk) (k := 35 + t)
+      (dhtSlices_finalBlock_slice_ne blk idx (35 + t) 1 hidx h.hlen
+        (Or.inl (by omega)) (Or.inl (hbFar (35 + t) 1 (by omega))))]
+    simpa [hquant] using h.haveIff t ht
+  · intro t ht j hj
+    rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j)
+      (dhtSlices_finalBlock_slice_ne blk idx (39 + t * 64 + j) 1 hidx h.hlen
+        (Or.inl (by omega)) (Or.inl (hbFar (39 + t * 64 + j) 1 (by omega))))]
+    simpa [hquantVals] using h.quantMatch t ht j hj
 
 theorem dht_final_preserves_info_single (blk : List UInt8) (st : JpegSt) (idx : Nat)
     (h : InfoMatches blk st) (hidx : idx < 8) :
@@ -446,7 +457,7 @@ theorem dht_final_preserves_info_single (blk : List UInt8) (st : JpegSt) (idx : 
       ({ st with haveHuff := st.haveHuff.set idx true } : JpegSt) := by
   refine dht_final_preserves_info blk st
     ({ st with haveHuff := st.haveHuff.set idx true } : JpegSt)
-    idx h hidx rfl rfl rfl rfl rfl rfl rfl rfl ?_
+    idx h hidx rfl rfl rfl rfl rfl rfl rfl rfl rfl ?_
   intro t ht hht
   by_cases hti : t = idx
   · exact Or.inl hti

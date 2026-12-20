@@ -214,11 +214,12 @@ theorem sos_preserves_info (blk : List UInt8) (scanOff nscan : Nat)
     (hrestart : st'.restart = st.restart) (hhaveRestart : st'.haveRestart = st.haveRestart)
     (hchannels : st'.channels = nscan)
     (hids : st'.sofIds = st.sofIds) (hqs : st'.sofQ = st.sofQ)
-    (hquant : st'.haveQuant = st.haveQuant) (hhuff : st'.haveHuff = st.haveHuff) :
+    (hquant : st'.haveQuant = st.haveQuant) (hquantVals : st'.quant = st.quant)
+    (hhuff : st'.haveHuff = st.haveHuff) :
     InfoMatches (sosFinalBlock blk scanOff nscan sofIdx sel) st' := by
   have hlenF := sosFinalBlock_length blk scanOff nscan sofIdx sel h.hlen hnscan3
   have hb18 := sosFinalBlock_byteAt_18 blk scanOff nscan sofIdx sel h.hlen hnscan3 hnscan8
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
   · simpa [hrestart] using h.restart16
@@ -270,5 +271,15 @@ theorem sos_preserves_info (blk : List UInt8) (scanOff nscan : Nat)
   · rw [sosFinalBlock_slice blk scanOff nscan sofIdx sel h.hlen hnscan3 3322 1
       (by omega) (Or.inr (by omega)) (Or.inr (by omega))]
     simpa [hhaveRestart] using h.haveRestartSlice
+  · intro t ht
+    rw [byteAt_of_slice1 (b := blk) (k := 35 + t)
+      (sosFinalBlock_slice blk scanOff nscan sofIdx sel h.hlen hnscan3 (35 + t) 1
+        (by omega) (Or.inl (by omega)) (Or.inr (by omega)))]
+    simpa [hquant] using h.haveIff t ht
+  · intro t ht j hj
+    rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j)
+      (sosFinalBlock_slice blk scanOff nscan sofIdx sel h.hlen hnscan3 (39 + t * 64 + j) 1
+        (by omega) (Or.inl (by omega)) (Or.inr (by omega)))]
+    simpa [hquantVals] using h.quantMatch t ht j hj
 
 end NANO.C.Proofs

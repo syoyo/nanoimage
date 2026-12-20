@@ -20,6 +20,7 @@ import NANO.C.Proofs.NiJpegHeaderDqt
 import NANO.C.Proofs.NiJpegHeaderSofFull
 import NANO.C.Proofs.NiJpegHeaderSofTop2
 import NANO.C.Proofs.NiJpegHeaderStateInv
+import NANO.C.Proofs.NiJpegHeaderSuccess
 import NANO.C.Mono
 
 set_option linter.unusedVariables false
@@ -611,6 +612,7 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     (h : InfoMatches blk st)
     (hhaveLen : 4 ≤ st.haveQuant.length) (hquantLen : 4 ≤ st.quant.length)
     (hcomp3 : st.sofIds.length ≤ 3)
+    (hhaveIff : dsHaveIff blk st) (hquantMatch : dsQuantMatch blk st)
     (hres : dqtRunFrom d sdl off st blk 0 = (.ok stF, blkF)) :
     InfoMatches blkF stF := by
   have hlen : 295 ≤ blk.length := by rw [h.hlen]; omega
@@ -635,7 +637,7 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     have hs := ds_dqtRunFrom_slice_outside d sdl off 0 st blk k n hlen hkn hdis
     rw [hres] at hs
     exact hs
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hw] using h.width32
   · simpa [hh] using h.height32
   · simpa [hr] using h.restart16
@@ -679,6 +681,12 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     simpa [hhf] using h.haveHuffSlice t ht (by simpa [← hhf] using hht)
   · rw [hslice 3322 1 (by omega) (Or.inr (by omega))]
     simpa [hhr] using h.haveRestartSlice
+  · intro t ht
+    simpa [hres] using
+      ds_dqtRunFrom_iff d sdl off 0 st blk hlen hhaveLen hhaveIff stF hres1 t ht
+  · intro t ht j hj
+    simpa [hres] using
+      ds_dqtRunFrom_quant d sdl off 0 st blk hlen hquantLen hquantMatch stF hres1 t ht j hj
 
 abbrev dqU8 : IntTy := ⟨8, false⟩
 abbrev dqU32 : IntTy := ⟨32, false⟩
