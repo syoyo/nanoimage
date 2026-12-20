@@ -1050,10 +1050,10 @@ theorem loop2_exact
         ExS Gen.prog sDc loop2Step .normal sAfter ∧ Inv (kk + 1) sAfter) :
     ∃ sFinal : State, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop2 .normal sFinal ∧
       Inv bound sFinal := by
-  have hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+  have hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 27 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop2Body) (boolVal (decide (kk < bound))) := by
-    intro s' kk hkkle hlkk
+    intro s' kk hkkle _hInv hlkk
     exact loop2_cond_of_invariant s' kk bound
       (lt_of_le_of_lt hkkle hbound) hbound hlkk (hLoc36State s' kk hkkle hlkk)
   refine exs_loop_u8_exact Gen.ni_jpeg_decode_into_loop2 loop2Body loop2Step
@@ -1064,7 +1064,7 @@ theorem loop2_exact
     loop2Then_of_block_with c hc256 (dcStmtOfNat c) (dcCongrOfNat c hcCcases)
       s' sDc hl21 hBlock
   have hcE : EvE Gen.prog s' (loopCondOf loop2Body) (boolVal true) := by
-    have := hcond s' kk (by omega) (hLoc27 kk s' hInvkk)
+    have := hcond s' kk (by omega) hInvkk (hLoc27 kk s' hInvkk)
     simpa [decide_eq_true hklt] using this
   have hBody : ExS Gen.prog s' loop2Body .normal sDc := by
     rw [loop2Body_shape]

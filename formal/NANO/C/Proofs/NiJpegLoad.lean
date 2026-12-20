@@ -141,10 +141,7 @@ theorem jpegDecodeOkExs_of_final (m : Mem) (ro : Bool) (hro : ro = false)
     (hMem0 :
       m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) =
       memAt 0)
-    (hLoc18State : ∀ (s' : State) (kk : Nat),
-      kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
-      s'.locals 20 = some (.int ⟨64, false⟩ kk) →
-      s'.locals 18 = some (.int ⟨64, false⟩
+    (hLoc18At : ∀ kk, localsAt kk 18 = some (.int ⟨64, false⟩
         ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
     (hmemFinal :
       memAt ((st.height + st.maxV * 8 - 1) / (st.maxV * 8)) op =
@@ -155,10 +152,8 @@ theorem jpegDecodeOkExs_of_final (m : Mem) (ro : Bool) (hro : ro = false)
       ∃ d : BlockBundle s c bi bound, True)
     (hMcuData : ∀ (s : State) (c nscan' : Nat),
       Nonempty (McuInv s c nscan') → ∃ d : McuBundle s c nscan', True)
-    (hScanAll3 : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ nscan))
     (hcond3 : ∀ (s' : State) (kk : Nat), kk ≤ nscan →
+      Nonempty (McuInv s' kk nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -167,20 +162,25 @@ theorem jpegDecodeOkExs_of_final (m : Mem) (ro : Bool) (hro : ro = false)
     (hSampleData : ∀ (nscan' : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan')
     (hcond4 : ∀ (s' : State) (cc nscan' : Nat), cc ≤ nscan' →
+      (∃ h : SampleInv s' cc, h.nscan = nscan') →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan'))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW)
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW))))
     (hRowData : ∀ (s : State) (yy : Nat), Nonempty (RowData s yy) →
       ∃ d : RowBundle s yy, d.inv.mcuW = mcuW ∧ d.inv.mcuH = mcuH)
     (hcond6 : ∀ (s' : State) (kk : Nat), kk ≤ mcuH →
+      (∃ r : RowData s' kk, r.mcuW = mcuW ∧ r.mcuH = mcuH) →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < mcuH))))
     (hcond7 : ∀ (s' : State) (kk : Nat),
       kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
+      (∃ c : ColData s' kk,
+        c.mcuX = (st.height + st.maxV * 8 - 1) / (st.maxV * 8)) →
       s'.locals 19 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop7Body)
         (boolVal (decide (kk < (st.height + st.maxV * 8 - 1) / (st.maxV * 8)))))
@@ -193,7 +193,8 @@ theorem jpegDecodeOkExs_of_final (m : Mem) (ro : Bool) (hro : ro = false)
         h.postLocals = localsAt (kk + 1) ∧ h.postMem = memAt (kk + 1) ∧ h.postRo = ro ∧
         h.nextLocals = localsAt (kk + 1) ∧ h.nextMem = memAt (kk + 1) ∧
         h.nextRo = ro)
-    (hColData : ∀ (s' : State) (bxCol kk : Nat), ∃ d : ColBundle s' bxCol,
+    (hColData : ∀ (s' : State) (bxCol kk : Nat), Nonempty (ColData s' bxCol) →
+      ∃ d : ColBundle s' bxCol,
       d.inv.mcuX = (st.height + st.maxV * 8 - 1) / (st.maxV * 8) ∧
       d.inv.nscan = nscan ∧ d.inv.mcuW = mcuW ∧ d.inv.mcuH = mcuH ∧
       d.inv.row = kk ∧ d.inv.postLocals = localsAt (kk + 1) ∧
@@ -206,7 +207,7 @@ theorem jpegDecodeOkExs_of_final (m : Mem) (ro : Bool) (hro : ro = false)
     hinfo hlenInfo hso hw hh hch hres hhr hmh hmv hso64 hso32 hsoLe hw32 hh32 hch8
     hres16 hmh8 hmv8 hmhPos hmvPos hstride0 hheight64 hcap hrestart hbytes hsoBytes hbr
     hbrneIp hbrneB hbd32 hsz64 hcap64 hmcuY64 localsAt memAt hLocAt hLoc0 hMem0
-    hLoc18State hmemFinal nscan mcuW mcuH hBlockData hMcuData hScanAll3 hcond3
+    hLoc18At hmemFinal nscan mcuW mcuH hBlockData hMcuData hcond3
     hSampleData hcond4 hPixelData hcond5 hRowData hcond6 hcond7 hColInv hColData
 
 /-! ### The composed load -/

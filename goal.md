@@ -1,4 +1,4 @@
-# Goal: finish the remaining nanoimage Lean milestones (M2, M3, M7, M9)
+# Goal: finish the remaining nanoimage Lean milestones (M3, M7, M9)
 
 Continue the formal verification of the nanoimage loading path in
 `~/work/nanoimage`. Work from the filesystem and `formal/tools/top_theorems.txt`,
@@ -17,108 +17,159 @@ not from old summaries. Run `git status` and `make verify` first.
   `formal/tools/top_theorems.txt`; update `formal/VERIFICATION.md` and
   `resume.md`.
 
-## Current state (manifest 78 theorems)
+## Current state (manifest 80 theorems)
 
-- PNG: M4/M5 complete (`ni_png_header_exs`, `ni_png_header_ok_exs`,
-  `ni_png_decode_raw_into_exs`, `ni_png_load_exs`). Do not redo.
-- GIF: M6 header complete (`ni_gif_header_ok_exs`).
-- JPEG: IDCT, bit reader, Huffman, header error branches, decode loop stack
-  and composed decode/load exist but are conditional. M2 groundwork landed:
-  - `NiJpegHeaderInfo.lean`: `InfoMatches` now also carries
-    `haveIff : byteAt blk (35+t) = 1 ↔ st.haveQuant.getD t false = true` and
-    `quantMatch : byteAt blk (39+t*64+j) = (st.quant.getD t []).getD j 0`.
-  - `NiJpegDhtExtract.lean`: `dhtSegs_of_ok` extracts `dhtSegsGood` segments
-    from a successful `jpegDHT` (needs the `dhtBuildValid` well-formedness
-    hypothesis, which the spec does not check).
-  - `NiJpegHeaderLoopEq.lean`: `jpegHeaderLoop_succ` unfolding lemma.
-  - `NiJpegSegMarker.lean`: per-marker extraction of the spec state from a
-    successful `jpegSeg` (DQT, DHT, DRI, SOF0, skip markers).
+Verified baseline at `35527f7`: `make verify` green, cdiff 8100 cases
+0 mismatches, manifest 80 audited theorems
+(`grep -c '^NANO' formal/tools/top_theorems.txt`; re-check this and
+`make lean-audit` after each milestone), axioms ⊆
+`{propext, Classical.choice, Quot.sound}`, clean tree.
 
-## M2 — JPEG header success branch (complete)
+- **M2 (JPEG header success) — complete.** `SuccessFull.jpegHeaderOkExs_of_spec`
+  and `_zero`; `NiJpegLoadHeader.lean` discharges the header side of
+  `ni_jpeg_load_exs`.
+- **M4/M5 (PNG header, raw decode, load) — complete.**
+- **M6 (GIF header success) — complete** (`ni_gif_header_ok_exs`).
+- **M8 (BMP palette-index failure) — complete.** The direct 24/32-bit BMP
+  path and the BMP error branches stay outside these milestones.
+- **M3 (JPEG decode instantiation), M7 (GIF LZW decode + load), M9 (audit
+  coverage and docs) — open.**
 
-Landed `SuccessFull.jpegHeaderOkExs_of_spec` / `jpegHeaderOkExs_of_spec_zero` via the skip-aware trace and SOS/DHT/DQT/SOF spec-step modules.
+Already present for the open milestones:
 
-Goal: `jpegHeaderOkExs_of_spec`, i.e. from `jpegHeader size d = .ok hdr`
-derive a `WalkTraceSuccessG` and then
-`∃ s' blkF, ExS Gen.prog entry Gen.ni_jpeg_header.body (.ret 0) s' ∧
- s'.mem = m.upd ip blkF ∧ InfoMatches blkF stF`.
-
-Suggested approach (avoid the earlier import cycle):
-1. In a new downstream file `NiJpegHeaderTrace.lean` (imports
-   `NiJpegHeaderSuccessFull`, `NiJpegHeaderStateInv`, `NiJpegSegMarker`,
-   `NiJpegDhtExtract`, `NiJpegHeaderLoopEq`), define
-   `WalkSegI` = `WalkSegG` plus `hinfoF : InfoMatches w.blkF st'`, and
-   `WalkSosI` likewise, with erasure functions to the existing structures.
-2. Define `WalkTraceInfo` mirroring `WalkTraceSuccessG`; prove erasure to
-   `WalkTraceSuccessG` and a pure `InfoMatches`-threading lemma (no `ExS`).
-3. Build the trace by recursion on `jpegHeaderLoop` fuel using
-   `SpecOk.loop_step`. For each marker use the corresponding
-   `*_segment_ok` plus:
-   - `StateInv.dri_preserves`,
-   - `StateInv.sof_preserves` (via `jpegSeg_sof_ok`),
-   - `StateInv.dhtSpecApply_preserves_info` (via `jpegSeg_dht_ok` +
-     `dhtSegs_of_ok`),
-   - DQT: `DqtStrong.dqt_preserves_info`; the block is
-     `(dqtRunFrom … 0).2` (use `DqtStrong.ni_jpeg_header_dqt_exs_strong`,
-     which needs only `InfoMatches`' new `haveIff`/`quantMatch`).
-4. SOS step: instantiate `SuccessFull.ni_jpeg_header_sos_success_exs` (or
-   `sos_success_full_exs`) from `InfoMatches` at the SOS state; the
-   `WalkSosG` conclusion is `InfoMatches (sosFinalBlock …) stF` via
-   `StateInv.sos_preserves_info`.
-5. Final lift through `ni_jpeg_header_exs_ok_of_trace` (extend it with the
-   `InfoMatches` conclusion if needed), then register
-   `NANO.C.Proofs.SuccessFull.jpegHeaderOkExs_of_spec` (or a better name).
-
-Extra hypotheses that are legitimately needed: `InfoMatches blk ({} : JpegSt)`
-for the entry block (satisfied by `infoMatches_zero` for a zeroed block), and
-a DHT well-formedness hypothesis such as
-`∀ segs, dhtSegsGood d off sdl 0 segs → ∀ seg ∈ segs, dhtBuildValid seg.bits 16 1 0 0`.
+- `formal/NANO/GifLzw.lean` (commits `710f02b`, `e7c0d17`) defines `GifLzwSt`,
+  `gifReadCode`, `gifWalk`, `gifLzwLoop`, `gifLzw`, `gifDecode`, `gifPixels`;
+  `formal/CDiff.lean` already has `gif_header` and `gif_decode` arms, and
+  `formal/tools/cdiff.py` calls both. M7 therefore starts at proof
+  refinement, not spec authoring.
+- JPEG decode loop stack lives in `NiJpegDecodeExactLoops.lean` /
+  `NiJpegDecodeFinal.lean`, but the bundle/provider interface still has
+  unreachable universal quantifiers and `InfoMatches` lacks the SOF/SOS/Huffman
+  fields the decoder needs (see M3-A/B below).
 
 ## M3 — JPEG decode instantiation
 
-Goal: close the bundle hypotheses of `Final.ni_jpeg_decode_into_exs`
-(`BlockBundle`, `McuBundle`, `SampleBundle`, `PixelBundle`, `RowBundle`,
-`ColBundle`, the `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`).
+**Scope:** success refinement takes
+`hDec : jpegDecodeInto st sz d outCap = .ok outBlk`; JPEG decode error
+branches (codes 10–17) are not part of M3.
 
-Note (discovered): several `McuBundle`/`SampleBundle`/`PixelBundle`/
-`RowBundle`/`ColBundle` `hnext` fields and top-level `hColData`/`hScanAll3`/
-`hcond*` hypotheses quantify over arbitrary states (no reachability invariant)
-and are not inhabitable as stated; the bundle interface needs a
-post-state/invariant-conditioned refactor first.
-
-- Start from `NiJpegDecodeFinal.lean` and the constructors in
-  `NiJpegDecodeAc*.lean`, `NiJpegDecodeMcu.lean`, `NiJpegDecodeLoop*.lean`,
-  `NiJpegDecodeRowExact.lean`.
-- Produce each bundle from concrete input data: the entropy byte slice
-  `(d.drop st.scanOffset)` and the spec's Huffman tables, using
-  `ni_jpeg_decode_huffman_exs` / `ni_jpeg_br_get_bits_exs`.
-- Assemble `localsAt`/`memAt` from the decode prologue
-  (`NiJpegDecodeEntry.lean`) and the known spec fields.
-- Register the unconditioned `ni_jpeg_decode_into_exs` in the manifest and
-  update the load theorem to stop taking `JpegDecodeOkExs` as a hypothesis.
+- [ ] **M3-A — interface repair.** Make the invariant/provider interface
+  inhabitable.
+  1. `Logic.lean`: add `EvE.unique` and `ExS.unique` (fuel max), no new axioms.
+  2. `NiJpegDecodeExactLoops.lean`: change the `hcond` argument of
+     `loop3_exact` .. `loop8_exact` and `ni_jpeg_decode_mcu_exact` to take
+     `Inv kk s'` plus the counter-local fact; pass `hInvkk`/`hInv` at internal
+     calls; update all callers (`NiJpegDecodeFinal.lean`,
+     `NiJpegDecodeTop4.lean`, `NiJpegDecodeTop6.lean`,
+     `NiJpegDecodeLoop7Final.lean`, and any other hits).
+  3. `NiJpegDecodeFinal.lean`: replace the bundle post-state fields by
+     result-conditioned ones (`BlockBundle.hnext` takes the `ExS` of
+     `jpegBlockBodyWith ...`, `McuBundle.hnext` takes the `ExS` of
+     `mcuCompBody`, `SampleBundle.hnext` takes the `ExS` of `loop4Body`,
+     `PixelBundle.hnext` takes `loop5Body` + `loop5Step`, `RowBundle.hnext`
+     takes `loop6Body` + `loop6Step`, `ColBundle.hnext` takes `loop7Then` +
+     `loop7Step` with the nine field equalities). Update the
+     `*_step_from_bundle` lemmas to pass the actual `ExS` premise.
+  4. Delete `hScanAll3`; condition the top-level facts: `hcond3` carries
+     `Nonempty (McuInv s' kk nscan)`, `hcond4` carries
+     `∃ h : SampleInv s' cc, h.nscan = nscan'`, `hcond5` carries
+     `∃ d : PixelData s' kk, d.mcuW = mcuW`, `hcond6` carries
+     `∃ r : RowData s' kk, r.mcuW = mcuW ∧ r.mcuH = mcuH`, `hcond7` carries
+     `∃ c : ColData s' kk, c.mcuX = (st.height + st.maxV*8 - 1) / (st.maxV*8)`.
+     `hColData` becomes `∀ s' bxCol kk, Nonempty (ColData s' kk) → ...`
+     (pass `Nonempty.intro hInv'` at the call site). Replace `hLoc18State` by
+     `hLoc18At : ∀ kk, localsAt kk 18 = some (.int ⟨64,false⟩ mcuY)`; update
+     `NiJpegDecodeTop6.lean` and the `hcond8` proof accordingly. Update
+     `NiJpegLoad.lean` and `NiJpegLoadHeader.lean` wherever they mirror the
+     changed `Final` parameter list.
+- [ ] **M3-B — `InfoMatches` extension.** Extend `InfoMatches blk st`
+  (`NiJpegHeaderInfo.lean`) with the decode-ready fields: `maxHSlice`/
+  `maxVSlice` (offsets 20/21, `encodeLE 1 st.maxH`/`st.maxV`; `maxH8`/
+  `maxV8` bounds), `sofHSlice`/`sofVSlice` (offsets `26+j`/`29+j` for
+  `j < st.sofIds.length`), `sofHLength`/`sofVLength`, `sofHBound`/`sofVBound`,
+  `nscanSlice` (offset 3312), `nscanEq` (`st.nscan = st.scanComp.length ≤ 3`),
+  `scanCompSlice` (`3313+c`), `scanDcSlice` (`3316+c`), `scanAcSlice`
+  (`3319+c`) for `c < st.nscan`, with bounds `< 256`, `< 16`, `< 16`; and a
+  nested `HuffTablesMatch blk st` with per-table `minSlice`/`maxSlice`/
+  `ptrSlice`/`valsByte`/`valsByteLt` at the offsets in
+  `NiJpegHeaderDhtMinMax.lean`, `NiJpegDhtSlices.lean`, `NiJpegHuffman.lean`.
+  Prove preservation by extending the existing segment lemmas
+  (`infoMatches_zero`, DQT/DRI/SOF/skip/DHT/SOS). Add
+  `NiJpegHeaderHuffBridge.lean` with `huffInfoHyp_of_matches`,
+  `quantLoad_of_matches`, `infoLoad_of_matches`. Build
+  `NANO.C.Proofs.NiJpegLoadHeader`.
+- [ ] **M3-C — AC/block refinement.**
+  1. Extract `jpegAcLoop` in `formal/NANO/Jpeg.lean` (EOB, ZRL, normal,
+     error 15/16/17) and prove the refactor by `rfl`; `make lean-diff` must
+     stay at 0 mismatches with the same case count.
+  2. Add `NiJpegAcSpec.lean`: `jpegAcLoop_zero`/`_succ`, `jpegAcLoop_ok_inv`
+     and `.error e` inversion (`e ∈ {15,16,17}`), `jpegBlockWordsBytes` and
+     its length/`getD`/patch lemmas.
+  3. Add `NiJpegAcRefine.lean`: `AcDoneInv`, the EOB/ZRL/huff-fail/invalid/
+     getBits-fail branch lemmas, reuse `ac_step_from_data` for normal symbols,
+     prove `ni_jpeg_decode_ac_loop_spec` by induction on the `jpegAcLoop`
+     fuel.
+  4. Add `NiJpegBlockRefine.lean`: `jpeg_block_body_spec` via DC step,
+     `ni_jpeg_decode_ac_loop_spec`, and `ni_jpeg_idct_block_exs`.
+- [ ] **M3-D — outer decode refinement and load cutover.**
+  1. Add `NiJpegMcuRefine.lean`: `JpegRowInv`, `JpegPixelInv`,
+     `JpegSampleInv`, `JpegBlockLoopInv` and concrete per-iteration proofs
+     for loops 3/4/5/6/7; `jpegMCU_ok_inv` spec split lemma.
+  2. Add `NiJpegDecodeSpec.lean`: `JpegDecodeInv kk s` for loop 8,
+     `jpegDecodeInto_ok_inv`, start from
+     `ni_jpeg_decode_into_prologue_nobx_left_exs`, close the concrete top
+     `NANO.C.Proofs.Final.ni_jpeg_decode_into_exs` with `hDec`/`hinfoF` and
+     no bundle/provider hypotheses.
+  3. Cut over `NiJpegLoad.lean` and `NiJpegLoadHeader.lean`: replace
+     `JpegDecodeOkExs` by `hDec : jpegDecodeInto st size d outCap = .ok outBlk`
+     and `hinfoF`; derive `jpegDecodeBytes = outBlk`; the final
+     `ni_jpeg_load_exs_of_spec` has no `JpegDecodeOkExs`, `BlockBundle`,
+     `BlockInv`, `McuInv`, `SampleInv`, `PixelData`, `RowData`, `ColData`,
+     `hcond*`, `hScanAll3`, `localsAt` or `memAt` parameters. Delete the old
+     bundle structures and `*_from_bundle` lemmas. Build
+     `NiJpegDecodeFinal`, `NiJpegLoad`, `NiJpegLoadHeader`; `make lean-diff`
+     0 mismatches.
 
 ## M7 — GIF LZW decode + load
 
-Goal: `ni_gif_decode_into` and the composed `ni_gif_load`.
-
-- The GIF spec (`formal/NANO/Gif.lean`) currently has `gifPixels` but no LZW
-  expansion. First add a spec `gifLzw` (clear/end codes, code-size growth,
-  dictionary prefix/suffix, LIFO output stack) mirroring
-  `src/nanoimage_gif_core.c:159-313`, and prove
-  `gifDecode = gifPixels ∘ gifLzw`-style composition.
-- Prove the generated `ni_gif_decode_into_loop{0,1,2,3,4}` refinements
-  (bit reader, stack push/pop, emit/interlace, dictionary update).
-- Add the core sub-block collector if desired so `gifDecode` is
-  spec-complete; then compose the load shell.
-- Register the top theorems and update docs.
+- [ ] **M7-A — spec bridges and `gifDecodeInto`.**
+  Define `gifDecodeInto` (mcs range → 18, capacity → 21, then
+  `gifLzw`/`gifPixels`), `gifReadCode` equations and C `loop0` correspondence,
+  `gifWalk` equations and the dictionary-chain index invariant, `gifLzwLoop`
+  branch lemmas (clear/end/invalid/stack/dict/output/growth), and
+  `gifCollectSubblocks` equation lemmas.
+- [ ] **M7-B — `ni_gif_decode_into` refinement.**
+  Add `NiGifDecodeDefs.lean` (bodies via `rfl`), `GifDecodeInv`, and loop
+  refinements for loops 0–4 plus the top `ni_gif_decode_into_exs` (mirror
+  `NiGifHeaderDesc.lean`/`NiGifHeaderOk.lean` style). Split into
+  `NiGifDecodeLoops.lean`/`NiGifDecodeTop.lean` if kernel recursion hits.
+- [ ] **M7-C — GIF load tail.**
+  Add `NiGifLoad.lean`: `GifHeaderOkExs`, the header→decode→metadata tail with
+  `GifCollectOkExs` as the collector oracle boundary, `ni_gif_load_exs` and
+  its error companion. Do not add `ni_collect_gif_subblocks` to `c2lean.py`.
 
 ## M9 — final audit coverage and docs
 
-After M2/M3/M7 land (or as they land):
-- Add every remaining top theorem (JPEG decode/load, GIF decode/load) to
-  `Audit.lean` + `top_theorems.txt`.
-- Add targeted cdiff cases for the newly proven arms; keep 0 mismatches.
-- Update `formal/VERIFICATION.md`, `resume.md` and the milestone checklist.
+- [ ] Register `ni_gif_decode_into_exs`, `ni_gif_load_exs`, and the new GIF spec
+  top lemmas in `Audit.lean` + `top_theorems.txt`; keep the strengthened JPEG
+  tops under their existing names. Register only user-facing top theorems.
+- [ ] Extend `formal/tools/cdiff.py` with deterministic GIF decode cases
+  (1x1, 2x2, interlaced, transparent, growth, truncated→12, early end→13,
+  invalid→14, stack/dict→15/16, palette overflow→17) and deterministic JPEG
+  decode cases (EOB-only, ZRL+EOB, truncated entropy) using a minimal Python
+  JPEG builder; keep the existing fixtures.
+- [ ] Update `formal/VERIFICATION.md`, `resume.md`, `goal.md` with exact
+  theorem names, scope boundaries, manifest count and verification output.
+- [ ] Run `make verify` (`test`, `c2lean --check`, `cdiff` 0 mismatches,
+  `lean-audit` clean, axioms ⊆ `{propext, Classical.choice, Quot.sound}`) and
+  `python3 formal/tools/gate.py --static`.
+
+## Completed milestone log
+
+- **M2 — JPEG header success branch (complete).** `SuccessFull.jpegHeaderOkExs_of_spec`
+  / `_zero` and `NiJpegLoadHeader.lean` discharge the header hypothesis of the
+  JPEG load. Current work plans are the M3-A/B/C/D, M7-A/B/C and M9 checklists
+  above.
 
 ## Verification commands
 
@@ -134,41 +185,3 @@ make verify           # all of the above
 Resource notes: host has ~28 GB RAM; use serialized Lake builds (the toolchain
 `lean` wrapper with `flock /tmp/opencode/lean.lock`) and
 `/tmp/opencode/limit_run.sh <cpus> <mem_kb> <cmd>` when resource-limited.
-
-## Progress log (latest)
-
-M2 COMPLETE (all `sorry`-free, `make verify` green, manifest 78):
-`SuccessFull.jpegHeaderOkExs_of_spec` (+ zero-entry corollary) proves header
-success from `jpegHeader size d = .ok hdr` with an `ExS` run of
-`ni_jpeg_header` and `InfoMatches` on the final block.  New modules:
-`NiJpegLoopMark`, `NiJpegSofData`, `NiJpegSosGoC`, `NiJpegSosData`,
-`NiJpegSosCall`, `NiJpegTraceStep{Sos,Seg,Sof}`, `NiJpegHeaderTraceSkip`,
-`NiJpegHeaderTraceLift`, `NiJpegHeaderTraceBuild`, `NiJpegHeaderOk`.
-`NiJpegLoadHeader` discharges the header hypothesis of `ni_jpeg_load_exs`
-(leaving only the conditional decode side).
-
-Earlier M2 interface work committed (all `sorry`-free, gate green):
-
-- `5b0a780` InfoMatches + have-quant/quant agreement, all preservation layers.
-- `91e314e` DHT segment-list extraction (`dhtSegs_of_ok`).
-- `234e13d`, `73ef7f6` per-marker `jpegSeg` spec-state extraction.
-- `9484a5a` `WalkTraceInfo` infrastructure (erasure + invariant threading).
-- `d93bef8`, `12a8bd4`, `523da79`, `4408476`, `95061d3` `WalkSegI`
-  constructors (DRI, skip, DQT, DHT, SOF).
-- `6f95687` `WalkSosI` bridge.
-- `2692059`, `2ec3e62`, `a3504cf`, `643cf48`, `38d24fe`, `14c2d0d`,
-  `7a1cb1e`, `e8788fc`, `516ec70` SOS spec/data facts
-  (`jpegSOS_fields`, length gates, scan tail, component list, findIdx?).
-
-Remaining M2 sub-problems (in order):
-
-1. Apply `sos_success_full_exs` with the facts above to obtain the SOS
-   callee body, final-block characterization and `SosPost`; feed them to
-   `sos_segment_ok_info`.
-2. Induct over `jpegHeaderLoop` using `SpecOk.loop_step` and the
-   `WalkSegI`/`WalkSosI` constructors to build `WalkTraceInfo`.
-3. Erase to `WalkTraceSuccessG`, lift with `walk_body_success_exs_from`
-   and `ni_jpeg_header_exs_ok_of_trace`; register `jpegHeaderOkExs_of_spec`.
-
-Then M3 (JPEG decode bundles), M7 (GIF LZW spec + decode/load) and the final
-M9 coverage/docs.

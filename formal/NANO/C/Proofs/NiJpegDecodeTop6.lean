@@ -214,11 +214,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
       m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) =
       memAt 0)
     -- Well-formedness: local 18 keeps the MCU-row count at every loop-8 visit.
-    (hLoc18State : ∀ (s' : State) (kk : Nat),
-      kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
-      s'.locals 20 = some (.int ⟨64, false⟩ kk) →
-      s'.locals 18 = some (.int ⟨64, false⟩
-        ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
+    (hLoc18At : ∀ kk, localsAt kk 18 = some (.int ⟨64, false⟩
+      ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
     -- Exact inner loop stack: one MCU-column loop 7 run, starting after
     -- local 19 has been reset to zero, lands at the next row's invariant with
     -- local 20 still holding the old row index.  This per-row witness is the
@@ -267,11 +264,13 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     exact ExS.set (EvE.cast (EvE.const _) hCast0_64)
   -- The loop-8 condition: local 20 is `kk`, local 18 is the row count.
   have hcond8 : ∀ (s' : State) (kk : Nat), kk ≤ mcuY →
+      DecodeLoopPost (localsAt kk) (memAt kk) ro s' →
       s'.locals 20 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop8Body) (boolVal (decide (kk < mcuY))) := by
-    intro s' kk hkkle hl20
+    intro s' kk hkkle hs' hl20
     have hl18 : s'.locals 18 = some (.int ⟨64, false⟩ mcuY) := by
-      simpa [mcuY] using hLoc18State s' kk (by simpa [mcuY] using hkkle) hl20
+      rw [hs'.localsEq]
+      simpa [mcuY] using hLoc18At kk
     exact loop8_cond_of_invariant s' kk mcuY hl20 hl18
   -- One loop-8 step: reset local 19, run loop 7 exactly, then increment 20.
   have hstep8 : ∀ (s' : State) (kk : Nat),
@@ -327,8 +326,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     · intro kk s' hs'
       rw [hs'.localsEq]
       exact hLocAt kk
-    · intro s' kk hkkle hlkk
-      exact hcond8 s' kk (by simpa [mcuY] using hkkle) hlkk
+    · intro s' kk hkkle hs' hlkk
+      exact hcond8 s' kk (by simpa [mcuY] using hkkle) hs' hlkk
     · intro s' kk hklt hs'
       exact hstep8 s' kk (by simpa [mcuY] using hklt) hs'
   obtain ⟨sFinal, hLoop8Ex, hPost⟩ := hLoop8

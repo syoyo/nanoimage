@@ -105,7 +105,7 @@ theorem exs_loop_u64_exact_fuel (loopStmt : Stmt) (body step : Stmt)
       s'.locals id = some (.int ⟨64, false⟩ kk))
     (s : State) (k d bound : Nat)
     (hinv : Inv k s) (hk : k + d = bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals id = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -119,7 +119,7 @@ theorem exs_loop_u64_exact_fuel (loopStmt : Stmt) (body step : Stmt)
       · subst d
         have hkbound : k = bound := by omega
         subst k
-        have hc := hcond s bound (by omega) (hLoc bound s hinv)
+        have hc := hcond s bound (by omega) hinv (hLoc bound s hinv)
         have hc' : EvE Gen.prog s (loopCondOf body) (boolVal false) := by
           simpa using hc
         have hbrk : ExS Gen.prog s body .brk s := by
@@ -153,7 +153,7 @@ theorem exs_loop_u64_exact (loopStmt : Stmt) (body step : Stmt)
       s'.locals id = some (.int ⟨64, false⟩ kk))
     (s : State) (k bound : Nat)
     (hinv : Inv k s) (hle : k ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals id = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -176,7 +176,7 @@ theorem exs_loop_u8_exact_fuel (loopStmt : Stmt) (body step : Stmt)
       s'.locals id = some (.int ⟨8, false⟩ kk))
     (s : State) (k d bound : Nat)
     (hinv : Inv k s) (hk : k + d = bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals id = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -190,7 +190,7 @@ theorem exs_loop_u8_exact_fuel (loopStmt : Stmt) (body step : Stmt)
       · subst d
         have hkbound : k = bound := by omega
         subst k
-        have hc := hcond s bound (by omega) (hLoc bound s hinv)
+        have hc := hcond s bound (by omega) hinv (hLoc bound s hinv)
         have hc' : EvE Gen.prog s (loopCondOf body) (boolVal false) := by
           simpa using hc
         have hbrk : ExS Gen.prog s body .brk s := by
@@ -223,7 +223,7 @@ theorem exs_loop_u8_exact (loopStmt : Stmt) (body step : Stmt)
       s'.locals id = some (.int ⟨8, false⟩ kk))
     (s : State) (k bound : Nat)
     (hinv : Inv k s) (hle : k ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals id = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -363,7 +363,7 @@ theorem loop8_exact
       s'.locals 20 = some (.int ⟨64, false⟩ kk))
     (s : State) (byRow bound : Nat)
     (hinv : Inv byRow s) (hle : byRow ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 20 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop8Body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -376,7 +376,7 @@ theorem loop8_exact
     loop8_body_eq loop8Body_shape Inv 20 hLoc s byRow bound hinv hle hcond ?_
   intro s' kk hklt hInvkk
   obtain ⟨s1, s2, hThen, hInc, hInv'⟩ := hstep s' kk hklt hInvkk
-  have hc := hcond s' kk (by omega) (hLoc kk s' hInvkk)
+  have hc := hcond s' kk (by omega) hInvkk (hLoc kk s' hInvkk)
   have hBody : ExS Gen.prog s' loop8Body .normal s1 :=
     loop_body_exact_normal (by simpa [decide_eq_true hklt] using hc) hThen
       loop8Body_shape
@@ -390,7 +390,7 @@ theorem loop7_exact
       s'.locals 19 = some (.int ⟨64, false⟩ kk))
     (s : State) (bxCol bound : Nat)
     (hinv : Inv bxCol s) (hle : bxCol ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 19 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop7Body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -403,7 +403,7 @@ theorem loop7_exact
     loop7_body_eq loop7Body_shape Inv 19 hLoc s bxCol bound hinv hle hcond ?_
   intro s' kk hklt hInvkk
   obtain ⟨s1, s2, hThen, hInc, hInv'⟩ := hstep s' kk hklt hInvkk
-  have hc := hcond s' kk (by omega) (hLoc kk s' hInvkk)
+  have hc := hcond s' kk (by omega) hInvkk (hLoc kk s' hInvkk)
   have hBody : ExS Gen.prog s' loop7Body .normal s1 :=
     loop_body_exact_normal (by simpa [decide_eq_true hklt] using hc) hThen
       loop7Body_shape
@@ -417,7 +417,7 @@ theorem loop6_exact
       s'.locals 40 = some (.int ⟨64, false⟩ kk))
     (s : State) (yy bound : Nat)
     (hinv : Inv yy s) (hle : yy ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -507,7 +507,7 @@ theorem loop5_exact
       s'.locals 41 = some (.int ⟨64, false⟩ kk))
     (s : State) (xx bound : Nat)
     (hinv : Inv xx s) (hle : xx ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -530,7 +530,7 @@ theorem loop4_exact
       s'.locals 21 = some (.int ⟨8, false⟩ kk))
     (s : State) (c bound : Nat)
     (hinv : Inv c s) (hle : c ≤ bound)
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
@@ -563,10 +563,7 @@ theorem ni_jpeg_decode_mcu_exact
       s'.locals 21 = some (.int ⟨8, false⟩ kk))
     (s : State) (c bound : Nat)
     (hinv : Inv c s) (hle : c ≤ bound)
-    (hscanAll : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ bound))
-    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+    (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -583,12 +580,12 @@ theorem ni_jpeg_decode_mcu_exact
       Inv bound sFinal := by
   let stepStmt : Stmt := .set 21 (.cast ⟨8, false⟩ (.bin .add (some ⟨32, true⟩)
     (.cast ⟨32, true⟩ (.var 21)) (.const (.int ⟨32, true⟩ 1))))
-  have hcondOf : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+  have hcondOf : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf mcuCompBody) (boolVal (decide (kk < bound))) := by
-    intro s' kk hkkle hlkk
+    intro s' kk hkkle hInvkk hlkk
     rw [mcuCompBody_cond_eq]
-    exact hcond s' kk hkkle hlkk
+    exact hcond s' kk hkkle hInvkk hlkk
   refine exs_loop_u8_exact Gen.ni_jpeg_decode_into_loop3 mcuCompBody stepStmt
     mcuCompBody_eq_gen mcuCompBody_shape Inv 21 hLoc s c bound hinv hle
     hcondOf ?_
@@ -610,6 +607,7 @@ theorem exs_loop_u64_exact_post (loopStmt : Stmt) (body step : Stmt)
     (hLocAt : ∀ kk, localsAt kk id = some (.int ⟨64, false⟩ kk))
     (hinv : DecodeLoopPost (localsAt k) (memAt k) ro s) (hle : k ≤ bound)
     (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+      DecodeLoopPost (localsAt kk) (memAt kk) ro s' →
       s'.locals id = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound →
@@ -640,6 +638,7 @@ theorem exs_loop_u8_exact_post (loopStmt : Stmt) (body step : Stmt)
     (hLocAt : ∀ kk, localsAt kk id = some (.int ⟨8, false⟩ kk))
     (hinv : DecodeLoopPost (localsAt k) (memAt k) ro s) (hle : k ≤ bound)
     (hcond : ∀ (s' : State) (kk : Nat), kk ≤ bound →
+      DecodeLoopPost (localsAt kk) (memAt kk) ro s' →
       s'.locals id = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf body) (boolVal (decide (kk < bound))))
     (hstep : ∀ (s' : State) (kk : Nat), kk < bound →

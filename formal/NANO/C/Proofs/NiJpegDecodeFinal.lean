@@ -120,7 +120,9 @@ structure BlockBundle (s : State) (c bi bound : Nat) : Type where
           [.ptr inv.blockPtr (inv.base * 2), .ptr inv.declkPtr inv.base, .ptr inv.tmpPtr 0],
           s'.mem, s'.ro⟩
         Gen.ni_jpeg_idct_block.body .normal sI
-  hnext : ∀ (sAc sIdct : State), ∃ s2 : State,
+  hnext : ∀ (sAc sIdct : State),
+    ExS Gen.prog s (jpegBlockBodyWith (dcStmtOfNat c)) .normal
+      (mcuBlockFinal sAc sIdct) → ∃ s2 : State,
     ExS Gen.prog (mcuBlockFinal sAc sIdct) loop2Step .normal s2 ∧
     Nonempty (BlockInv s2 c (bi + 1) bound)
 
@@ -181,7 +183,7 @@ theorem block_step_from_bundle (s : State) (c bi bound : Nat)
   have hBody : ExS Gen.prog s loop2Body .normal (mcuBlockFinal sAc sIdct) := by
     rw [loop2Body_shape]
     exact ExS.ite hcE (truthy_boolVal true) hThen
-  obtain ⟨s2, hInc, hNext⟩ := d.hnext sAc sIdct
+  obtain ⟨s2, hInc, hNext⟩ := d.hnext sAc sIdct hBlockWith
   exact ⟨mcuBlockFinal sAc sIdct, s2, hBody, hBlockWith, hInc, hNext⟩
 
 /-- Exact loop-2 induction from the bundle data function.  The only
@@ -330,7 +332,10 @@ structure McuBundle (s : State) (c nscan : Nat) : Type where
   hLoc36 : ∀ (s' : State) (kk : Nat), kk ≤ inv.bound →
     s'.locals 27 = some (.int ⟨8, false⟩ kk) →
     s'.locals 36 = some (.int ⟨8, false⟩ inv.bound)
-  hnext : ∀ sFinal : State, Nonempty (McuInv sFinal (c + 1) nscan)
+  hnext : ∀ sFinal : State, ExS Gen.prog s mcuCompBody .normal sFinal →
+    Nonempty (McuInv
+      ({ sFinal with locals := sFinal.locals.upd 21 (.int ⟨8, false⟩ (c + 1)) })
+      (c + 1) nscan)
 
 /-- The then-branch of the generated component body. -/
 def mcuThen : Stmt :=
@@ -434,7 +439,7 @@ theorem mcu_step_from_bundle
         (.cast ⟨32, true⟩ (.var 21)) (.const (.int ⟨32, true⟩ 1))))) .normal
       { s7final with locals := s7final.locals.upd 21 (.int ⟨8, false⟩ (c + 1)) } :=
     u8_inc_exs s7final 21 c i.hc256 hc1 hBF.hl21
-  exact ⟨s7final, _, hBody, hInc, d.hnext _⟩
+  exact ⟨s7final, _, hBody, hInc, d.hnext s7final hBody⟩
 
 /-- Exact component-loop induction from bundle data only. -/
 theorem mcu_loop_exact_from_bundles
@@ -445,10 +450,8 @@ theorem mcu_loop_exact_from_bundles
       Nonempty (McuInv s c nscan) → ∃ d : McuBundle s c nscan, True)
     (s : State) (c nscan : Nat)
     (hinv : Nonempty (McuInv s c nscan)) (hle : c ≤ nscan)
-    (hscanAll : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ nscan))
     (hcond : ∀ (s' : State) (kk : Nat), kk ≤ nscan →
+      Nonempty (McuInv s' kk nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -473,7 +476,7 @@ theorem mcu_loop_exact_from_bundles
     rcases hInv with ⟨hInv'⟩
     obtain ⟨d, _⟩ := hMcuData s' kk nscan (Nonempty.intro hInv')
     exact mcu_step_from_bundle hBlockData s' kk nscan d hklt
-  exact ni_jpeg_decode_mcu_exact Inv hLoc21 s c nscan hinv hle hscanAll hcond hstep
+  exact ni_jpeg_decode_mcu_exact Inv hLoc21 s c nscan hinv hle hcond hstep
 
 /-- All data at iteration `kk` of loop 4 (component sampling).  Besides the
     sampling arithmetic it records the colour/state facts needed by the
@@ -575,7 +578,7 @@ structure SampleInv (s : State) (kk : Nat) : Type where
     transition after the sampling and counter increment. -/
 structure SampleBundle (s : State) (kk : Nat) : Type where
   inv : SampleInv s kk
-  hnext : ∀ s4 : State, ∃ h : SampleInv
+  hnext : ∀ s4 : State, ExS Gen.prog s loop4Body .normal s4 → ∃ h : SampleInv
     ({ s4 with locals := s4.locals.upd 21 (.int ⟨8, false⟩ (kk + 1)) }) (kk + 1),
       h.nscan = inv.nscan
 
@@ -624,7 +627,7 @@ theorem sample_step_from_bundle (s : State) (kk : Nat)
         · simp [h0, h1, d.inv.hl21]
         · simp [h0, h1, d.inv.hl21]
     simpa [loop4Step] using u8_inc_exs s1 21 kk d.inv.hkk256 hk1 hl21s1
-  exact ⟨s1, _, hBody, hInc, d.hnext s1⟩
+  exact ⟨s1, _, hBody, hInc, d.hnext s1 hBody⟩
 
 /-- Exact loop-4 induction from bundle data.  `hcond` is a header/well-formedness
     condition on local 3312 and is supplied at the theorem boundary. -/
@@ -634,6 +637,7 @@ theorem loop4_exact_from_bundle (nscan : Nat)
     (s : State) (kk : Nat)
     (hinv : ∃ h : SampleInv s kk, h.nscan = nscan) (hle : kk ≤ nscan)
     (hcond : ∀ (s' : State) (cc : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan)))) :
     ∃ sFinal : State, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop4 .normal sFinal ∧
@@ -716,7 +720,8 @@ structure PixelData (s : State) (xx : Nat) : Type where
 /-- Per-iteration loop-5 bundle with its `next` transition. -/
 structure PixelBundle (s : State) (xx : Nat) : Type where
   inv : PixelData s xx
-  hnext : ∀ sNext : State, Nonempty (PixelData sNext (xx + 1))
+  hnext : ∀ s1 s2 : State, ExS Gen.prog s loop5Body .normal s1 →
+    ExS Gen.prog s1 loop5Step .normal s2 → Nonempty (PixelData s2 (xx + 1))
 
 /-- One exact loop-5 iteration from bundle data: the loop-4 run is produced
     from `SampleInv` data and the rest by the concrete colour body. -/
@@ -724,6 +729,7 @@ theorem pixel_step_from_bundle
     (hSampleData : ∀ (nscan : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan)
     (hcond4 : ∀ (s' : State) (cc nscan : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan))))
     (s : State) (xx : Nat) (d : PixelBundle s xx) (hklt : xx < d.inv.mcuW) :
@@ -736,25 +742,32 @@ theorem pixel_step_from_bundle
   obtain ⟨s4, hLoop4, hSampleFinal⟩ :=
     loop4_exact_from_bundle hSample.nscan (hSampleData hSample.nscan) sPre 0
       ⟨hSample, rfl⟩ (by omega)
-      (fun s' cc hcclt hl => hcond4 s' cc hSample.nscan hcclt hl)
+      (fun s' cc hcclt hInv hl => hcond4 s' cc hSample.nscan hcclt hInv hl)
   rcases hSampleFinal with ⟨sf, hsfNscan⟩
   have hcast : SampleInv s4 d.inv.nscan := by
     rw [← d.inv.hSampleNscan hSample]
     exact sf
   rcases d.inv.hPostLoop4 s4 (Nonempty.intro hcast) with
     ⟨h43, h42, h12, h3, h11, h41s4, h44, h45, h46, hm4, hro4⟩
+  let s1 : State := loop5ColorFinal s4 d.inv.outPtr (d.inv.py * d.inv.stride + d.inv.px * 3)
+    d.inv.outBlk (d.inv.s0 : Int) ((d.inv.s1 : Int) - 128) ((d.inv.s2 : Int) - 128)
+    ((d.inv.s0 : Int) + jpegAshr (91881 * ((d.inv.s2 : Int) - 128)) 16)
+    ((d.inv.s0 : Int) - jpegAshr (22554 * ((d.inv.s1 : Int) - 128) +
+      46802 * ((d.inv.s2 : Int) - 128)) 16)
+    ((d.inv.s0 : Int) + jpegAshr (116130 * ((d.inv.s1 : Int) - 128)) 16)
   obtain ⟨sNext, hBody, hInc, hlNext⟩ :=
     loop5_step_exact_color s s4 xx d.inv.mcuW d.inv.bx d.inv.px d.inv.width d.inv.py d.inv.stride
       d.inv.channels d.inv.outPtr d.inv.s0 d.inv.s1 d.inv.s2 d.inv.outBlk d.inv.hl41 d.inv.hl15 d.inv.hl19 d.inv.hl9 d.inv.hpx d.inv.hxxlt d.inv.hpxwidth
       d.inv.hmulbx d.inv.hwidth32 d.inv.hch8 d.inv.hchNe d.inv.hmulpy d.inv.hmulpx d.inv.haddbase d.inv.hadd2
       d.inv.houtlen h44 h45 h46 d.inv.hs08 d.inv.hs18 d.inv.hs28 h43 h42 h12 h3 h11 hm4 hro4 h41s4 hLoop4
-  exact ⟨_, sNext, hBody, hInc, d.hnext sNext⟩
+  exact ⟨s1, sNext, by simpa [s1] using hBody, hInc, d.hnext s1 sNext (by simpa [s1] using hBody) hInc⟩
 
 /-- Exact loop-5 induction from bundle data. -/
 theorem loop5_exact_from_bundle (mcuW : Nat)
     (hSampleData : ∀ (nscan : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan)
     (hcond4 : ∀ (s' : State) (cc nscan : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan))))
     (hData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
@@ -762,6 +775,7 @@ theorem loop5_exact_from_bundle (mcuW : Nat)
     (s : State) (xx : Nat)
     (hinv : Nonempty (PixelData s xx)) (hle : xx ≤ mcuW)
     (hcond : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW)))) :
     ∃ sFinal : State, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop5 .normal sFinal ∧
@@ -783,7 +797,15 @@ theorem loop5_exact_from_bundle (mcuW : Nat)
       rw [hdmcuW]
       exact hklt
     exact pixel_step_from_bundle hSampleData hcond4 s' kk d hklt'
-  exact loop5_exact Inv hLoc s xx mcuW hinv hle hcond hstep
+  have hcond' : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      Nonempty (PixelData s' kk) →
+      s'.locals 41 = some (.int ⟨64, false⟩ kk) →
+      EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW))) := by
+    intro s' kk hk hInv hl
+    rcases hInv with ⟨hPD⟩
+    obtain ⟨d, hdW⟩ := hData s' kk (Nonempty.intro hPD)
+    exact hcond s' kk hk ⟨d.inv, hdW⟩ hl
+  exact loop5_exact Inv hLoc s xx mcuW hinv hle hcond' hstep
 
 /-- States after the two `set` statements of a loop-6 body. -/
 def rowSet42 (s : State) (py : Nat) : State :=
@@ -818,8 +840,9 @@ structure RowData (s : State) (yy : Nat) : Type where
 /-- Per-iteration row bundle with its `next` transition. -/
 structure RowBundle (s : State) (yy : Nat) : Type where
   inv : RowData s yy
-  hnext : ∀ sNext : State, ∃ h : RowData sNext (yy + 1),
-    h.mcuW = inv.mcuW ∧ h.mcuH = inv.mcuH
+  hnext : ∀ s1 s2 : State, ExS Gen.prog s loop6Body .normal s1 →
+    ExS Gen.prog s1 loop6Step .normal s2 → ∃ h : RowData s2 (yy + 1),
+      h.mcuW = inv.mcuW ∧ h.mcuH = inv.mcuH
 
 /-- One exact loop-6 iteration from bundle data. -/
 theorem row_step_from_bundle
@@ -827,11 +850,13 @@ theorem row_step_from_bundle
     (hSampleData : ∀ (nscan : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan)
     (hcond4 : ∀ (s' : State) (cc nscan : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW)
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW))))
     (s : State) (yy : Nat) (d : RowBundle s yy)
@@ -862,13 +887,13 @@ theorem row_step_from_bundle
   obtain ⟨s3, hLoop5, hPixelFinal⟩ :=
     loop5_exact_from_bundle mcuW hSampleData hcond4 hPixelData s2 0
       (by simpa [s2, s1, rowSet41, rowSet42] using i.hPixelInv) (by omega)
-      (fun s' kk hkkle hl => hcond5 s' kk hkkle hl)
+      (fun s' kk hkkle hInv hl => hcond5 s' kk hkkle hInv hl)
   rcases hPixelFinal with ⟨pf⟩
   have hl40Final : s3.locals 40 = some (.int ⟨64, false⟩ yy) :=
     d.inv.hPixelFinal40 s3 (Nonempty.intro (by rw [hmcuW]; exact pf))
   have hsmall : yy + 1 < 18446744073709551616 := i.hyy1_64
-  have hInc : ExS Gen.prog s3 loop6Step .normal
-      { s3 with locals := s3.locals.upd 40 (.int ⟨64, false⟩ (yy + 1)) } :=
+  let sNext : State := { s3 with locals := s3.locals.upd 40 (.int ⟨64, false⟩ (yy + 1)) }
+  have hInc : ExS Gen.prog s3 loop6Step .normal sNext :=
     loop6_inc_exs s3 yy hl40Final hsmall
   have hThen : ExS Gen.prog s loop6Then .normal s3 := by
     simpa [loop6Then] using
@@ -879,18 +904,20 @@ theorem row_step_from_bundle
     refine ExS.ite ?_ (truthy_boolVal true) hThen
     exact EvE.bin (EvE.var i.hl40) (EvE.var i.hl16)
       (by rw [bin_u64_lt]; simp [decide_eq_true hkltI])
-  exact ⟨s3, _, hBody, hInc, d.hnext _⟩
+  exact ⟨s3, sNext, hBody, hInc, d.hnext s3 sNext hBody hInc⟩
 
 /-- Exact loop-6 induction from bundle data. -/
 theorem loop6_exact_from_bundle (mcuW' mcuH : Nat)
     (hSampleData : ∀ (nscan : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan)
     (hcond4 : ∀ (s' : State) (cc nscan : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW')
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW' →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW') →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW'))))
     (hData : ∀ (s : State) (yy : Nat), Nonempty (RowData s yy) →
@@ -898,6 +925,7 @@ theorem loop6_exact_from_bundle (mcuW' mcuH : Nat)
     (s : State) (yy : Nat)
     (hinv : ∃ h : RowData s yy, h.mcuW = mcuW' ∧ h.mcuH = mcuH) (hle : yy ≤ mcuH)
     (hcond : ∀ (s' : State) (kk : Nat), kk ≤ mcuH →
+      (∃ r : RowData s' kk, r.mcuW = mcuW' ∧ r.mcuH = mcuH) →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < mcuH)))) :
     ∃ sFinal : State, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop6 .normal sFinal ∧
@@ -963,12 +991,12 @@ structure ColBundle (s : State) (bxCol : Nat) : Type where
   inv : ColData s bxCol
   hSet40EqB : ∀ sB : State, Nonempty (McuInv sB inv.nscan inv.nscan) →
     ({ sB with locals := sB.locals.upd 40 (.int ⟨64, false⟩ 0) }) = inv.sSet40
-  hnext : ∀ sNext : State, ∃ h : ColData sNext (bxCol + 1),
+  hnext : ∀ s1 s2 : State, ExS Gen.prog s loop7Then .normal s1 →
+    ExS Gen.prog s1 loop7Step .normal s2 → ∃ h : ColData s2 (bxCol + 1),
     h.mcuX = inv.mcuX ∧ h.nscan = inv.nscan ∧ h.mcuW = inv.mcuW ∧ h.mcuH = inv.mcuH ∧
     h.row = inv.row ∧
     h.postLocals = inv.nextLocals ∧ h.postMem = inv.nextMem ∧ h.postRo = inv.nextRo ∧
-    h.nextLocals = inv.nextLocals ∧ h.nextMem = inv.nextMem ∧
-    h.nextRo = inv.nextRo
+    h.nextLocals = inv.nextLocals ∧ h.nextMem = inv.nextMem ∧ h.nextRo = inv.nextRo
 
 /-- One exact loop-7 (MCU column) iteration, assembled from exact loop 3 and
     loop 6 runs produced by their bundles. -/
@@ -978,10 +1006,8 @@ theorem col_step_from_bundle (nscan3 mcuW3 mcuH3 : Nat)
       ∃ d : BlockBundle s c bi bound, True)
     (hMcuData : ∀ (s : State) (c nscan : Nat),
       Nonempty (McuInv s c nscan) → ∃ d : McuBundle s c nscan, True)
-    (hScanAll3 : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ nscan3))
     (hcond3 : ∀ (s' : State) (kk : Nat), kk ≤ nscan3 →
+      Nonempty (McuInv s' kk nscan3) →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -990,16 +1016,19 @@ theorem col_step_from_bundle (nscan3 mcuW3 mcuH3 : Nat)
     (hSampleData : ∀ (nscan : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan)
     (hcond4 : ∀ (s' : State) (cc nscan : Nat), cc ≤ nscan →
+      (∃ h : SampleInv s' cc, h.nscan = nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW3)
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW3 →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW3) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW3))))
     (hRowData : ∀ (s : State) (yy : Nat), Nonempty (RowData s yy) →
       ∃ d : RowBundle s yy, d.inv.mcuW = mcuW3 ∧ d.inv.mcuH = mcuH3)
     (hcond6 : ∀ (s' : State) (kk : Nat), kk ≤ mcuH3 →
+      (∃ r : RowData s' kk, r.mcuW = mcuW3 ∧ r.mcuH = mcuH3) →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < mcuH3))))
     (s : State) (bxCol : Nat) (d : ColBundle s bxCol)
@@ -1030,7 +1059,7 @@ theorem col_step_from_bundle (nscan3 mcuW3 mcuH3 : Nat)
   have hMcuInv' : McuInv sA 0 i.nscan := mcuInv
   obtain ⟨sB, hLoop3, hMcuFinal⟩ :=
     mcu_loop_exact_from_bundles hBlockData hMcuData sA 0 i.nscan
-      (Nonempty.intro hMcuInv') (by omega) hScanAll3 hcond3
+      (Nonempty.intro hMcuInv') (by omega) hcond3
   have hSet40Eq : ({ sB with locals := sB.locals.upd 40 (.int ⟨64, false⟩ 0) }) = i.sSet40 :=
     d.hSet40EqB sB hMcuFinal
   have hSet40 : ExS Gen.prog sB
@@ -1059,7 +1088,7 @@ theorem col_step_from_bundle (nscan3 mcuW3 mcuH3 : Nat)
     loop_body_exact_normal hcE hThen loop7Body_shape
   let sNext := { sD with locals := sD.locals.upd 19 (.int ⟨64, false⟩ (bxCol + 1)) }
   obtain ⟨hNext, hNextX, hNextN, hNextW, hNextH, hNextRow, hNextLoc, hNextMem, hNextRo,
-    hNextNL, hNextNM, hNextNR⟩ := d.hnext sNext
+    hNextNL, hNextNM, hNextNR⟩ := d.hnext sD sNext hThen hInc
   exact ⟨sD, sNext, hBody, hThen, hInc, hNext, hNextX, hNextN, hNextW, hNextH,
     hNextRow, hNextLoc, hNextMem, hNextRo, hNextNL, hNextNM, hNextNR⟩
 
@@ -1074,10 +1103,8 @@ theorem loop7_exact_from_bundles
       ∃ d : BlockBundle s c bi bound, True)
     (hMcuData : ∀ (s : State) (c nscan' : Nat),
       Nonempty (McuInv s c nscan') → ∃ d : McuBundle s c nscan', True)
-    (hScanAll3 : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ nscan))
     (hcond3 : ∀ (s' : State) (kk : Nat), kk ≤ nscan →
+      Nonempty (McuInv s' kk nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -1086,19 +1113,23 @@ theorem loop7_exact_from_bundles
     (hSampleData : ∀ (nscan' : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan')
     (hcond4 : ∀ (s' : State) (cc nscan' : Nat), cc ≤ nscan' →
+      (∃ h : SampleInv s' cc, h.nscan = nscan') →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan'))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW)
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW))))
     (hRowData : ∀ (s : State) (yy : Nat), Nonempty (RowData s yy) →
       ∃ d : RowBundle s yy, d.inv.mcuW = mcuW ∧ d.inv.mcuH = mcuH)
     (hcond6 : ∀ (s' : State) (kk : Nat), kk ≤ mcuH →
+      (∃ r : RowData s' kk, r.mcuW = mcuW ∧ r.mcuH = mcuH) →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < mcuH))))
-    (hColData : ∀ (s : State) (bxCol : Nat), ∃ d : ColBundle s bxCol,
+    (hColData : ∀ (s : State) (bxCol : Nat), Nonempty (ColData s bxCol) →
+      ∃ d : ColBundle s bxCol,
       d.inv.mcuX = mcuX ∧ d.inv.nscan = nscan ∧ d.inv.mcuW = mcuW ∧
       d.inv.mcuH = mcuH ∧ d.inv.row = row ∧
       d.inv.postLocals = finalLocals ∧ d.inv.postMem = finalMem ∧
@@ -1111,6 +1142,7 @@ theorem loop7_exact_from_bundles
       h.nextMem = finalMem ∧ h.nextRo = ro)
     (hle : bxCol ≤ mcuX)
     (hcond7 : ∀ (s' : State) (kk : Nat), kk ≤ mcuX →
+      (∃ c : ColData s' kk, c.mcuX = mcuX) →
       s'.locals 19 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop7Body) (boolVal (decide (kk < mcuX)))) :
     ∃ sFinal : State, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop7 .normal sFinal ∧
@@ -1134,18 +1166,24 @@ theorem loop7_exact_from_bundles
     intro s' kk hklt hInv
     rcases hInv with ⟨hInv', _⟩
     obtain ⟨d, hdX, hdN, hdW, hdH, hdRow, hdLoc, hdMem, hdRo,
-      hdNextLoc, hdNextMem, hdNextRo⟩ := hColData s' kk
+      hdNextLoc, hdNextMem, hdNextRo⟩ := hColData s' kk (Nonempty.intro hInv')
     obtain ⟨s1, s2, hBody, hThen, hInc, hN, hNX, hNN, hNW, hNH, hNRow,
       hNLoc, hNMem, hNRo, hNNL, hNNM, hNNRo⟩ :=
-      col_step_from_bundle nscan mcuW mcuH hBlockData hMcuData hScanAll3 hcond3
+      col_step_from_bundle nscan mcuW mcuH hBlockData hMcuData hcond3
         hSampleData hcond4 hPixelData hcond5 hRowData hcond6
         s' kk d hdN hdW hdH (by rw [hdX]; exact hklt)
     refine ⟨s1, s2, hThen, hInc, ?_⟩
     refine ⟨hN, hNX.trans hdX, hNN.trans hdN, hNW.trans hdW, hNH.trans hdH,
       hNRow.trans hdRow, hNLoc.trans hdNextLoc, hNMem.trans hdNextMem, hNRo.trans hdNextRo,
       hNNL.trans hdNextLoc, hNNM.trans hdNextMem, hNNRo.trans hdNextRo⟩
+  have hcond7' : ∀ (s' : State) (kk : Nat), kk ≤ mcuX → Inv kk s' →
+      s'.locals 19 = some (.int ⟨64, false⟩ kk) →
+      EvE Gen.prog s' (loopCondOf loop7Body) (boolVal (decide (kk < mcuX))) := by
+    intro s' kk hk hInv hl
+    rcases hInv with ⟨hC, hCX, _⟩
+    exact hcond7 s' kk hk ⟨hC, hCX⟩ hl
   have hinv' : Inv bxCol s := hinv
-  rcases loop7_exact Inv hLoc s bxCol mcuX hinv' hle hcond7 hstep with ⟨sFin, hEx, hFin⟩
+  rcases loop7_exact Inv hLoc s bxCol mcuX hinv' hle hcond7' hstep with ⟨sFin, hEx, hFin⟩
   rcases hFin with ⟨hF, hFX, hFN, hFW, hFH, hFRow, hFLoc, hFMem, hFRo,
     hFNL, hFNM, hFNR⟩
   refine ⟨sFin, hEx, ?_, ?_, ?_⟩
@@ -1201,10 +1239,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (hMem0 :
       m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) =
       memAt 0)
-    (hLoc18State : ∀ (s' : State) (kk : Nat),
-      kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
-      s'.locals 20 = some (.int ⟨64, false⟩ kk) →
-      s'.locals 18 = some (.int ⟨64, false⟩
+    (hLoc18At : ∀ kk, localsAt kk 18 = some (.int ⟨64, false⟩
         ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
     (hmemFinal :
       memAt ((st.height + st.maxV * 8 - 1) / (st.maxV * 8)) op =
@@ -1216,10 +1251,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
       ∃ d : BlockBundle s c bi bound, True)
     (hMcuData : ∀ (s : State) (c nscan' : Nat),
       Nonempty (McuInv s c nscan') → ∃ d : McuBundle s c nscan', True)
-    (hScanAll3 : ∀ s' : State,
-      EvE Gen.prog s' (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ nscan))
     (hcond3 : ∀ (s' : State) (kk : Nat), kk ≤ nscan →
+      Nonempty (McuInv s' kk nscan) →
       s'.locals 21 = some (.int ⟨8, false⟩ kk) →
       EvE Gen.prog s'
         (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
@@ -1228,20 +1261,25 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (hSampleData : ∀ (nscan' : Nat) (s : State) (cc : Nat),
       Nonempty (SampleInv s cc) → ∃ d : SampleBundle s cc, d.inv.nscan = nscan')
     (hcond4 : ∀ (s' : State) (cc nscan' : Nat), cc ≤ nscan' →
+      (∃ h : SampleInv s' cc, h.nscan = nscan') →
       s'.locals 21 = some (.int ⟨8, false⟩ cc) →
       EvE Gen.prog s' (loopCondOf loop4Body) (boolVal (decide (cc < nscan'))))
     (hPixelData : ∀ (s : State) (xx : Nat), Nonempty (PixelData s xx) →
       ∃ d : PixelBundle s xx, d.inv.mcuW = mcuW)
     (hcond5 : ∀ (s' : State) (kk : Nat), kk ≤ mcuW →
+      (∃ d : PixelData s' kk, d.mcuW = mcuW) →
       s'.locals 41 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop5Body) (boolVal (decide (kk < mcuW))))
     (hRowData : ∀ (s : State) (yy : Nat), Nonempty (RowData s yy) →
       ∃ d : RowBundle s yy, d.inv.mcuW = mcuW ∧ d.inv.mcuH = mcuH)
     (hcond6 : ∀ (s' : State) (kk : Nat), kk ≤ mcuH →
+      (∃ r : RowData s' kk, r.mcuW = mcuW ∧ r.mcuH = mcuH) →
       s'.locals 40 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop6Body) (boolVal (decide (kk < mcuH))))
     (hcond7 : ∀ (s' : State) (kk : Nat),
       kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
+      (∃ c : ColData s' kk,
+        c.mcuX = (st.height + st.maxV * 8 - 1) / (st.maxV * 8)) →
       s'.locals 19 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop7Body)
         (boolVal (decide (kk < (st.height + st.maxV * 8 - 1) / (st.maxV * 8)))))
@@ -1254,7 +1292,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
         h.postLocals = localsAt (kk + 1) ∧ h.postMem = memAt (kk + 1) ∧ h.postRo = ro ∧
         h.nextLocals = localsAt (kk + 1) ∧ h.nextMem = memAt (kk + 1) ∧
         h.nextRo = ro)
-    (hColData : ∀ (s' : State) (bxCol kk : Nat), ∃ d : ColBundle s' bxCol,
+    (hColData : ∀ (s' : State) (bxCol kk : Nat), Nonempty (ColData s' bxCol) →
+      ∃ d : ColBundle s' bxCol,
       d.inv.mcuX = (st.height + st.maxV * 8 - 1) / (st.maxV * 8) ∧
       d.inv.nscan = nscan ∧ d.inv.mcuW = mcuW ∧ d.inv.mcuH = mcuH ∧
       d.inv.row = kk ∧ d.inv.postLocals = localsAt (kk + 1) ∧
@@ -1277,17 +1316,18 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     obtain ⟨hInv, hIX, hIN, hIW, hIH, hIRow, hILoc, hIMem, hIRo, hINL, hINM,
       hINRo⟩ := hColInv s1 kk hl1 hm1 hr1
     exact loop7_exact_from_bundles nscan mcuW mcuH (localsAt (kk + 1)) (memAt (kk + 1)) ro kk s1 kk mcuY
-      hBlockData hMcuData hScanAll3 hcond3 hSampleData hcond4 hPixelData hcond5
-      hRowData hcond6 (fun s' bx => hColData s' bx kk)
+      hBlockData hMcuData hcond3 hSampleData hcond4 hPixelData hcond5
+      hRowData hcond6 (fun s' bx hInv => hColData s' bx kk hInv)
       ⟨hInv, hIX, hIN, hIW, hIH, hIRow, hILoc, hIMem, hIRo, hINL, hINM, hINRo⟩
       (by omega)
-      (fun s' kk' hk' hl' => hcond7 s' kk' (by simpa [mcuY] using hk') hl')
+      (fun s' kk' hk' hInvC hl' =>
+        hcond7 s' kk' (by simpa [mcuY] using hk') (by simpa [mcuY] using hInvC) hl')
   exact NANO.C.Proofs.ni_jpeg_decode_into_exs m ro hro bd sz ip op bp dp tp brp outCap st infoBlk tail
     bd0 esize0 bp0 bb0 bc0 saw0 hbd hip hop hbp hdp htp hbrp hinfo hlenInfo hso hw hh
     hch hres hhr hmh hmv hso64 hso32 hsoLe hw32 hh32 hch8 hres16 hmh8 hmv8 hmhPos
     hmvPos hstride0 hheight64 hcap hrestart hbytes hsoBytes hbr hbrneIp hbrneB hbd32
     hsz64 hcap64 (by simpa [mcuY] using hmcuY64) localsAt memAt hLocAt hLoc0 hMem0
-    (fun s' kk hk hl => hLoc18State s' kk (by simpa [mcuY] using hk) hl)
+    hLoc18At
     (by simpa [mcuY] using hLoop7Post) (by simpa [mcuY] using hmemFinal)
 
 end Final

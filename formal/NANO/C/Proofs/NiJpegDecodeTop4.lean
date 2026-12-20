@@ -245,7 +245,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     · intro kk s' hs'
       rw [hs'.localsEq]
       exact hLocAt kk
-    · intro s' kk hkkle hlkk
+    · intro s' kk hkkle _hs' hlkk
       exact hcond8 s' kk (by simpa [mcuY] using hkkle) hlkk
     · intro s' kk hklt hs'
       exact hstep8 s' kk (by simpa [mcuY] using hklt) hs'
