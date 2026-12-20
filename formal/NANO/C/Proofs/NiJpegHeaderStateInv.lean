@@ -58,12 +58,12 @@ theorem quant_getD_zero (t j : Nat) :
 
 theorem infoMatches_zero : InfoMatches (List.replicate 3328 0) ({} : JpegSt) := by
   refine ⟨by simp, by simp, by simp, by simp, by simp, by simp, by simp, ?_, ?_,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; simp
   · intro j; simp
   · intro h; simp at h
   · intro h; simp at h
-  · simp
+  · simp [encodeLE]
   · simp
   · intro h; simp at h
   · intro j h; simp at h
@@ -82,6 +82,9 @@ theorem infoMatches_zero : InfoMatches (List.replicate 3328 0) ({} : JpegSt) := 
     have hq : (({} : JpegSt).quant.getD t []).getD j 0 = 0 :=
       quant_getD_zero t j
     rw [byteAt_replicate_zero, hq]
+  · simp [JpegSt.haveQuant]
+  · simp [JpegSt.quant]
+  · intro j hj; simp at hj
 
 /-- Equal one-byte slices at `k` imply equal `byteAt` values. -/
 theorem byteAt_of_slice1 {a b : List UInt8} {k : Nat}
@@ -143,11 +146,10 @@ theorem dri_preserves (blk : List UInt8) (st : JpegSt) (restart : Nat)
       (by rw [h.hlen]; omega) (by simp [encodeLE_length, h.hlen])
       hd1 (Or.inl (by simpa [encodeLE_length] using hk))
   refine ⟨hlenF, h.width32, h.height32, hr16, h.channels8, h.ncomp8, h.comp3, h.sofId8, h.sofQ8,
-    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro hw; rw [hout 8 4 (Or.inl (by omega)) (by omega)]; exact h.widthSlice hw
   · intro hh; rw [hout 12 4 (Or.inl (by omega)) (by omega)]; exact h.heightSlice hh
-  · intro hr
-    rw [patch_slice_outside (buf := jbrPatch blk 16 (encodeLE 2 restart)) (bs := encodeLE 1 1)
+  · rw [patch_slice_outside (buf := jbrPatch blk 16 (encodeLE 2 restart)) (bs := encodeLE 1 1)
       (off := 3322) (k := 16) (n := 2) (by rw [hlen1]; omega)
       (by simp [encodeLE_length, hlen1]) (Or.inl (by omega))]
     rw [patch16_at blk 16 restart (by rw [h.hlen]; omega) hr16]
@@ -168,6 +170,9 @@ theorem dri_preserves (blk : List UInt8) (st : JpegSt) (restart : Nat)
     rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j)
       (hout (39 + t * 64 + j) 1 (Or.inr (by omega)) (by omega))]
     exact h.quantMatch t ht j hj
+  · simpa using h.haveQuantLen
+  · simpa using h.quantLen
+  · intro j hj; exact h.sofQ3 j (by simpa using hj)
 
 theorem sfSet_slice_outside (buf : List UInt8) (off k n v : Nat)
     (hoff : off + 1 ≤ buf.length) (h : k + n ≤ off ∨ off + 1 ≤ k) :
@@ -389,7 +394,7 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
     (h : InfoMatches blk st)
     (hprec8 : prec < 256) (hnc8 : ncomp < 256) (hnc3 : ncomp ≤ 3)
     (hid8 : ∀ j, j < ncomp → id j < 256) (hraw8 : ∀ j, j < ncomp → raw j < 256)
-    (hq8 : ∀ j, j < ncomp → q j < 256)
+    (hq8 : ∀ j, j < ncomp → q j < 256) (hq3 : ∀ j, j < ncomp → q j ≤ 3)
     (hchan8 : chan < 256) (hchan : (blk.drop 18).take 1 = [chan.toUInt8])
     (hwid32 : wid < 4294967296) (hhgt32 : hgt < 4294967296) :
     InfoMatches
@@ -500,7 +505,7 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
   refine ⟨hlenF, by simpa [st'] using hwid32, by simpa [st'] using hhgt32,
     by simpa [st'] using h.restart16, by
       dsimp [st']; by_cases hz : st.channels = 0 <;> simp [hz, hnc8, h.channels8],
-    by simpa [st'] using hnc8, by rw [hst'len]; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    by simpa [st'] using hnc8, by rw [hst'len]; omega, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro j; by_cases hj : j < ncomp
     · have := hid8 j hj
       simpa [st', List.getD_eq_getElem?, hj] using this
@@ -511,10 +516,9 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
     · simp [st', List.getD_eq_getElem?, hj]
   · intro hw; simpa [hst'width] using hwidSlice
   · intro hh; simpa [hst'height] using hhgtSlice
-  · intro hr
-    rw [hfin_before 16 2 (by omega), hcomps_before 16 2 (by omega),
+  · rw [hfin_before 16 2 (by omega), hcomps_before 16 2 (by omega),
       hpro_between 16 2 (by omega) (by omega)]
-    simpa [st'] using h.restartSlice (by simpa [st'] using hr)
+    simpa [st'] using h.restartSlice
   · have hchanComps : ((comps.drop 18).take 1) = [chan.toUInt8] := by
       rw [hcomps_before 18 1 (by omega), hpro_between 18 1 (by omega) (by omega)]
       exact hchan
@@ -564,5 +568,11 @@ theorem sof_preserves (blk : List UInt8) (st : JpegSt)
         hcomps_after (39 + t * 64 + j) 1 (by omega),
         hpro_after (39 + t * 64 + j) 1 (by omega)])]
     simpa [st'] using h.quantMatch t ht j hj
+  · simpa [st'] using h.haveQuantLen
+  · simpa [st'] using h.quantLen
+  · intro j hj
+    have hjn : j < ncomp := by simpa [st'] using hj
+    have := hq3 j hjn
+    simpa [st', List.getD_eq_getElem?, hjn] using this
 
 end NANO.C.Proofs.StateInv

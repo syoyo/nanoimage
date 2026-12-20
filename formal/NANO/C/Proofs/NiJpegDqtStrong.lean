@@ -108,7 +108,8 @@ def dsOther (st stF : JpegSt) : Prop :=
   stF.restart = st.restart ∧ stF.haveRestart = st.haveRestart ∧
   stF.sofIds = st.sofIds ∧ stF.sofH = st.sofH ∧ stF.sofV = st.sofV ∧ stF.sofQ = st.sofQ ∧
   stF.nscan = st.nscan ∧ stF.scanComp = st.scanComp ∧ stF.scanDc = st.scanDc ∧
-  stF.scanAc = st.scanAc ∧ stF.scanOffset = st.scanOffset
+  stF.scanAc = st.scanAc ∧ stF.scanOffset = st.scanOffset ∧
+  stF.haveQuant.length = st.haveQuant.length ∧ stF.quant.length = st.quant.length
 
 private def ds_state_of_result (r : Except Nat JpegSt) (st : JpegSt) : JpegSt :=
   match r with | .ok s => s | .error _ => st
@@ -624,7 +625,7 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     exact hl
   have hother := ds_dqtRunFrom_other d sdl off 0 st blk stF hres1
   rcases hother with ⟨hw, hh, hch, hp, hmh, hmv, hhf, hhb, hhv, hr, hhr,
-    hsids, hsh, hsv, hsq, hns, hsc, hsdc, hsa, hso⟩
+    hsids, hsh, hsv, hsq, hns, hsc, hsdc, hsa, hso, hlq, hlqt⟩
   have hfwd : dsHaveForward blk st := by
     intro t ht hq
     exact ds_byteAt_of_slice1 blk (35 + t) 1 (by norm_num)
@@ -637,7 +638,7 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     have hs := ds_dqtRunFrom_slice_outside d sdl off 0 st blk k n hlen hkn hdis
     rw [hres] at hs
     exact hs
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hw] using h.width32
   · simpa [hh] using h.height32
   · simpa [hr] using h.restart16
@@ -654,9 +655,8 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
   · intro hh'
     rw [hslice 12 4 (by omega) (Or.inl (by omega))]
     simpa [hh] using h.heightSlice (by simpa [← hh] using hh')
-  · intro hr'
-    rw [hslice 16 2 (by omega) (Or.inl (by omega))]
-    simpa [hr, hhr] using h.restartSlice (by simpa [← hr, ← hhr] using hr')
+  · rw [hslice 16 2 (by omega) (Or.inl (by omega))]
+    simpa [hr] using h.restartSlice
   · rw [hslice 18 1 (by omega) (Or.inl (by omega))]
     simpa [hch] using h.channelsSlice
   · intro hn
@@ -688,6 +688,11 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
   · intro t ht j hj
     simpa [hres] using
       ds_dqtRunFrom_quant d sdl off 0 st blk hlen hquantLen hquantMatch stF hres1 t ht j hj
+  · rw [hlq, h.haveQuantLen]
+  · rw [hlqt, h.quantLen]
+  · intro j hj
+    rw [hsq]
+    exact h.sofQ3 j (by simpa [hsids] using hj)
 
 abbrev dqU8 : IntTy := ⟨8, false⟩
 abbrev dqU32 : IntTy := ⟨32, false⟩

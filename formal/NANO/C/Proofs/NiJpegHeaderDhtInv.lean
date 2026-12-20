@@ -354,16 +354,15 @@ theorem dht_seg_preserves_info (blk : List UInt8) (d : List UInt8) (seg : DhtSeg
     exact dhtMid_byteAt_low blk d seg j h.hlen (by omega)
   have hmid : InfoMatches mid st := by
     refine ⟨hmidLen, h.width32, h.height32, h.restart16, h.channels8,
-      h.ncomp8, h.comp3, h.sofId8, h.sofQ8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      h.ncomp8, h.comp3, h.sofId8, h.sofQ8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro hw
       rw [hmidSlice 8 4 (by omega)]
       exact h.widthSlice hw
     · intro hh
       rw [hmidSlice 12 4 (by omega)]
       exact h.heightSlice hh
-    · intro hr
-      rw [hmidSlice 16 2 (by omega)]
-      exact h.restartSlice hr
+    · rw [hmidSlice 16 2 (by omega)]
+      exact h.restartSlice
     · rw [hmidSlice 18 1 (by omega)]
       exact h.channelsSlice
     · intro hn
@@ -394,6 +393,9 @@ theorem dht_seg_preserves_info (blk : List UInt8) (d : List UInt8) (seg : DhtSeg
     · intro t ht j hj
       rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j) (hmidSlice (39 + t * 64 + j) 1 (by omega))]
       exact h.quantMatch t ht j hj
+    · exact h.haveQuantLen
+    · exact h.quantLen
+    · exact h.sofQ3
   have hfin := dht_final_preserves_info mid st st' seg.idx hmid hidx
     hwidth hheight hrestart hhaveRestart hchannels hids hqs hquant hquantVals hhuff
   simpa [dhtSpecSeg, mid] using hfin

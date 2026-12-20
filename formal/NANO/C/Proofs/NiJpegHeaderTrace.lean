@@ -517,7 +517,7 @@ def sof_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
   exact StateInv.sof_preserves blk st (byteAt d (off + 1 + 2)) (rd16be d (off + 1 + 3))
     (rd16be d (off + 1 + 5)) ncomp st.channels id raw q mh mv hinfoInv
     hprec8 hncomp8 (by omega) (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _)
-    (fun j _ => byteAt_lt d _) hchan8 hchan hwid32 hhgt32
+    (fun j _ => byteAt_lt d _) (fun j hj => (hgood j hj).1) hchan8 hchan hwid32 hhgt32
 
 /-- Terminal SOS step carrying the info-block invariant.  The callee body, its
     final block/memory facts and the spec-state field equalities are

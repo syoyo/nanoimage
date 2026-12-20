@@ -380,7 +380,7 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     simp [dhtMaxAddr]
     omega
   have hslen : st.sofIds.length < 256 := h.ncomp8
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [dhtFinalBlock, h.hlen]
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
@@ -400,10 +400,9 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     rw [dhtSlices_finalBlock_slice_ne blk idx 12 4 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 12 4 (by omega)))]
     simpa [hheight] using h.heightSlice (by simpa [hheight] using hh)
-  · intro hr
-    rw [dhtSlices_finalBlock_slice_ne blk idx 16 2 hidx h.hlen
+  · rw [dhtSlices_finalBlock_slice_ne blk idx 16 2 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 16 2 (by omega)))]
-    simpa [hrestart] using h.restartSlice (by simpa [hhaveRestart] using hr)
+    simpa [hrestart] using h.restartSlice
   · rw [dhtSlices_finalBlock_slice_ne blk idx 18 1 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 18 1 (by omega)))]
     simpa [hchannels] using h.channelsSlice
@@ -451,6 +450,11 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
       (dhtSlices_finalBlock_slice_ne blk idx (39 + t * 64 + j) 1 hidx h.hlen
         (Or.inl (by omega)) (Or.inl (hbFar (39 + t * 64 + j) 1 (by omega))))]
     simpa [hquantVals] using h.quantMatch t ht j hj
+  · simpa [hquant] using h.haveQuantLen
+  · simpa [hquantVals] using h.quantLen
+  · intro j hj
+    rw [hqs]
+    exact h.sofQ3 j (by simpa [hids] using hj)
 
 theorem dht_final_preserves_info_single (blk : List UInt8) (st : JpegSt) (idx : Nat)
     (h : InfoMatches blk st) (hidx : idx < 8) :

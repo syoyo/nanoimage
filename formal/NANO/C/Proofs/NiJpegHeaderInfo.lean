@@ -30,7 +30,7 @@ structure InfoMatches (blk : List UInt8) (st : JpegSt) : Prop where
   sofQ8 : ∀ j, st.sofQ.getD j 0 < 256
   widthSlice : st.width ≠ 0 → (blk.drop 8).take 4 = encodeLE 4 st.width
   heightSlice : st.height ≠ 0 → (blk.drop 12).take 4 = encodeLE 4 st.height
-  restartSlice : st.haveRestart = true → (blk.drop 16).take 2 = encodeLE 2 st.restart
+  restartSlice : (blk.drop 16).take 2 = encodeLE 2 st.restart
   channelsSlice : (blk.drop 18).take 1 = [st.channels.toUInt8]
   ncompSlice : st.sofIds.length ≠ 0 → (blk.drop 22).take 1 = [st.sofIds.length.toUInt8]
   sofIdSlice : ∀ j, j < st.sofIds.length →
@@ -46,5 +46,8 @@ structure InfoMatches (blk : List UInt8) (st : JpegSt) : Prop where
   haveIff : ∀ t, t < 4 → (byteAt blk (35 + t) = 1 ↔ st.haveQuant.getD t false = true)
   quantMatch : ∀ t, t < 4 → ∀ j, j < 64 →
     byteAt blk (39 + t * 64 + j) = (st.quant.getD t []).getD j 0
+  haveQuantLen : st.haveQuant.length = 4
+  quantLen : st.quant.length = 4
+  sofQ3 : ∀ j, j < st.sofIds.length → st.sofQ.getD j 0 ≤ 3
 
 end NANO.C.Proofs.StateInv
