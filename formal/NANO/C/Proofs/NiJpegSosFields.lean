@@ -71,7 +71,12 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (st.channels = 1 ∨ st.channels = 3) ∧
     stF.scanOffset = off + 2 + (rd16be d off - 2) ∧
     off + 2 ≤ size ∧ 6 ≤ rd16be d off ∧ off + 2 + rd16be d off - 2 ≤ size ∧
-    stF.scanOffset < 18446744073709551616 := by
+    stF.scanOffset < 18446744073709551616 ∧
+    (st.haveRestart = false ∨ st.restart = 0) ∧
+    (byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2) = 0 ∧
+     byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 1) = 63 ∧
+     byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 2) = 0) ∧
+    byteAt d (off + 2) ≤ 3 := by
   unfold jpegSOS at h
   simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
     Except.pure] at h
@@ -141,6 +146,22 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
           show off + 2 + (rd16be d off - 2) < 18446744073709551616
           have h2 : 2 ≤ rd16be d off := by omega
           have hEq : off + 2 + (rd16be d off - 2) = off + 2 + rd16be d off - 2 := by omega
-          exact lt_of_le_of_lt (by rw [hEq]; exact g3) hsize⟩
+          exact lt_of_le_of_lt (by rw [hEq]; exact g3) hsize,
+        by
+          by_cases hh : st.haveRestart = true
+          · right
+            by_contra hc
+            exact h7 ⟨hh, hc⟩
+          · left
+            simpa using hh,
+        by
+          by_cases b0 : byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2) = 0
+          · by_cases b1 : byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 1) = 63
+            · by_cases b2 : byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 2) = 0
+              · exact ⟨b0, b1, b2⟩
+              · exfalso; exact h6 (by simp [b2])
+            · exfalso; exact h6 (by simp [b1])
+          · exfalso; exact h6 (by simp [b0]),
+        by omega⟩
 
 end NANO.C.Proofs.SosFields
