@@ -40,7 +40,10 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     stF.restart = st.restart ∧ stF.haveRestart = st.haveRestart ∧
     stF.sofIds = st.sofIds ∧ stF.sofQ = st.sofQ ∧
     stF.haveQuant = st.haveQuant ∧ stF.quant = st.quant ∧
-    stF.haveHuff = st.haveHuff ∧ stF.channels = stF.nscan := by
+    stF.haveHuff = st.haveHuff ∧ stF.channels = stF.nscan ∧
+    stF.nscan = byteAt d (off + 2) ∧
+    (byteAt d (off + 2) = 1 ∨ byteAt d (off + 2) = 3) ∧
+    (st.channels = 1 ∨ st.channels = 3) := by
   unfold jpegSOS at h
   simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
     Except.pure] at h
@@ -73,9 +76,31 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
       rw [hg] at h
       dsimp only at h
       have hst' := jpegSOS_goC_eq d (off + 2) (byteAt d (off + 2)) 0 st st' hg
-      subst hst'
+      subst st'
       simp only [Except.ok.injEq] at h
+      have hn : byteAt d (off + 2) = st.channels := by
+        by_cases hb : byteAt d (off + 2) = st.channels
+        · exact hb
+        · exact absurd (Or.inl hb) h4
+      have hn13 : byteAt d (off + 2) = 1 ∨ byteAt d (off + 2) = 3 := by
+        by_cases hb1 : byteAt d (off + 2) = 1
+        · exact Or.inl hb1
+        by_cases hb3 : byteAt d (off + 2) = 3
+        · exact Or.inr hb3
+        · exact absurd (Or.inr ⟨hb1, hb3⟩) h4
+      have hch13 : st.channels = 1 ∨ st.channels = 3 := by
+        by_cases hc1 : st.channels = 1
+        · exact Or.inl hc1
+        by_cases hc3 : st.channels = 3
+        · exact Or.inr hc3
+        · exfalso
+          apply h3
+          by_cases hw : st.width = 0
+          · exact Or.inl hw
+          by_cases hh : st.height = 0
+          · exact Or.inr (Or.inl hh)
+          · exact Or.inr (Or.inr ⟨hc1, hc3⟩)
       subst h
-      simp [JpegSt.mk.injEq]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp, rfl, hn13, hch13⟩
 
 end NANO.C.Proofs.SosFields
