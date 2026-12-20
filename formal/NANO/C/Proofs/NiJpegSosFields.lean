@@ -135,6 +135,38 @@ theorem jpegSOS_findIdx_spec (d : List UInt8) (off2 : Nat) :
     rw [heq, decide_eq_true rfl] at this
     exact absurd this (by simp)
 
+/-- Selector-table bounds for every component processed by the check loop. -/
+theorem jpegSOS_goC_sel_bounds (d : List UInt8) (off2 : Nat) :
+    ∀ (n c : Nat) (st st' : JpegSt), jpegSOS.goC d off2 n c st = .ok st' →
+      ∀ j, j < n →
+        byteAt d (off2 + 2 + (c + j) * 2) / 16 ≤ 3 ∧
+        byteAt d (off2 + 2 + (c + j) * 2) % 16 ≤ 3 := by
+  intro n
+  induction n with
+  | zero => intro c st st' h j hj; omega
+  | succ n ih =>
+      intro c st st' h j hj
+      rw [jpegSOS.goC] at h
+      split at h
+      · simp at h
+      · rename_i sofIdx hidx
+        split at h
+        · rename_i hcheck
+          simp at h
+        · rename_i hcheck
+          by_cases hj0 : j = 0
+          · subst hj0
+            simp only [Nat.add_zero]
+            have htd : ¬ byteAt d (off2 + 2 + c * 2) / 16 > 3 :=
+              fun hh => hcheck (Or.inl hh)
+            have hta : ¬ byteAt d (off2 + 2 + c * 2) % 16 > 3 :=
+              fun hh => hcheck (Or.inr (Or.inl hh))
+            exact ⟨by omega, by omega⟩
+          · have hj' : j - 1 < n := by omega
+            obtain ⟨h1, h2⟩ := ih (c + 1) st st' h (j - 1) hj'
+            rw [show c + 1 + (j - 1) = c + j by omega] at h1 h2
+            exact ⟨h1, h2⟩
+
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
