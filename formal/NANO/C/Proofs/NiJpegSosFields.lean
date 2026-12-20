@@ -81,6 +81,41 @@ theorem jpegSOS_goC_findIdx_some (d : List UInt8) (off2 : Nat) :
             obtain ⟨i, hi⟩ := ih (c + 1) st st' h (j - 1) hj'
             exact ⟨i, by simpa [show c + 1 + (j - 1) = c + j by omega] using hi⟩
 
+/-- Index properties of `List.findIdx?`: the found element satisfies the
+    predicate and every earlier element does not. -/
+theorem findIdx?_some_spec {l : List Nat} {p : Nat → Bool} {i : Nat}
+    (h : l.findIdx? p = some i) :
+    p (l.getD i 0) = true ∧ ∀ j, j < i → p (l.getD j 0) = false := by
+  induction l generalizing i with
+  | nil => simp at h
+  | cons x xs ih =>
+      rw [List.findIdx?_cons] at h
+      split at h
+      · rename_i hx
+        injection h with hi
+        subst hi
+        refine ⟨by simpa using hx, ?_⟩
+        intro j hj
+        omega
+      · rename_i hx
+        cases hmap : xs.findIdx? p with
+        | none => rw [hmap] at h; simp at h
+        | some j =>
+            rw [hmap] at h
+            simp only [Option.map_some, Option.some.injEq] at h
+            subst h
+            obtain ⟨h1, h2⟩ := ih hmap
+            refine ⟨?_, ?_⟩
+            · simpa using h1
+            · intro k hk
+              by_cases hk0 : k = 0
+              · subst hk0
+                cases hpx : p x <;> simp_all
+              · have hk' : k - 1 < j := by omega
+                have hkEq : k = (k - 1) + 1 := by omega
+                rw [hkEq]
+                exact h2 (k - 1) hk' 
+
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
