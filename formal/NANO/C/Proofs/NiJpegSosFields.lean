@@ -58,6 +58,29 @@ theorem jpegSOS_goC_sofIds_ne (d : List UInt8) (off2 : Nat) :
             simp at hidx
           · exact ih (by omega) (c + 1) st st' h
 
+/-- Every component processed by the check loop has a successful SOF lookup. -/
+theorem jpegSOS_goC_findIdx_some (d : List UInt8) (off2 : Nat) :
+    ∀ (n c : Nat) (st st' : JpegSt), jpegSOS.goC d off2 n c st = .ok st' →
+      ∀ j, j < n →
+        ∃ i, st.sofIds.findIdx? (fun x => x = byteAt d (off2 + 1 + (c + j) * 2)) = some i := by
+  intro n
+  induction n with
+  | zero => intro c st st' h j hj; omega
+  | succ n ih =>
+      intro c st st' h j hj
+      rw [jpegSOS.goC] at h
+      split at h
+      · simp at h
+      · rename_i sofIdx hidx
+        split at h
+        · simp at h
+        · by_cases hj0 : j = 0
+          · subst hj0
+            exact ⟨sofIdx, by simpa using hidx⟩
+          · have hj' : j - 1 < n := by omega
+            obtain ⟨i, hi⟩ := ih (c + 1) st st' h (j - 1) hj'
+            exact ⟨i, by simpa [show c + 1 + (j - 1) = c + j by omega] using hi⟩
+
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
