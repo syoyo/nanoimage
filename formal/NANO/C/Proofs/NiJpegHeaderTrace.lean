@@ -617,4 +617,48 @@ def sos_segment_ok_info (m : Mem) (bd ip size off segLen fuel nscan : Nat)
     · show sF.mem bd = some d
       exact hmemBd
 
+/-- A one-byte slice in range is the `toUInt8` of `byteAt`. -/
+theorem slice1_of_byteAt (blk : List UInt8) (k : Nat) (hk : k < blk.length) :
+    (blk.drop k).take 1 = [(byteAt blk k).toUInt8] := by
+  apply List.ext_getElem?
+  intro j
+  rw [List.getElem?_take, List.getElem?_drop]
+  by_cases hj : j < 1
+  · have hj0 : j = 0 := by omega
+    subst hj0
+    simp [byteAt, List.getD_eq_getElem?_getD, hk]
+  · simp [hj]
+
+/-- The invariant feeds the SOS helper's info-block interface (the two
+    have-flag slices additionally need the converse zero facts). -/
+theorem sosInfoHyp_of_infoMatches (m : Mem) (ip : Nat) (blk : List UInt8) (st : JpegSt)
+    (hm : m ip = some blk) (h : StateInv.InfoMatches blk st)
+    (hw : st.width ≠ 0) (hh : st.height ≠ 0)
+    (hr : (blk.drop 16).take 2 = encodeLE 2 st.restart)
+    (hn : st.sofIds.length ≠ 0)
+    (hq : ∀ t, t < 4 → st.haveQuant.getD t false = false → byteAt blk (35 + t) = 0)
+    (hhf : ∀ t, t < 8 → st.haveHuff.getD t false = false → byteAt blk (295 + t) = 0) :
+    SosInfoHyp m ip blk st := by
+  refine ⟨hm, h.hlen, h.widthSlice hw, h.width32, h.heightSlice hh, h.height32,
+    hr, h.restart16, h.channelsSlice, h.channels8, h.ncompSlice hn, h.ncomp8,
+    h.sofIdSlice, h.sofId8, h.sofQSlice, h.sofQ8, ?_, ?_, h.haveRestartSlice⟩
+  · intro t ht
+    by_cases hf : st.haveQuant.getD t false
+    · have hs := h.haveQuantSlice t ht hf
+      rw [if_pos hf]
+      simpa using hs
+    · have hf' : st.haveQuant.getD t false = false := by simpa using hf
+      have hb := hq t ht hf'
+      rw [if_neg hf]
+      rw [slice1_of_byteAt blk (35 + t) (by rw [h.hlen]; omega), hb]
+  · intro t ht
+    by_cases hf : st.haveHuff.getD t false
+    · have hs := h.haveHuffSlice t ht hf
+      rw [if_pos hf]
+      simpa using hs
+    · have hf' : st.haveHuff.getD t false = false := by simpa using hf
+      have hb := hhf t ht hf'
+      rw [if_neg hf]
+      rw [slice1_of_byteAt blk (295 + t) (by rw [h.hlen]; omega), hb]
+
 end NANO.C.Proofs.Trace
