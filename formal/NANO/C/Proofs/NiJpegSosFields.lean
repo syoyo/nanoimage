@@ -116,6 +116,25 @@ theorem findIdx?_some_spec {l : List Nat} {p : Nat → Bool} {i : Nat}
                 rw [hkEq]
                 exact h2 (k - 1) hk' 
 
+/-- The SOF index of every SOS component, with its value and minimality
+    properties (the callee's `hFindAt`/`hFindBefore`). -/
+theorem jpegSOS_findIdx_spec (d : List UInt8) (off2 : Nat) :
+    ∀ (n c : Nat) (st st' : JpegSt), 0 < n → jpegSOS.goC d off2 n c st = .ok st' →
+      ∀ j, j < n → ∃ i,
+        st.sofIds.findIdx? (fun x => x = byteAt d (off2 + 1 + (c + j) * 2)) = some i ∧
+        st.sofIds.getD i 0 = byteAt d (off2 + 1 + (c + j) * 2) ∧
+        ∀ t, t < i → st.sofIds.getD t 0 ≠ byteAt d (off2 + 1 + (c + j) * 2) := by
+  intro n c st st' hn h j hj
+  obtain ⟨i, hi⟩ := jpegSOS_goC_findIdx_some d off2 n c st st' h j hj
+  obtain ⟨h1, h2⟩ := findIdx?_some_spec hi
+  refine ⟨i, hi, ?_, ?_⟩
+  · exact of_decide_eq_true h1
+  · intro t ht
+    have := h2 t ht
+    intro heq
+    rw [heq, decide_eq_true rfl] at this
+    exact absurd this (by simp)
+
 theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     (hsize : size < 18446744073709551616)
     (h : jpegSOS d size off st = .ok stF) :
