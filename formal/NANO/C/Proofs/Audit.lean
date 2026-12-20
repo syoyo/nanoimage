@@ -46,6 +46,7 @@ import NANO.C.Proofs.NiJpegHeaderSuccessFull
 import NANO.C.Proofs.NiJpegHeaderOk
 import NANO.C.Proofs.NiJpegDecodeFinal
 import NANO.C.Proofs.NiJpegLoad
+import NANO.C.Proofs.NiJpegLoadHeader
 
 /-! ### Phase 1 helpers -/
 
@@ -137,6 +138,8 @@ import NANO.C.Proofs.NiJpegLoad
 #print axioms NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 #print axioms NANO.C.Proofs.ni_jpeg_load_exs
 #print axioms NANO.C.Proofs.ni_jpeg_load_short_exs
+#print axioms NANO.C.Proofs.jpegHeaderOkExs_of_spec
+#print axioms NANO.C.Proofs.ni_jpeg_load_exs_of_spec
 #print axioms NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok_of_trace
 
 /-! ### JPEG info-block invariant layer -/

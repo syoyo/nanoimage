@@ -80,6 +80,12 @@ Goal: close the bundle hypotheses of `Final.ni_jpeg_decode_into_exs`
 (`BlockBundle`, `McuBundle`, `SampleBundle`, `PixelBundle`, `RowBundle`,
 `ColBundle`, the `hcond*`/`hScanAll3` facts, `localsAt`/`memAt`).
 
+Note (discovered): several `McuBundle`/`SampleBundle`/`PixelBundle`/
+`RowBundle`/`ColBundle` `hnext` fields and top-level `hColData`/`hScanAll3`/
+`hcond*` hypotheses quantify over arbitrary states (no reachability invariant)
+and are not inhabitable as stated; the bundle interface needs a
+post-state/invariant-conditioned refactor first.
+
 - Start from `NiJpegDecodeFinal.lean` and the constructors in
   `NiJpegDecodeAc*.lean`, `NiJpegDecodeMcu.lean`, `NiJpegDecodeLoop*.lean`,
   `NiJpegDecodeRowExact.lean`.

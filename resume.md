@@ -105,8 +105,18 @@ must avoid Mathlib-only tactics.
 2. **JPEG decode is conditional** (M3): `Final.ni_jpeg_decode_into_exs` takes
    `hBlockData`, `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`,
    `hColData`, `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, … No file
-   constructs the bundles or the state sequences. `ni_jpeg_load_exs` then
-   consumes the still-unproduced `JpegHeaderOkExs`/`JpegDecodeOkExs`.
+   constructs the bundles or the state sequences. **Interface blocker found:**
+   several bundle/provider fields are universal over arbitrary states and are
+   not inhabitable as stated — e.g. `SampleBundle.hnext : ∀ s4, ∃ h : SampleInv
+   (upd s4 21 ...) ...`, `PixelBundle.hnext : ∀ sNext, Nonempty (PixelData
+   sNext ...)`, `RowBundle.hnext : ∀ sNext, ...`, `ColBundle.hnext : ∀ sNext,
+   ...`, and top-level `hColData : ∀ s' bxCol, ∃ d : ColBundle s' bxCol, ...`
+   (which forces `s'.locals 17` and other fields for an arbitrary state), plus
+   `hScanAll3 : ∀ s', EvE ...` and `hcond*` without reachability premises.
+   These need to be made conditional on the exact reachable post-state or on an
+   invariant before the decode bundles can be instantiated. The header side of
+   the load is now discharged by `NiJpegLoadHeader.lean`
+   (`jpegHeaderOkExs_of_spec`, `ni_jpeg_load_exs_of_spec`).
 3. **PNG header (M4), raw decode and load (M5)** — complete in the core model;
    see the historical notes below and trusted-boundary notes above.
 4. **GIF LZW decode / load (M7)** — untouched.

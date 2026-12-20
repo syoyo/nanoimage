@@ -80,6 +80,8 @@ NANO.C.Proofs.SosFields.jpegSOS_fields
 NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 NANO.C.Proofs.ni_jpeg_load_exs
 NANO.C.Proofs.ni_jpeg_load_short_exs
+NANO.C.Proofs.jpegHeaderOkExs_of_spec
+NANO.C.Proofs.ni_jpeg_load_exs_of_spec
 NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok_of_trace
 
 # JPEG info-block invariant layer
