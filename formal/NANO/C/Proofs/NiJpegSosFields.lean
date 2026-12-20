@@ -43,7 +43,8 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
     stF.haveHuff = st.haveHuff ∧ stF.channels = stF.nscan ∧
     stF.nscan = byteAt d (off + 2) ∧
     (byteAt d (off + 2) = 1 ∨ byteAt d (off + 2) = 3) ∧
-    (st.channels = 1 ∨ st.channels = 3) := by
+    (st.channels = 1 ∨ st.channels = 3) ∧
+    stF.scanOffset = off + 2 + (rd16be d off - 2) := by
   unfold jpegSOS at h
   simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
     Except.pure] at h
@@ -101,6 +102,6 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
           · exact Or.inr (Or.inl hh)
           · exact Or.inr (Or.inr ⟨hc1, hc3⟩)
       subst h
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp, rfl, hn13, hch13⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by simp, rfl, hn13, hch13, rfl⟩
 
 end NANO.C.Proofs.SosFields
