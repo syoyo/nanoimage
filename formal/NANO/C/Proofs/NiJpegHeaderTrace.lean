@@ -21,6 +21,7 @@ import NANO.C.Proofs.NiJpegDhtExtract
 import NANO.C.Proofs.NiJpegHeaderLoopEq
 import NANO.C.Proofs.NiJpegDqtStrong
 import NANO.C.Proofs.NiJpegHeaderDhtFold
+import NANO.C.Proofs.NiJpegHeaderSosInv
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -516,5 +517,104 @@ def sof_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
     (rd16be d (off + 1 + 5)) ncomp st.channels id raw q mh mv hinfoInv
     hprec8 hncomp8 (by omega) (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _)
     (fun j _ => byteAt_lt d _) hchan8 hchan hwid32 hhgt32
+
+/-- Terminal SOS step carrying the info-block invariant.  The callee body, its
+    final block/memory facts and the spec-state field equalities are
+    parameters (they come from `sos_success_full_exs` and `jpegSOS`). -/
+def sos_segment_ok_info (m : Mem) (bd ip size off segLen fuel nscan : Nat)
+    (d blk : List UInt8) (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hdlen : d.length < 18446744073709551616)
+    (hltoff : off + 1 < size) (hmark : byteAt d off = 218)
+    (hoff3 : off + 3 < 18446744073709551616)
+    (st stF : JpegSt)
+    (hspecSos : jpegSOS d size (off + 1) st = .ok stF)
+    (hspecLoop : jpegHeaderLoop fuel d size off st = .ok stF)
+    (hinfoInv : StateInv.InfoMatches blk st)
+    (sofIdx sel : Nat → Nat)
+    (blkF : List UInt8) (sF : State)
+    (hblkF : blkF = sosFinalBlock blk (SuccessFull.nextOffOf off segLen) nscan sofIdx sel)
+    (hbody : ExS Gen.prog
+      ⟨frameLocals [0, 1, 2, 3]
+        [.ptr bd 0, .int u64 size, .ptr ip 0, .int u64 (off + 1)], m, false⟩
+      Gen.ni_jpeg_header_sos.body (.ret (some (.int i32 0))) sF)
+    (hmemIp : sF.mem ip = some blkF) (hroF : sF.ro = false)
+    (hmemOther : ∀ j, j ≠ ip → sF.mem j = m j)
+    (hmemBd : sF.mem bd = some d)
+    (hnscan3 : nscan ≤ 3) (hnscan8 : nscan < 256)
+    (hwidth : stF.width = st.width) (hheight : stF.height = st.height)
+    (hrestart : stF.restart = st.restart) (hhaveRestart : stF.haveRestart = st.haveRestart)
+    (hchannels : stF.channels = nscan) (hids : stF.sofIds = st.sofIds)
+    (hqs : stF.sofQ = st.sofQ) (hquant : stF.haveQuant = st.haveQuant)
+    (hquantVals : stF.quant = st.quant)
+    (hhuff : stF.haveHuff = st.haveHuff) :
+    WalkSosI bd ip size d ro m fuel off 218 st stF := by
+  have hmk255 : (218 : Nat) ≠ 255 := by omega
+  have hmk217 : (218 : Nat) ≠ 217 := by omega
+  have hmk32 : (218 : Nat) < 4294967296 := by omega
+  have hfuel : 0 < fuel := by
+    cases fuel with
+    | zero =>
+        rw [show jpegHeaderLoop 0 d size off st = .error 32 from rfl] at hspecLoop
+        exact absurd hspecLoop (by simp)
+    | succ n => omega
+  have hinfoF : StateInv.InfoMatches blkF stF := by
+    rw [hblkF]
+    exact sos_preserves_info blk (SuccessFull.nextOffOf off segLen) nscan
+      sofIdx sel st stF hinfoInv hnscan3 hnscan8 hwidth hheight hrestart hhaveRestart
+      hchannels hids hqs hquant hquantVals hhuff
+  refine ⟨⟨blkF, hltoff, hmark, hmk255, hmk217, rfl, hoff3, hfuel, ?_, hspecSos, hspecLoop⟩, hinfoF⟩
+  · intro sP hagreeP hmemP
+    have hagreePcopy := hagreeP
+    rcases hagreeP with ⟨hl0, hl1, hl2, hl3, hl4, hroP⟩
+    have hl4' : sP.locals 4 = some (.int u8 218) := by simpa [hmark] using hl4
+    have hEoi := Full.eoi_skip sP 218 hl4' hmk32 hmk217
+    have hcast : EvE Gen.prog sP (.cast u32 (.var 4)) (.int u32 218) :=
+      EvE.cast (EvE.var hl4') (by simp [evalCast, IntTy.modulus, show 218 < 4294967296 by omega])
+    have hsosEv : EvE Gen.prog sP NANO.C.Proofs.wSosExpr (boolVal true) := by
+      unfold NANO.C.Proofs.wSosExpr
+      refine EvE.bin hcast (EvE.const _) ?_
+      rw [bin_u32_eq]
+      rfl
+    have hargs : EvArgs Gen.prog sP [(.var 0), (.var 1), (.var 2), (.var 3)]
+        [.ptr bd 0, .int u64 size, .ptr ip 0, .int u64 (off + 1)] :=
+      EvArgs.cons (EvE.var hl0) (EvArgs.cons (EvE.var hl1)
+        (EvArgs.cons (EvE.var hl2) (EvArgs.cons (EvE.var hl3) EvArgs.nil)))
+    have hbody' : ExS Gen.prog
+        ⟨frameLocals Gen.ni_jpeg_header_sos.params
+          [.ptr bd 0, .int u64 size, .ptr ip 0, .int u64 (off + 1)], sP.mem, sP.ro⟩
+        Gen.ni_jpeg_header_sos.body (.ret (some (.int i32 0))) sF := by
+      have hparams : Gen.ni_jpeg_header_sos.params = [0, 1, 2, 3] := rfl
+      simpa [hparams, hmemP, hroP] using hbody
+    have hcall0 := ExS.call_dst (f := 52) (d := 5) (s := sP) (s' := sF)
+      (v := .int i32 0) hargs (show Gen.prog 52 = some Gen.ni_jpeg_header_sos from rfl)
+      (show Gen.ni_jpeg_header_sos.params.length = 4 from rfl) hbody'
+    let sEnd : State := { sP with mem := sF.mem, locals := sP.locals.upd 5 (.int i32 0) }
+    have hret5 : sEnd.locals 5 = some (.int i32 0) := by simp [sEnd, Locals.upd]
+    have hret : ExS Gen.prog sEnd (.ret (some (.var 5)))
+        (.ret (some (.int i32 0))) sEnd := ExS.ret (EvE.var hret5)
+    have hcallSos : ExS Gen.prog sP NANO.C.Proofs.wSosCall
+        (.ret (some (.int i32 0))) sEnd := ExS.seq hcall0 hret
+    have hSosITE : ExS Gen.prog sP Full.wSosITE
+        (.ret (some (.int i32 0))) sEnd :=
+      ExS.ite hsosEv (truthy_boolVal true) hcallSos
+    have htail : ExS Gen.prog sP Full.walkTailStmt
+        (.ret (some (.int i32 0))) sEnd := by
+      rw [Full.walkTailStmt_eq]
+      exact ExS.seq hEoi (ExS.seq_ret hSosITE)
+    refine ⟨sEnd, htail, ?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · simpa [sEnd, Locals.upd] using hl0
+      · simpa [sEnd, Locals.upd] using hl1
+      · simpa [sEnd, Locals.upd] using hl2
+      · simpa [sEnd, Locals.upd] using hl3
+      · simpa [sEnd, Locals.upd] using hroP
+    · show sF.mem = m.upd ip blkF
+      funext j
+      by_cases hj : j = ip
+      · subst hj
+        simp [Mem.upd, hmemIp]
+      · simp [Mem.upd, hj, hmemOther j hj]
+    · show sF.mem bd = some d
+      exact hmemBd
 
 end NANO.C.Proofs.Trace

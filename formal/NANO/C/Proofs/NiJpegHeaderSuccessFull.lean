@@ -237,7 +237,7 @@ structure WalkSosG (bd ip size : Nat) (d : List UInt8) (ro : Bool) (m : Mem)
   run : ∀ sP : State, StateAgreeP bd ip size off mk sP → sP.mem = m →
       ∃ sEnd,
         ExS Gen.prog sP Full.walkTailStmt (.ret (some (.int i32 0))) sEnd ∧
-        StateAgree bd ip size off sEnd ∧
+        StateAgree bd ip size (off + 1) sEnd ∧
         sEnd.mem = m.upd ip blkF ∧ sEnd.mem bd = some d
   hspec : jpegSOS d size (off + 1) st = .ok stF
   hloop : jpegHeaderLoop fuel d size off st = .ok stF
