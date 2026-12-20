@@ -12,7 +12,7 @@ collection are out of scope. See `formal/README.md` for the method and
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
 | Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8100 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 71 top theorems |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 72 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 

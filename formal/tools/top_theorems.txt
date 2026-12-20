@@ -74,6 +74,7 @@ NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok
 NANO.C.Proofs.Final.ni_jpeg_decode_into_exs
 NANO.C.Proofs.ni_jpeg_load_exs
 NANO.C.Proofs.ni_jpeg_load_short_exs
+NANO.C.Proofs.SuccessFull.ni_jpeg_header_exs_ok_of_trace
 
 # JPEG info-block invariant layer
 NANO.C.Proofs.StateInv.dri_preserves

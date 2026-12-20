@@ -37,7 +37,7 @@ the manifest cannot. `make lean-audit` cross-checks the two.
 - Gates: `make verify` = `make test` + `make lean-check` + `make lean-diff` +
   `make lean-audit`.
 - Baseline at the last checkpoint: `make lean-check` green, `cdiff` 8100 cases
-  0 mismatches, audit **71 theorems**, axioms ⊆
+  0 mismatches, audit **72 theorems**, axioms ⊆
   `{propext, Classical.choice, Quot.sound}`, `make test` green.
 - Method: `formal/README.md`. Status table: `formal/VERIFICATION.md`.
 
