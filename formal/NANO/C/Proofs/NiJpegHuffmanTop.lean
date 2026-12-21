@@ -28,10 +28,10 @@ theorem ni_jpeg_decode_huffman_exs (m : Mem) (brPtr infoPtr tbl : Nat)
           jpegHuffDecode ent esize st tbl ⟨bp, bb, bc⟩ = none ∧
           (∀ j, j ≠ brPtr → s'.mem j = m j)) ∨
        (o = .ret (some (.int IntTy.i32 1)) ∧
-          ∃ val' sym' : Nat, ∃ r : Nat × JBr,
+          ∃ val' : Nat, val' < 2 ∧ ∃ r : Nat × JBr,
             jpegHuffDecode ent esize st tbl ⟨bp, bb, bc⟩ = some r ∧
             s'.mem brPtr = some (jbrBlockV bd esize r.2.bytePos r.2.bitbuf r.2.bitcount
-              saw val' sym' tail) ∧
+              saw val' r.1 tail) ∧
             (∀ j, j ≠ brPtr → s'.mem j = m j))) := by
   let s0 : State :=
     ⟨frameLocals [0, 1, 2] [.ptr brPtr 0, .ptr infoPtr 0, .int IntTy.i32 tbl], m, ro⟩
@@ -50,6 +50,8 @@ theorem ni_jpeg_decode_huffman_exs (m : Mem) (brPtr infoPtr tbl : Nat)
       · intro j hj
         rw [hmem]
   · have hvalid : ¬ (tbl > 7 ∨ st.haveHuff.getD tbl false = false) := hInvalid
+    have hhaveTrue : st.haveHuff.getD tbl false = true := by
+      by_cases h : st.haveHuff.getD tbl false <;> simp_all
     have hSet3 : ExS Gen.prog s0 (.set 3 (.const (.int IntTy.u32 0))) .normal
         { s0 with locals := s0.locals.upd 3 (.int IntTy.u32 0) } := by
       exact ExS.set (EvE.const _)
@@ -134,7 +136,7 @@ theorem ni_jpeg_decode_huffman_exs (m : Mem) (brPtr infoPtr tbl : Nat)
       · left
         refine ⟨rfl, ?_, ?_⟩
         · rw [jpegHuffDecode_eq_go, if_neg hvalid]
-          simpa [huffTables] using hspecNone
+          simpa only [huffTables, if_pos hhaveTrue] using hspecNone
         · intro j hj
           rw [hother3 j hj]
     · rcases hRet0 with ⟨ho, hspecNone, bp', bb', bc', val', sw', hm3, hother3⟩
@@ -146,19 +148,19 @@ theorem ni_jpeg_decode_huffman_exs (m : Mem) (brPtr infoPtr tbl : Nat)
       · left
         refine ⟨rfl, ?_, ?_⟩
         · rw [jpegHuffDecode_eq_go, if_neg hvalid]
-          simpa [huffTables] using hspecNone
+          simpa only [huffTables, if_pos hhaveTrue] using hspecNone
         · intro j hj
           rw [hother3 j hj]
-    · rcases hRet1 with ⟨ho, val', sym', r, hspecSome, hm3, hother3⟩
+    · rcases hRet1 with ⟨ho, val', hv, r, hspecSome, hm3, hother3⟩
       subst o
       refine ⟨s3, .ret (some (.int IntTy.i32 1)), ?_, ?_⟩
       · rw [← dhBody_eq]
         exact ExS.seq hSet3 (ExS.seq hIte
           (ExS.seq_ret (ExS.seq hSet4 hLoop')))
       · right
-        refine ⟨rfl, val', sym', r, ?_, hm3, ?_⟩
+        refine ⟨rfl, val', hv, r, ?_, hm3, ?_⟩
         · rw [jpegHuffDecode_eq_go, if_neg hvalid]
-          simpa [huffTables] using hspecSome
+          simpa only [huffTables, if_pos hhaveTrue] using hspecSome
         · intro j hj
           rw [hother3 j hj]
 

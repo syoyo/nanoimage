@@ -153,7 +153,7 @@ def brInitSeq : Stmt := niJpegDecodePrologueAux brInitStmts
 
 /-- The six bit-reader initialization stores. -/
 theorem jpeg_br_init_stores_exs (s : State) (bd sz so : Nat) (ip brp : Nat)
-    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (infoBlk tail brTail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl1 : s.locals 1 = some (.int ⟨64, false⟩ sz))
     (hl2 : s.locals 2 = some (.ptr ip 0))
@@ -167,12 +167,12 @@ theorem jpeg_br_init_stores_exs (s : State) (bd sz so : Nat) (ip brp : Nat)
     (hsoLe : so ≤ sz) (hsz64 : sz < 18446744073709551616)
     (hbytes : s.mem bd = some tail)
     (hsoBytes : so ≤ tail.length)
-    (hbr : s.mem brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbr : s.mem brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 brTail))
     (hbd32 : bd < 4294967296)
     (hbrne : brp ≠ ip) (hbrneB : brp ≠ bd) :
     ExS Gen.prog s
       brInitSeq
-      .normal { s with mem := s.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 tail) } := by
+      .normal { s with mem := s.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 brTail) } := by
   have hFieldInfo0 : EvE Gen.prog s (.field (.var 2) 0) (.ptr ip 0) :=
     EvE.field (EvE.var hl2) (ptrAddN_ok hinfo (by omega))
   have hLoadSo : EvE Gen.prog s (.load (.int ⟨64, false⟩) (.field (.var 2) 0))
@@ -182,20 +182,20 @@ theorem jpeg_br_init_stores_exs (s : State) (bd sz so : Nat) (ip brp : Nat)
       (.ptr bd so) := by
     exact EvE.index (EvE.var hl0) hLoadSo (by
       simp [ptrAddN, hbytes, hsoBytes, hso64, IntTy.toInt, Int.ofNat_lt])
-  have hFieldBr (off : Nat) (hoff : off ≤ 36 + tail.length) :
+  have hFieldBr (off : Nat) (hoff : off ≤ 36 + brTail.length) :
       EvE Gen.prog s (.field (.var 8) off) (.ptr brp off) := by
     exact EvE.field (EvE.var hl8) (by simpa using (ptrAddN_ok (m := s.mem) (b := brp) (o := 0) (k := off) hbr (by simp [jbrBlock]; omega)))
   have hStoreData : ExS Gen.prog s
       (.store Ty.ptr (.field (.var 8) 0) (.index (.var 0) (.load (.int ⟨64, false⟩) (.field (.var 2) 0)) 1))
-      .normal { s with mem := s.mem.upd brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 tail) } := by
+      .normal { s with mem := s.mem.upd brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 brTail) } := by
     apply ExS.store (hFieldBr 0 (by simp [jbrBlock] <;> omega)) hIdx hro
-    rw [jpeg_store_ptr_at s.mem brp 0 bd so (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail)
+    rw [jpeg_store_ptr_at s.mem brp 0 bd so (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 brTail)
         hbr (by simp [jbrBlock] <;> omega) hbd32 hso32]
     rw [jbrPatch_data']
-  let s1 : State := { s with mem := s.mem.upd brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 tail) }
-  have hbr1 : s1.mem brp = some (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 tail) := by simp [s1, Mem.upd]
+  let s1 : State := { s with mem := s.mem.upd brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 brTail) }
+  have hbr1 : s1.mem brp = some (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 brTail) := by simp [s1, Mem.upd]
   have hinfo1 : s1.mem ip = some infoBlk := by
-    change (Mem.upd s.mem brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 tail)) ip = some infoBlk
+    change (Mem.upd s.mem brp (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 brTail)) ip = some infoBlk
     simp [Mem.upd, hbrne, Ne.symm hbrne, hinfo]
   have hl81 : s1.locals 8 = some (.ptr brp 0) := hl8
   have hl01 : s1.locals 0 = some (.ptr bd 0) := hl0
@@ -216,15 +216,15 @@ theorem jpeg_br_init_stores_exs (s : State) (bd sz so : Nat) (ip brp : Nat)
   have hStoreSize : ExS Gen.prog s1
       (.store (.int ⟨64, false⟩) (.field (.var 8) 8)
         (.bin .sub (some ⟨64, false⟩) (.var 1) (.load (.int ⟨64, false⟩) (.field (.var 2) 0))))
-      .normal { s1 with mem := s1.mem.upd brp (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 tail) } := by
+      .normal { s1 with mem := s1.mem.upd brp (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 brTail) } := by
     apply ExS.store hFieldBr1 hSubSize hro1
-    rw [store_u64_at s1.mem brp 8 (sz - so) (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 tail) hbr1 (by simp [jbrBlock'] <;> omega) (Nat.lt_of_le_of_lt (Nat.sub_le sz so) hsz64)]
+    rw [store_u64_at s1.mem brp 8 (sz - so) (jbrBlock' bd so esize0 bp0 bb0 bc0 saw0 brTail) hbr1 (by simp [jbrBlock'] <;> omega) (Nat.lt_of_le_of_lt (Nat.sub_le sz so) hsz64)]
     rw [jbrPatch_size']
-  let s2 : State := { s1 with mem := s1.mem.upd brp (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 tail) }
-  have hbr2 : s2.mem brp = some (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 tail) := by simp [s2, Mem.upd]
+  let s2 : State := { s1 with mem := s1.mem.upd brp (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 brTail) }
+  have hbr2 : s2.mem brp = some (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 brTail) := by simp [s2, Mem.upd]
   have hl82 : s2.locals 8 = some (.ptr brp 0) := hl81
   have hro2 : s2.ro = false := hro1
-  have hF2 (off : Nat) (hoff : off ≤ 36 + tail.length) :
+  have hF2 (off : Nat) (hoff : off ≤ 36 + brTail.length) :
       EvE Gen.prog s2 (.field (.var 8) off) (.ptr brp off) := by
     exact EvE.field (EvE.var hl82) (by simpa using (ptrAddN_ok (m := s2.mem) (b := brp) (o := 0) (k := off) hbr2 (by simp [jbrBlock']; omega)))
   have hCast0_64 : evalCast ⟨64, false⟩ (.int ⟨32, false⟩ 0) = .ok (.int ⟨64, false⟩ 0) := by
@@ -232,51 +232,51 @@ theorem jpeg_br_init_stores_exs (s : State) (bd sz so : Nat) (ip brp : Nat)
   have hStoreBp : ExS Gen.prog s2
       (.store (.int ⟨64, false⟩) (.field (.var 8) 16)
         (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
-      .normal { s2 with mem := s2.mem.upd brp (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 tail) } := by
+      .normal { s2 with mem := s2.mem.upd brp (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 brTail) } := by
     apply ExS.store (hF2 16 (by omega)) (EvE.cast (EvE.const _) hCast0_64) hro2
-    rw [store_u64_at s2.mem brp 16 0 (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 tail) hbr2 (by simp [jbrBlock'] <;> omega) (by norm_num)]
+    rw [store_u64_at s2.mem brp 16 0 (jbrBlock' bd so (sz - so) bp0 bb0 bc0 saw0 brTail) hbr2 (by simp [jbrBlock'] <;> omega) (by norm_num)]
     rw [jbrPatch_bp0']
-  let s3 : State := { s2 with mem := s2.mem.upd brp (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 tail) }
-  have hbr3 : s3.mem brp = some (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 tail) := by simp [s3, Mem.upd]
+  let s3 : State := { s2 with mem := s2.mem.upd brp (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 brTail) }
+  have hbr3 : s3.mem brp = some (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 brTail) := by simp [s3, Mem.upd]
   have hl83 : s3.locals 8 = some (.ptr brp 0) := hl82
   have hro3 : s3.ro = false := hro2
-  have hF3 (off : Nat) (hoff : off ≤ 36 + tail.length) :
+  have hF3 (off : Nat) (hoff : off ≤ 36 + brTail.length) :
       EvE Gen.prog s3 (.field (.var 8) off) (.ptr brp off) := by
     exact EvE.field (EvE.var hl83) (by simpa using (ptrAddN_ok (m := s3.mem) (b := brp) (o := 0) (k := off) hbr3 (by simp [jbrBlock']; omega)))
   have hStoreBb : ExS Gen.prog s3
       (.store (.int ⟨32, false⟩) (.field (.var 8) 24) (.const (.int ⟨32, false⟩ 0)))
-      .normal { s3 with mem := s3.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 tail) } := by
+      .normal { s3 with mem := s3.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 brTail) } := by
     apply ExS.store (hF3 24 (by omega)) (EvE.const _) hro3
-    rw [store_u32_at s3.mem brp 24 0 (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 tail) hbr3 (by simp [jbrBlock'] <;> omega) (by norm_num)]
+    rw [store_u32_at s3.mem brp 24 0 (jbrBlock' bd so (sz - so) 0 bb0 bc0 saw0 brTail) hbr3 (by simp [jbrBlock'] <;> omega) (by norm_num)]
     rw [jbrPatch_bb0']
-  let s4 : State := { s3 with mem := s3.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 tail) }
-  have hbr4 : s4.mem brp = some (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 tail) := by simp [s4, Mem.upd]
+  let s4 : State := { s3 with mem := s3.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 brTail) }
+  have hbr4 : s4.mem brp = some (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 brTail) := by simp [s4, Mem.upd]
   have hl84 : s4.locals 8 = some (.ptr brp 0) := hl83
   have hro4 : s4.ro = false := hro3
-  have hF4 (off : Nat) (hoff : off ≤ 36 + tail.length) :
+  have hF4 (off : Nat) (hoff : off ≤ 36 + brTail.length) :
       EvE Gen.prog s4 (.field (.var 8) off) (.ptr brp off) := by
     exact EvE.field (EvE.var hl84) (by simpa using (ptrAddN_ok (m := s4.mem) (b := brp) (o := 0) (k := off) hbr4 (by simp [jbrBlock']; omega)))
   have hStoreBc : ExS Gen.prog s4
       (.store (.int ⟨32, false⟩) (.field (.var 8) 28) (.const (.int ⟨32, false⟩ 0)))
-      .normal { s4 with mem := s4.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 saw0 tail) } := by
+      .normal { s4 with mem := s4.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 saw0 brTail) } := by
     apply ExS.store (hF4 28 (by omega)) (EvE.const _) hro4
-    rw [store_u32_at s4.mem brp 28 0 (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 tail) hbr4 (by simp [jbrBlock'] <;> omega) (by norm_num)]
+    rw [store_u32_at s4.mem brp 28 0 (jbrBlock' bd so (sz - so) 0 0 bc0 saw0 brTail) hbr4 (by simp [jbrBlock'] <;> omega) (by norm_num)]
     rw [jbrPatch_bc0']
-  let s5 : State := { s4 with mem := s4.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 saw0 tail) }
-  have hbr5 : s5.mem brp = some (jbrBlock' bd so (sz - so) 0 0 0 saw0 tail) := by simp [s5, Mem.upd]
+  let s5 : State := { s4 with mem := s4.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 saw0 brTail) }
+  have hbr5 : s5.mem brp = some (jbrBlock' bd so (sz - so) 0 0 0 saw0 brTail) := by simp [s5, Mem.upd]
   have hl85 : s5.locals 8 = some (.ptr brp 0) := hl84
   have hro5 : s5.ro = false := hro4
-  have hF5 (off : Nat) (hoff : off ≤ 36 + tail.length) :
+  have hF5 (off : Nat) (hoff : off ≤ 36 + brTail.length) :
       EvE Gen.prog s5 (.field (.var 8) off) (.ptr brp off) := by
     exact EvE.field (EvE.var hl85) (by simpa using (ptrAddN_ok (m := s5.mem) (b := brp) (o := 0) (k := off) hbr5 (by simp [jbrBlock']; omega)))
   have hStoreSaw : ExS Gen.prog s5
       (.store (.int ⟨32, true⟩) (.field (.var 8) 32) (.const (.int ⟨32, true⟩ 0)))
-      .normal { s5 with mem := s5.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 tail) } := by
+      .normal { s5 with mem := s5.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 brTail) } := by
     apply ExS.store (hF5 32 (by omega)) (EvE.const _) hro5
-    rw [store_i32_at s5.mem brp 32 0 (jbrBlock' bd so (sz - so) 0 0 0 saw0 tail) hbr5 (by simp [jbrBlock'] <;> omega) (by norm_num)]
+    rw [store_i32_at s5.mem brp 32 0 (jbrBlock' bd so (sz - so) 0 0 0 saw0 brTail) hbr5 (by simp [jbrBlock'] <;> omega) (by norm_num)]
     rw [jbrPatch_saw0']
-  have hs5 : { s5 with mem := s5.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 tail) } =
-      { s with mem := s.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 tail) } := by
+  have hs5 : { s5 with mem := s5.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 brTail) } =
+      { s with mem := s.mem.upd brp (jbrBlock' bd so (sz - so) 0 0 0 0 brTail) } := by
     simp [s5, s4, s3, s2, s1]
   rw [← hs5]
   simpa [brInitSeq, brInitStmts, niJpegDecodePrologueAux] using
@@ -812,7 +812,7 @@ theorem ni_jpeg_decode_into_prologue_exs (m : Mem) (ro : Bool) (hro : ro = false
   have hBrInit : ExS Gen.prog s13
       brInitSeq
       .normal { s13 with mem := s13.mem.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) } := by
-    apply jpeg_br_init_stores_exs s13 bd sz st.scanOffset ip brp infoBlk tail bd0 esize0 bp0 bb0 bc0 saw0
+    apply jpeg_br_init_stores_exs s13 bd sz st.scanOffset ip brp infoBlk tail tail bd0 esize0 bp0 bb0 bc0 saw0
     all_goals try rfl
     · exact hro
     · exact hinfo
@@ -865,9 +865,9 @@ theorem ni_jpeg_decode_into_prologue_exs (m : Mem) (ro : Bool) (hro : ro = false
   have k1 := ExS.seq hSet22 k2
   simpa [niJpegDecodePrologue, niJpegDecodePrologueAux, brInitStmts, brInitSeq, s, jpegEntryState] using k1
 
-theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : ro = false)
+theorem ni_jpeg_decode_into_prologue_nobx_left_exs_gen (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
-    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (infoBlk tail brTail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
     (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
     (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
     (hinfo : m ip = some infoBlk) (hlenInfo : 3323 ≤ infoBlk.length)
@@ -891,7 +891,7 @@ theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : 
     (hcap : st.width * st.channels * st.height ≤ outCap)
     (hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0))
     (hbytes : m bd = some tail) (hsoBytes : st.scanOffset ≤ tail.length)
-    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 brTail))
     (hbrneIp : brp ≠ ip) (hbrneB : brp ≠ bd) (hbd32 : bd < 4294967296)
     (hsz64 : sz < 18446744073709551616) (hcap64 : outCap < 18446744073709551616) :
     ExS Gen.prog (jpegEntryState bd sz ip op bp dp tp brp outCap m ro)
@@ -901,7 +901,7 @@ theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : 
           (st.width * st.channels) (st.maxH * 8) (st.maxV * 8)
           ((st.width + st.maxH * 8 - 1) / (st.maxH * 8))
           ((st.height + st.maxV * 8 - 1) / (st.maxV * 8)),
-        mem := m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail),
+        mem := m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 brTail),
         ro := ro } := by
   let s := jpegEntryState bd sz ip op bp dp tp brp outCap m ro
   have hl0 : s.locals 0 = some (.ptr bd 0) := rfl
@@ -1248,8 +1248,8 @@ theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : 
   -- bit reader initialization
   have hBrInit : ExS Gen.prog s13
       brInitSeq
-      .normal { s13 with mem := s13.mem.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) } := by
-    apply jpeg_br_init_stores_exs s13 bd sz st.scanOffset ip brp infoBlk tail bd0 esize0 bp0 bb0 bc0 saw0
+      .normal { s13 with mem := s13.mem.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 brTail) } := by
+    apply jpeg_br_init_stores_exs s13 bd sz st.scanOffset ip brp infoBlk tail brTail bd0 esize0 bp0 bb0 bc0 saw0
     all_goals try rfl
     · exact hro
     · exact hinfo
@@ -1261,16 +1261,16 @@ theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : 
     · exact hsz64
     · exact hbytes
     · exact hsoBytes
-    · change m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail)
+    · change m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 brTail)
       exact hbr
     · exact hbd32
     · exact hbrneIp
     · exact hbrneB
-  have hFinal : { s13 with mem := s13.mem.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) } =
+  have hFinal : { s13 with mem := s13.mem.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 brTail) } =
       { locals := jpegEntryFinalLocalsNoBx s st (st.width * st.channels) (st.maxH * 8) (st.maxV * 8)
           ((st.width + st.maxH * 8 - 1) / (st.maxH * 8))
           ((st.height + st.maxV * 8 - 1) / (st.maxV * 8)),
-        mem := m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail), ro := ro } := by
+        mem := m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 brTail), ro := ro } := by
     simp [s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s, jpegEntryFinalLocalsNoBx, jpegEntryState]
   rw [← hFinal]
   have l18 := ExS.seq hSet22 hSet23
@@ -1292,3 +1292,49 @@ theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : 
   have l34 := ExS.seq l33 hSet18
   have l35 := ExS.seq l34 (by simpa [s13] using hBrInit)
   simpa [niJpegDecodePrologueNoBxLeft, foldLeftStmts, prologueStmtsNoBx, niJpegDecodePrologueAux, brInitStmts, brInitSeq, s, jpegEntryState] using l35
+/-- Backwards-compatible prologue theorem with the bit-reader tail equal to
+    the input-data tail. -/
+theorem ni_jpeg_decode_into_prologue_nobx_left_exs (m : Mem) (ro : Bool) (hro : ro = false)
+    (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
+    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
+    (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
+    (hinfo : m ip = some infoBlk) (hlenInfo : 3323 ≤ infoBlk.length)
+    (hso : (infoBlk.drop 0).take 8 = encodeLE 8 st.scanOffset)
+    (hw : (infoBlk.drop 8).take 4 = encodeLE 4 st.width)
+    (hh : (infoBlk.drop 12).take 4 = encodeLE 4 st.height)
+    (hch : (infoBlk.drop 18).take 1 = encodeLE 1 st.channels)
+    (hres : (infoBlk.drop 16).take 2 = encodeLE 2 st.restart)
+    (hhr : (infoBlk.drop 3322).take 1 = encodeLE 1 (if st.haveRestart then 1 else 0))
+    (hmh : (infoBlk.drop 20).take 1 = encodeLE 1 st.maxH)
+    (hmv : (infoBlk.drop 21).take 1 = encodeLE 1 st.maxV)
+    (hso64 : st.scanOffset < 18446744073709551616)
+    (hso32 : st.scanOffset < 4294967295)
+    (hsoLe : st.scanOffset ≤ sz)
+    (hw32 : st.width < 4294967296) (hh32 : st.height < 4294967296)
+    (hch8 : st.channels < 256) (hres16 : st.restart < 65536)
+    (hmh8 : st.maxH < 256) (hmv8 : st.maxV < 256)
+    (hmhPos : 0 < st.maxH) (hmvPos : 0 < st.maxV)
+    (hstride0 : st.width * st.channels ≠ 0)
+    (hheight64 : st.height ≤ 18446744073709551615 / (st.width * st.channels))
+    (hcap : st.width * st.channels * st.height ≤ outCap)
+    (hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0))
+    (hbytes : m bd = some tail) (hsoBytes : st.scanOffset ≤ tail.length)
+    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbrneIp : brp ≠ ip) (hbrneB : brp ≠ bd) (hbd32 : bd < 4294967296)
+    (hsz64 : sz < 18446744073709551616) (hcap64 : outCap < 18446744073709551616) :
+    ExS Gen.prog (jpegEntryState bd sz ip op bp dp tp brp outCap m ro)
+      niJpegDecodePrologueNoBxLeft .normal
+      { locals := jpegEntryFinalLocalsNoBx
+          (jpegEntryState bd sz ip op bp dp tp brp outCap m ro) st
+          (st.width * st.channels) (st.maxH * 8) (st.maxV * 8)
+          ((st.width + st.maxH * 8 - 1) / (st.maxH * 8))
+          ((st.height + st.maxV * 8 - 1) / (st.maxV * 8)),
+        mem := m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail),
+        ro := ro } := by
+  simpa using ni_jpeg_decode_into_prologue_nobx_left_exs_gen m ro hro
+    bd sz ip op bp dp tp brp outCap st infoBlk tail tail bd0 esize0 bp0 bb0 bc0 saw0
+    hbd hip hop hbp hdp htp hbrp hinfo hlenInfo hso hw hh hch hres hhr hmh hmv
+    hso64 hso32 hsoLe hw32 hh32 hch8 hres16 hmh8 hmv8 hmhPos hmvPos hstride0
+    hheight64 hcap hrestart hbytes hsoBytes hbr hbrneIp hbrneB hbd32 hsz64 hcap64
+

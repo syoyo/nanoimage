@@ -99,3 +99,9 @@ NANO.gifFindImage_desc_ok
 NANO.gifFindImage_desc_fields
 NANO.C.Proofs.ni_gif_header_loop1_exs
 NANO.C.Proofs.ni_gif_header_ok_exs
+
+# GIF decode and load (M7)
+NANO.gifDecode_eq_gifDecodeInto
+NANO.C.Proofs.ni_gif_decode_into_exs
+NANO.C.Proofs.ni_gif_load_exs
+NANO.C.Proofs.ni_gif_load_short_exs

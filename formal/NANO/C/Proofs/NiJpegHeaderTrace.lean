@@ -514,10 +514,25 @@ def sof_segment_ok_info (m : Mem) (bd ip size off segLen : Nat)
   conv_lhs =>
     arg 1
     rw [sof_segment_ok]
+  have hmh8 : mh < 256 := by
+    dsimp [mh]
+    apply sfMaxAcc_lt_256 (init := 1) (c := ncomp)
+    · omega
+    · intro j hj
+      have hb := byteAt_lt d (off + 1 + 2 + 7 + j * 3)
+      exact lt_of_le_of_lt (Nat.div_le_self (raw j) 16) hb
+  have hmv8 : mv < 256 := by
+    dsimp [mv]
+    apply sfMaxAcc_lt_256 (init := 1) (c := ncomp)
+    · omega
+    · intro j hj
+      have hb := byteAt_lt d (off + 1 + 2 + 7 + j * 3)
+      exact lt_of_le_of_lt (Nat.mod_le (raw j) 16) hb
   exact StateInv.sof_preserves blk st (byteAt d (off + 1 + 2)) (rd16be d (off + 1 + 3))
     (rd16be d (off + 1 + 5)) ncomp st.channels id raw q mh mv hinfoInv
     hprec8 hncomp8 (by omega) (fun j _ => byteAt_lt d _) (fun j _ => byteAt_lt d _)
     (fun j _ => byteAt_lt d _) (fun j hj => (hgood j hj).1) hchan8 hchan hwid32 hhgt32
+    hmh8 hmv8
 
 /-- Terminal SOS step carrying the info-block invariant.  The callee body, its
     final block/memory facts and the spec-state field equalities are
@@ -530,7 +545,6 @@ def sos_segment_ok_info (m : Mem) (bd ip size off segLen fuel nscan : Nat)
     (st stF : JpegSt)
     (hspecSos : jpegSOS d size (off + 1) st = .ok stF)
     (hspecLoop : jpegHeaderLoop fuel d size off st = .ok stF)
-    (hinfoInv : StateInv.InfoMatches blk st)
     (sofIdx sel : Nat → Nat)
     (blkF : List UInt8) (sF : State)
     (hblkF : blkF = sosFinalBlock blk (SuccessFull.nextOffOf off segLen) nscan sofIdx sel)
@@ -541,13 +555,7 @@ def sos_segment_ok_info (m : Mem) (bd ip size off segLen fuel nscan : Nat)
     (hmemIp : sF.mem ip = some blkF) (hroF : sF.ro = false)
     (hmemOther : ∀ j, j ≠ ip → sF.mem j = m j)
     (hmemBd : sF.mem bd = some d)
-    (hnscan3 : nscan ≤ 3) (hnscan8 : nscan < 256)
-    (hwidth : stF.width = st.width) (hheight : stF.height = st.height)
-    (hrestart : stF.restart = st.restart) (hhaveRestart : stF.haveRestart = st.haveRestart)
-    (hchannels : stF.channels = nscan) (hids : stF.sofIds = st.sofIds)
-    (hqs : stF.sofQ = st.sofQ) (hquant : stF.haveQuant = st.haveQuant)
-    (hquantVals : stF.quant = st.quant)
-    (hhuff : stF.haveHuff = st.haveHuff) :
+    (hinfoF : StateInv.InfoMatches blkF stF) :
     WalkSosI bd ip size d ro m fuel off 218 st stF := by
   have hmk255 : (218 : Nat) ≠ 255 := by omega
   have hmk217 : (218 : Nat) ≠ 217 := by omega
@@ -558,11 +566,6 @@ def sos_segment_ok_info (m : Mem) (bd ip size off segLen fuel nscan : Nat)
         rw [show jpegHeaderLoop 0 d size off st = .error 32 from rfl] at hspecLoop
         exact absurd hspecLoop (by simp)
     | succ n => omega
-  have hinfoF : StateInv.InfoMatches blkF stF := by
-    rw [hblkF]
-    exact sos_preserves_info blk (SuccessFull.nextOffOf off segLen) nscan
-      sofIdx sel st stF hinfoInv hnscan3 hnscan8 hwidth hheight hrestart hhaveRestart
-      hchannels hids hqs hquant hquantVals hhuff
   refine ⟨⟨blkF, hltoff, hmark, hmk255, hmk217, rfl, hoff3, hfuel, ?_, hspecSos, hspecLoop⟩, hinfoF⟩
   · intro sP hagreeP hmemP
     have hagreePcopy := hagreeP

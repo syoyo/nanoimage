@@ -281,4 +281,56 @@ theorem jpegSOS_fields (d : List UInt8) (size off : Nat) (st stF : JpegSt)
         by intro hh; exact h3 (Or.inr (Or.inl hh)),
         by simpa using hn⟩
 
+/-- Extra field equalities for a successful SOS parse (the scan table state). -/
+theorem jpegSOS_fields_extra (d : List UInt8) (size off : Nat) (st stF : JpegSt)
+    (hsize : size < 18446744073709551616)
+    (h : jpegSOS d size off st = .ok stF) :
+    stF.maxH = st.maxH ∧ stF.maxV = st.maxV ∧
+    stF.sofH = st.sofH ∧ stF.sofV = st.sofV ∧
+    stF.huffBits = st.huffBits ∧ stF.huffVals = st.huffVals ∧
+    stF.nscan = byteAt d (off + 2) ∧
+    stF.scanComp = (List.range (byteAt d (off + 2))).map (fun c =>
+      match st.sofIds.findIdx? (fun x => x = byteAt d (off + 2 + 1 + c * 2)) with
+      | some i => i | none => 255) ∧
+    stF.scanDc = (List.range (byteAt d (off + 2))).map
+      (fun c => byteAt d (off + 2 + 2 + c * 2) / 16) ∧
+    stF.scanAc = (List.range (byteAt d (off + 2))).map
+      (fun c => byteAt d (off + 2 + 2 + c * 2) % 16) := by
+  unfold jpegSOS at h
+  simp only [throw, throwThe, MonadExceptOf.throw, Except.bind, bind, pure,
+    Except.pure] at h
+  by_cases h1 : off + 2 > size
+  · simp [h1] at h
+  rw [if_neg h1] at h
+  by_cases h2 : rd16be d off < 6 ∨ off + 2 + rd16be d off - 2 > size
+  · simp [h2] at h
+  rw [if_neg h2] at h
+  by_cases h3 : st.width = 0 ∨ st.height = 0 ∨ (st.channels ≠ 1 ∧ st.channels ≠ 3)
+  · simp [h3] at h
+  rw [if_neg h3] at h
+  by_cases h4 : byteAt d (off + 2) ≠ st.channels ∨ (byteAt d (off + 2) ≠ 1 ∧ byteAt d (off + 2) ≠ 3)
+  · simp [h4] at h
+  rw [if_neg h4] at h
+  by_cases h5 : 1 + byteAt d (off + 2) * 2 + 3 > rd16be d off - 2
+  · simp [h5] at h
+  rw [if_neg h5] at h
+  by_cases h6 : byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2) ≠ 0 ∨
+      byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 1) ≠ 63 ∨
+      byteAt d (off + 2 + 1 + byteAt d (off + 2) * 2 + 2) ≠ 0
+  · simp [h6] at h
+  rw [if_neg h6] at h
+  by_cases h7 : st.haveRestart = true ∧ st.restart ≠ 0
+  · simp [h7] at h
+  rw [if_neg h7] at h
+  cases hg : jpegSOS.goC d (off + 2) (byteAt d (off + 2)) 0 st with
+  | error e => simp [hg] at h
+  | ok st' =>
+      rw [hg] at h
+      dsimp only at h
+      have hst' := jpegSOS_goC_eq d (off + 2) (byteAt d (off + 2)) 0 st st' hg
+      subst st'
+      simp only [Except.ok.injEq] at h
+      subst h
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 end NANO.C.Proofs.SosFields

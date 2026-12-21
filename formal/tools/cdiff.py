@@ -185,6 +185,84 @@ def gif_cases(rng, n):
     return out
 
 
+def _gif_pack_codes(codes, mcs=2):
+    """Pack LZW codes with the decoder's dynamic code-size schedule."""
+    cle = 1 << mcs
+    end = cle + 1
+    nxt = end + 1
+    cs = mcs + 1
+    have_old = False
+    bits = 0
+    nbits = 0
+    for code in codes:
+        bits |= (code & ((1 << cs) - 1)) << nbits
+        nbits += cs
+        if code == cle:
+            nxt = end + 1
+            cs = mcs + 1
+            have_old = False
+            continue
+        if code == end:
+            break
+        if have_old and nxt < 4096:
+            nxt += 1
+            if nxt == (1 << cs) and cs < 12:
+                cs += 1
+        have_old = True
+    return bits.to_bytes((nbits + 7) // 8, "little")
+
+
+def _gif_subblocks(data):
+    out = b""
+    i = 0
+    while i < len(data):
+        chunk = data[i:i + 255]
+        out += bytes([len(chunk)]) + chunk
+        i += 255
+    return out + b"\x00"
+
+
+def _gif_minimal(w, h, codes, colors, *, interlaced=False,
+                 transparent=None, mcs=2):
+    n = 1
+    while n < len(colors):
+        n *= 2
+    cols = list(colors) + [(0, 0, 0)] * (n - len(colors))
+    size_bits = n.bit_length() - 2
+    hdr = b"GIF89a" + struct.pack("<HH", w, h) + bytes([0x80 | size_bits, 0, 0])
+    gct = b"".join(bytes(c) for c in cols)
+    gce = b""
+    if transparent is not None:
+        gce = b"\x21\xf9\x04\x01\x00\x00" + bytes([transparent]) + b"\x00"
+    desc = b"\x2c" + struct.pack("<HHHH", 0, 0, w, h) + bytes([0x40 if interlaced else 0])
+    pcodes = [1 << mcs] + codes
+    data = _gif_pack_codes(pcodes, mcs)
+    return hdr + gct + gce + desc + bytes([mcs]) + _gif_subblocks(data) + b"\x3b"
+
+
+def gif_deterministic_cases():
+    """Fixed GIF decode cases covering success, interlace, transparency and
+    LZW error gates 12 (truncated stream), 13 (early end), 14 (bad code) and
+    17 (output overflow)."""
+    cols2 = [(10, 20, 30), (200, 100, 50)]
+    cols4 = [(10, 20, 30), (200, 100, 50), (60, 70, 80), (240, 230, 220)]
+    cases = {
+        "1x1": _gif_minimal(1, 1, [0], cols2),
+        "2x2": _gif_minimal(2, 2, [0, 1, 2, 3], cols4),
+        "interlaced": _gif_minimal(1, 5, [4, 0, 1, 0, 1, 0], cols2,
+                                   interlaced=True),
+        "transparent": _gif_minimal(1, 1, [0], cols2, transparent=0),
+        "growth": _gif_minimal(2, 2, [4, 0, 1, 6], cols2),
+        "truncated": (b"GIF89a" + struct.pack("<HH", 1, 1) +
+                      bytes([0x80, 0, 0]) + bytes(6) + b"\x2c" +
+                      struct.pack("<HHHH", 0, 0, 1, 1) + b"\x00\x02"),
+        "early": _gif_minimal(2, 2, [5], cols2),
+        "invalid": _gif_minimal(2, 2, [6], cols2),
+        "overflow": _gif_minimal(1, 3, [4, 0, 1, 6], cols2),
+    }
+    return ["gif_decode " + d.hex() for d in cases.values()]
+
+
 def _pchunk(t, data):
     return struct.pack(">I", len(data)) + t + data + struct.pack(">I", zlib.crc32(t + data) & 0xFFFFFFFF)
 
@@ -246,6 +324,26 @@ def png_raw_cases(rng, n):
 
 def _jseg(m, data):
     return bytes([0xFF, m]) + struct.pack(">H", len(data) + 2) + data
+
+
+def _jpeg_minimal(ac_counts, ac_vals, entropy):
+    """Minimal 1x1 grayscale JPEG with controlled DC/AC tables and entropy."""
+    dqt = bytes([0]) + bytes([1] * 64)
+    sof = bytes([8]) + struct.pack(">HH", 1, 1) + bytes([1, 1, 0x11, 0])
+    sos = bytes([1, 1, 0, 0, 0x3F, 0])
+    dht_dc = bytes([0]) + bytes([1] + [0] * 15) + bytes([0])
+    dht_ac = bytes([0x10]) + bytes(ac_counts) + bytes(ac_vals)
+    return (b"\xff\xd8" + _jseg(0xDB, dqt) + _jseg(0xC0, sof) +
+            _jseg(0xC4, dht_dc) + _jseg(0xC4, dht_ac) +
+            _jseg(0xDA, sos) + entropy + b"\xff\xd9")
+
+
+def jpeg_deterministic_cases():
+    """Fixed JPEG decode cases: EOB-only, ZRL+EOB, and truncated entropy."""
+    eob = _jpeg_minimal([1] + [0] * 15, [0], bytes([0x00]))
+    zrl_eob = _jpeg_minimal([2] + [0] * 15, [0x00, 0xF0], bytes([0x40]))
+    trunc = _jpeg_minimal([1] + [0] * 15, [0], b"")
+    return ["jpeg_decode " + d.hex() for d in (eob, zrl_eob, trunc)]
 
 
 def jpeg_file(rng):
@@ -396,7 +494,7 @@ def main():
     if "--seed" in args:
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
-    lines = cases(rng, n) + core_buffer_cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n)
+    lines = cases(rng, n) + core_buffer_cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + gif_deterministic_cases() + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n) + jpeg_deterministic_cases()
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")

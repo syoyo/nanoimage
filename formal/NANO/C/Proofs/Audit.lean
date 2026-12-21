@@ -23,6 +23,9 @@ import NANO.C.Proofs.NiTgaLoadCompose
 import NANO.C.Proofs.NiGifHeader
 import NANO.C.Proofs.NiGifHeaderOk
 import NANO.Gif
+import NANO.GifLzw
+import NANO.C.Proofs.NiGifDecodeTop
+import NANO.C.Proofs.NiGifLoad
 import NANO.C.Proofs.NiPngPassSize
 import NANO.C.Proofs.NiPngCrc
 import NANO.C.Proofs.NiPngUnfilter
@@ -44,7 +47,7 @@ import NANO.C.Proofs.NiJpegHeaderDhtFold
 import NANO.C.Proofs.NiJpegHeaderFinal
 import NANO.C.Proofs.NiJpegHeaderSuccessFull
 import NANO.C.Proofs.NiJpegHeaderOk
-import NANO.C.Proofs.NiJpegDecodeFinal
+import NANO.C.Proofs.NiJpegDecodeSpec
 import NANO.C.Proofs.NiJpegLoad
 import NANO.C.Proofs.NiJpegLoadHeader
 
@@ -160,3 +163,10 @@ import NANO.C.Proofs.NiJpegLoadHeader
 #print axioms NANO.gifFindImage_desc_fields
 #print axioms NANO.C.Proofs.ni_gif_header_loop1_exs
 #print axioms NANO.C.Proofs.ni_gif_header_ok_exs
+
+/-! ### GIF decode and load (M7) -/
+
+#print axioms NANO.gifDecode_eq_gifDecodeInto
+#print axioms NANO.C.Proofs.ni_gif_decode_into_exs
+#print axioms NANO.C.Proofs.ni_gif_load_exs
+#print axioms NANO.C.Proofs.ni_gif_load_short_exs

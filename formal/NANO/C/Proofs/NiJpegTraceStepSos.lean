@@ -11,6 +11,7 @@ import NANO.C.Proofs.NiJpegHeaderTrace
 import NANO.C.Proofs.NiJpegSosFields
 import NANO.C.Proofs.NiJpegSosData
 import NANO.C.Proofs.NiJpegSosCall
+import NANO.C.Proofs.NiJpegSosGoC
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -20,7 +21,7 @@ set_option maxHeartbeats 8000000
 namespace NANO.C.Proofs.Trace
 open NANO NANO.C NANO.C.Proofs NANO.C.Proofs.Full NANO.C.Proofs.Success
   NANO.C.Proofs.SuccessFull NANO.C.Proofs.SosFields NANO.C.Proofs.SosData
-  NANO.C.Proofs.SosCall NANO.C.Proofs.StateInv
+  NANO.C.Proofs.SosCall NANO.C.Proofs.SosGoC NANO.C.Proofs.StateInv
 
 noncomputable def sos_segment_step_of_spec
     (m : Mem) (bd ip size off fuel : Nat) (d blk : List UInt8) (ro : Bool)
@@ -80,9 +81,77 @@ noncomputable def sos_segment_step_of_spec
   have hmemBd : sF.mem bd = some d := by
     rw [hpost'.2.2 bd hbdne]
     exact hm
+  obtain ⟨eMaxH, eMaxV, eSofH, eSofV, eHuffBits, eHuffVals, eNscan, eScanComp,
+    eScanDc, eScanAc⟩ :=
+    jpegSOS_fields_extra d size offS st stF (by omega) hspecSos
+  have hnscanE : stF.nscan = nscan := by simpa [nscan] using eNscan
+  have hscanCompLen : stF.scanComp.length = nscan := by
+    rw [eScanComp]; simp [nscan]
+  have hscanDcLen : stF.scanDc.length = nscan := by
+    rw [eScanDc]; simp [nscan]
+  have hscanAcLen : stF.scanAc.length = nscan := by
+    rw [eScanAc]; simp [nscan]
+  have hscanCompGet : ∀ c, c < nscan → stF.scanComp.getD c 0 = sofIdx c := by
+    intro c hc
+    have hlt : c < byteAt d (offS + 2) := by simpa [nscan] using hc
+    obtain ⟨_, _, _, _, i, hfind, _⟩ :=
+      jpegSOS_goC_component_good d (offS + 2) nscan 0 st st h_goC c hc
+    rw [eScanComp, List.getD_eq_getElem?_getD]
+    simp [List.getElem?_map, List.getElem?_range, hlt]
+    have hfind' : st.sofIds.findIdx? (fun x => x = byteAt d (offS + 2 + 1 + c * 2)) = some i := by
+      simpa using hfind
+    rw [hfind']
+    have hfindSof : st.sofIds.findIdx? (fun x => x = sosCompId d offS c) = some i := by
+      unfold sosCompId
+      simpa only [Nat.zero_add] using hfind
+    have hsof : sofIdx c = i := by
+      show (st.sofIds.findIdx? (fun x => x = sosCompId d offS c)).getD 0 = i
+      rw [hfindSof]
+      rfl
+    exact hsof.symm
+  have hscanDcGet : ∀ c, c < nscan → stF.scanDc.getD c 0 = sel c / 16 := by
+    intro c hc
+    have hlt : c < byteAt d (offS + 2) := by simpa [nscan] using hc
+    rw [eScanDc, List.getD_eq_getElem?_getD]
+    simp [List.getElem?_map, List.getElem?_range, hlt]
+    dsimp [sel, sosSel]
+  have hscanAcGet : ∀ c, c < nscan → stF.scanAc.getD c 0 = sel c % 16 := by
+    intro c hc
+    have hlt : c < byteAt d (offS + 2) := by simpa [nscan] using hc
+    rw [eScanAc, List.getD_eq_getElem?_getD]
+    simp [List.getElem?_map, List.getElem?_range, hlt]
+    dsimp [sel, sosSel]
+  have hscanCompLt : ∀ c, c < nscan → sofIdx c < 256 := by
+    intro c hc
+    have h1 := (sos_findIdx_facts d size offS st stF (by omega) hspecSos c hc).1
+    have h3 := hinfoInv.comp3
+    dsimp [sofIdx]
+    omega
+  have hselDcLt : ∀ c, c < nscan → sel c / 16 < 16 := by
+    intro c hc
+    obtain ⟨h1, _, _, _, _⟩ :=
+      jpegSOS_goC_component_good d (offS + 2) nscan 0 st st h_goC c hc
+    have h1' : byteAt d (offS + 2 + 2 + c * 2) / 16 ≤ 3 := by simpa using h1
+    dsimp [sel, sosSel]
+    omega
+  have hselAcLt : ∀ c, c < nscan → sel c % 16 < 16 := by
+    intro c hc
+    obtain ⟨_, h1, _, _, _⟩ :=
+      jpegSOS_goC_component_good d (offS + 2) nscan 0 st st h_goC c hc
+    have h1' : byteAt d (offS + 2 + 2 + c * 2) % 16 ≤ 3 := by simpa using h1
+    dsimp [sel, sosSel]
+    omega
+  have hinfoF : StateInv.InfoMatches blkF stF := by
+    rw [hblkF]
+    have hscanOffEq : stF.scanOffset = SuccessFull.nextOffOf off segLen := by
+      rw [h_scanOff, hshift]
+    exact sos_preserves_info blk (SuccessFull.nextOffOf off segLen) nscan sofIdx sel st stF
+      hinfoInv hnscan3 hnscan8 h_w h_h h_restart h_haveRestart hchannels h_sofIds h_sofQ
+      h_haveQuant h_quant h_haveHuff eMaxH eMaxV eSofH eSofV hnscanE hscanCompLen
+      hscanDcLen hscanAcLen hscanCompGet hscanDcGet hscanAcGet hscanCompLt hselDcLt
+      hselAcLt eHuffBits eHuffVals hscanOffEq h_scanOff64
   refine sos_segment_ok_info m bd ip size off segLen fuel nscan d blk ro hro hm hsl
-    hdlen hltoff hmark hoff3 st stF hspecSos hspecLoop hinfoInv sofIdx sel blkF sF
-    hblkF hbody hpost'.1 hpost'.2.1 hpost'.2.2 hmemBd hnscan3 hnscan8 h_w h_h
-    h_restart h_haveRestart hchannels h_sofIds h_sofQ h_haveQuant h_quant h_haveHuff
+    hdlen hltoff hmark hoff3 st stF hspecSos hspecLoop sofIdx sel blkF sF
+    hblkF hbody hpost'.1 hpost'.2.1 hpost'.2.2 hmemBd hinfoF
 
 end NANO.C.Proofs.Trace

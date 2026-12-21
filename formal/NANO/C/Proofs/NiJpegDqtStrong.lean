@@ -638,7 +638,8 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
     have hs := ds_dqtRunFrom_slice_outside d sdl off 0 st blk k n hlen hkn hdis
     rw [hres] at hs
     exact hs
-  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨hlenF, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa [hw] using h.width32
   · simpa [hh] using h.height32
   · simpa [hr] using h.restart16
@@ -693,6 +694,103 @@ theorem dqt_preserves_info (d : List UInt8) (sdl off : Nat) (st stF : JpegSt)
   · intro j hj
     rw [hsq]
     exact h.sofQ3 j (by simpa [hsids] using hj)
+  · refine ⟨by simpa [hmh] using h.layout.maxH8, by simpa [hmv] using h.layout.maxV8,
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro hne
+      have hne' : st.width ≠ 0 := by rw [← hw]; exact hne
+      rw [hslice 20 1 (by omega) (Or.inl (by omega))]
+      simpa [hmh] using h.layout.maxHSlice hne'
+    · intro hne
+      have hne' : st.width ≠ 0 := by rw [← hw]; exact hne
+      rw [hslice 21 1 (by omega) (Or.inl (by omega))]
+      simpa [hmv] using h.layout.maxVSlice hne'
+    · simpa [hsh, hsids] using h.layout.sofHLength
+    · simpa [hsv, hsids] using h.layout.sofVLength
+    · intro j hj
+      simpa [hsh, hsids] using h.layout.sofHBound j (by simpa [hsids] using hj)
+    · intro j hj
+      simpa [hsv, hsids] using h.layout.sofVBound j (by simpa [hsids] using hj)
+    · intro j hj
+      have hj' : j < st.sofIds.length := by simpa [hsids] using hj
+      have hj3 : j < 3 := lt_of_lt_of_le hj' h.comp3
+      rw [hslice (26 + j) 1 (by omega) (Or.inl (by omega))]
+      simpa [hsh, hsids] using h.layout.sofHSlice j hj'
+    · intro j hj
+      have hj' : j < st.sofIds.length := by simpa [hsids] using hj
+      have hj3 : j < 3 := lt_of_lt_of_le hj' h.comp3
+      rw [hslice (29 + j) 1 (by omega) (Or.inl (by omega))]
+      simpa [hsv, hsids] using h.layout.sofVSlice j hj'
+    · rw [hslice 3312 1 (by omega) (Or.inr (by omega))]
+      simpa [hns] using h.layout.nscanSlice
+    · simpa [hns, hsc] using h.layout.nscanEq
+    · simpa [hsdc, hns] using h.layout.scanDcLen
+    · simpa [hsa, hns] using h.layout.scanAcLen
+    · intro c hc
+      simpa [hsc, hns] using h.layout.scanCompBound c (by simpa [hns] using hc)
+    · intro c hc
+      simpa [hsdc, hns] using h.layout.scanDcBound c (by simpa [hns] using hc)
+    · intro c hc
+      simpa [hsa, hns] using h.layout.scanAcBound c (by simpa [hns] using hc)
+    · intro c hc
+      have hc' : c < st.nscan := by simpa [hns] using hc
+      have hc3 : c < 3 := by have h1 := h.layout.nscanEq.1; have h2 := h.layout.nscanEq.2; omega
+      rw [hslice (3313 + c) 1 (by omega) (Or.inr (by omega))]
+      simpa [hsc] using h.layout.scanCompSlice c hc'
+    · intro c hc
+      have hc' : c < st.nscan := by simpa [hns] using hc
+      have hc3 : c < 3 := by have h1 := h.layout.nscanEq.1; have h2 := h.layout.nscanEq.2; omega
+      rw [hslice (3316 + c) 1 (by omega) (Or.inr (by omega))]
+      simpa [hsdc] using h.layout.scanDcSlice c hc'
+    · intro c hc
+      have hc' : c < st.nscan := by simpa [hns] using hc
+      have hc3 : c < 3 := by have h1 := h.layout.nscanEq.1; have h2 := h.layout.nscanEq.2; omega
+      rw [hslice (3319 + c) 1 (by omega) (Or.inr (by omega))]
+      simpa [hsa] using h.layout.scanAcSlice c hc'
+  · have hht := huffTables_congr (st := st) (st' := stF) hhf hhb hhv
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · refine ⟨?_, ?_, ?_, ?_, ?_⟩
+      · intro t ht i hi
+        rw [hslice (2480 + t * 34 + 2 * i) 2 (by omega) (Or.inr (by omega))]
+        rw [hht t]
+        exact h.huff.huff.minSlice t ht i hi
+      · intro t ht i hi
+        rw [hslice (2752 + t * 36 + 2 * i) 2 (by omega) (Or.inr (by omega))]
+        rw [hht t]
+        exact h.huff.huff.maxSlice t ht i hi
+      · intro t ht i hi
+        rw [hslice (3040 + t * 34 + 2 * i) 2 (by omega) (Or.inr (by omega))]
+        rw [hht t]
+        exact h.huff.huff.ptrSlice t ht i hi
+      · intro t ht j hj
+        have hj' : j < (st.huffVals.getD t []).length := by simpa [hhv] using hj
+        have hj256 : j < 256 := lt_of_lt_of_le hj' (h.huff.huffValsLen256 t ht)
+        rw [byteAt_of_slice1 (b := blk) (k := 431 + t * 256 + j)
+          (hslice (431 + t * 256 + j) 1 (by omega) (Or.inr (by omega)))]
+        rw [hhv]
+        exact h.huff.huff.valsByte t ht j hj'
+      · intro t ht j hj
+        have hj' : j < (st.huffVals.getD t []).length := by simpa [hhv] using hj
+        simpa [hhv] using h.huff.huff.valsByteLt t ht j hj'
+    · intro t ht
+      rw [byteAt_of_slice1 (b := blk) (k := 295 + t)
+        (hslice (295 + t) 1 (by omega) (Or.inr (by omega)))]
+      simpa [hhf] using h.huff.haveHuffByte t ht
+    · intro t ht hh
+      simpa [hhf, hhb] using h.huff.huffBitsLen t ht (by simpa [hhf] using hh)
+    · intro t ht hh
+      simpa [hhf, hhb, hhv] using h.huff.huffSumEq t ht (by simpa [hhf] using hh)
+    · intro t ht
+      simpa [hhv] using h.huff.huffValsLenPos t ht
+    · intro t ht
+      simpa [hhv] using h.huff.huffValsLen256 t ht
+    · intro t ht hh
+      simpa [hhf, hhb] using h.huff.huffValid t ht (by simpa [hhf] using hh)
+  · simpa [hhf] using h.haveHuffLen8
+  · simpa [hhb] using h.huffBitsLen8
+  · simpa [hhv] using h.huffValsLen8
+  · simpa [hso] using h.scanOffset64
+  · rw [hslice 0 8 (by omega) (Or.inl (by omega))]
+    simpa [hso] using h.scanOffsetSlice
 
 abbrev dqU8 : IntTy := ⟨8, false⟩
 abbrev dqU32 : IntTy := ⟨32, false⟩

@@ -11,8 +11,8 @@ collection are out of scope. See `formal/README.md` for the method and
 |---|---|---|
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
-| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8100 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 76 top theorems |
+| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8112 cases, 0 mismatches |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 84 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 
@@ -31,11 +31,11 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Phase 1 helpers | readers, size math, clamp, scale, packed bits, Paeth proven; `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` proven (`NiCoreBuffers.lean`) and covered by whole-buffer cdiff arms. |
 | Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
-| Phase 4 GIF | **header complete** — error branches and the full image-descriptor success path (`ni_gif_header_ok_exs`, `NiGifHeaderOk.lean`); LZW/emit decode remains |
+| Phase 4 GIF | **success path complete** — header success/error (`ni_gif_header_ok_exs`, `NiGifHeader.lean`), LZW decode into RGBA (`ni_gif_decode_into_exs`, `NiGifDecodeDefs/Loops/Top.lean`), spec bridge `gifDecode_eq_gifDecodeInto`, and composed load tail (`ni_gif_load_exs`, header-error `ni_gif_load_short_exs`, `NiGifLoad.lean`; `GifCollectOkExs` collector boundary). Decode error returns (12/13/14/15/16/17/18/21) are covered by cdiff; a separate error-refinement theorem is not proved. |
 | Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success), raw decode refinement (`ni_png_decode_raw_into_exs`) and hand-written composed load shell (`ni_png_load_exs`, with zlib inflate as declared oracle) proven |
 | Phase 6 DEFLATE/zlib | **not started** — zlib inflate is a declared oracle (see Trusted boundary) |
-| Phase 7 JPEG | IDCT, bit reader, Huffman, header error branches, decode loop stack and composed decode/load are proven; header success invariant and decode-bundle instantiation remain |
-| Phase 8 composition | per-format load theorems for BMP/TGA/JPEG exist; PNG load shell composed (inflate oracle declared); GIF load composition remains |
+| Phase 7 JPEG | **success path complete** — IDCT, bit reader, Huffman, header error/success, AC/block/MCU/outer decode refinement, unconditional-spec `Final.ni_jpeg_decode_into_exs` (with explicit `JpegDecodeReady` memory/pointer and no-i32-overflow contract), and composed load `ni_jpeg_load_exs_of_spec`; JPEG decode error codes 10–17 remain cdiff-only |
+| Phase 8 composition | per-format load theorems for BMP/TGA/JPEG/GIF exist; PNG load shell composed (inflate oracle declared); GIF load tail composed with `GifCollectOkExs` (collector oracle) |
 | Phase 9 assurance | local gates done (`make verify`); CI not configured |
 
 ## Proven top theorems (audited)
@@ -66,8 +66,17 @@ packet-stream well-formedness).
 
 **GIF header** — `ni_gif_header_short_exs`, `ni_gif_header_sig{0,4,5}_exs`,
 `ni_gif_header_dims_exs`, `ni_gif_header_gct_exs`,
-`ni_gif_header_trailer_exs` (`NiGifHeader.lean`). These cover every header
-rejection path but not the image-descriptor success path.
+`ni_gif_header_trailer_exs` (`NiGifHeader.lean`), plus the full descriptor
+success path `ni_gif_header_ok_exs` (`NiGifHeaderOk.lean`).
+
+**GIF decode / load** — `NANO.gifDecode_eq_gifDecodeInto`,
+`ni_gif_decode_into_exs` (`NiGifDecodeDefs.lean`, `NiGifDecodeLoops.lean`,
+`NiGifDecodeTop.lean`), and the composed load tail `ni_gif_load_exs` /
+`ni_gif_load_short_exs` (`NiGifLoad.lean`) with `GifCollectOkExs` as the
+collector oracle boundary, `GifHeaderOkExs`/`GifHeaderErrExs`, and the
+`ni_image` metadata stores. Success refinement takes `gifDecodeInto = .ok px`;
+error returns are checked differentially (12/13/14/17/18/21 deterministic
+cases).
 
 **PNG** — `ni_png_pass_size_exs` (`NiPngPassSize.lean`),
 `ni_png_crc32_exs` (`NiPngCrc.lean`, inner 8-round + byte loops over
@@ -100,10 +109,12 @@ zero-initialised output buffer.
 `ni_jpeg_header_dqt_exs`, `Final.ni_jpeg_header_exs` (error branches),
 `SuccessFull.ni_jpeg_header_exs_ok`, `SuccessFull.jpegHeaderOkExs_of_spec`
 (unconditional header success from `jpegHeader = .ok`, with the info-block
-invariant `InfoMatches`), `Final.ni_jpeg_decode_into_exs`, and
-`ni_jpeg_load_exs` / `ni_jpeg_load_short_exs`. All six IDCT tops and the audited
-JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
-`[propext, Quot.sound]`.
+invariant `InfoMatches`), `Final.ni_jpeg_decode_into_exs` (spec success +
+`InfoMatches` + `JpegDecodeReady`: memory/pointer initialization and
+`JpegGoDcSafe` no-i32-overflow along the spec trajectory), and
+`ni_jpeg_load_exs` / `ni_jpeg_load_short_exs` / `ni_jpeg_load_exs_of_spec`.
+All six IDCT tops and the audited JPEG tops use only the standard axioms; the
+composed load theorems use `[propext, Classical.choice, Quot.sound]`.
 
 ## Remaining gap details
 
@@ -122,20 +133,29 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    block invariant (`InfoMatches blk0 {}`), DHT well-formedness
    (`dhtBuildValid` over the input), and the overflow margin
    `size + 2 < 2^64`; these are documented in the theorem signature.
-2. **JPEG decode.** `Final.ni_jpeg_decode_into_exs` still takes `hBlockData`,
-   `hMcuData`, `hSampleData`, `hPixelData`, `hRowData`, `hColData`,
-   `hcond3..hcond7`, `hScanAll3`, `localsAt`, `memAt`, and the final-memory
-   hypothesis (see `NiJpegLoad.lean:102-211`). The bundles have constructors in
-   the DC/AC/MCU/loop modules but nothing assembles them; the loop-condition
-   lemmas `loop2_cond_of_invariant` / `loop8_cond_of_invariant` are available.
-3. **JPEG load.** `ni_jpeg_load_exs` consumes `JpegHeaderOkExs` /
-   `JpegDecodeOkExs`; `jpegDecodeOkExs_of_final` is itself conditional.
+2. **JPEG decode (M3, complete on the success path).**
+   `Final.ni_jpeg_decode_into_exs` (`NiJpegDecodeSpec.lean`) takes spec success
+   `jpegDecodeInto ... = .ok outBlk`, `InfoMatches`, and `JpegDecodeReady`
+   (initial memory blocks, pointer distinctness/non-null, scan/size bounds, and
+   `JpegGoDcSafe` — C signed overflow is modelled as UB; the signed i32 DC
+   accumulator bound is not derivable from spec success alone). The proof uses
+   `mkJpegCtx` + `ni_jpeg_decode_into_exs_of_ctx` + the concrete MCU callback
+   `jpegMcuRun_concrete`, with no bundle/provider arguments. Error codes 10–17
+   are outside the success refinement and covered by differential testing.
+3. **JPEG load (M3, complete on the success path).**
+   `ni_jpeg_load_exs` and `ni_jpeg_load_exs_of_spec` (`NiJpegLoad.lean`,
+   `NiJpegLoadHeader.lean`) compose header `ni_jpeg_header` and decode
+   `ni_jpeg_decode_into`; `JpegDecodeOkExs`/`jpegDecodeOkExs_of_*` were
+   removed. The header writes only `ip`, so `JpegDecodeReady` survives the
+   call by `JpegDecodeReady.upd_info`; `ni_jpeg_load_short_exs` handles header
+   errors.
 4. **PNG.** Core header and raw-decode refinement are complete (M4/M5),
    including the composed hand-written load shell with `PngInflateOk` as the
    declared zlib oracle. Remaining PNG work is outside the core scope: actual
    inflate verification, allocator/shell IDAT-span collection, and tying the
    concrete shell memory model to the C loader's malloc/free path.
-5. **GIF.** The spec-side descriptor terminal step
+5. **GIF.** The body of this item records the historical descriptor proof
+   chain. The spec-side descriptor terminal step
    (`gifFindImage_desc_ok`, `gifFindImage_desc_fields`) and the C descriptor
    prefix (`NiGifHeaderDesc.ni_gif_header_desc_prefix_exs`) and generic 40-byte
    field-store helpers are proven, and the descriptor store chain
@@ -147,11 +167,16 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
    loop-body step (`ni_gif_loop_body_desc_exs`) are proven, with
    `ni_gif_loop_desc_step_exs` instantiating the descriptor body at loop entry;
    the GCE `0xf9` extension step (`ni_gif_gce_exs`); the sub-block extension
-   loop, multi-iteration loop, header prologue, and LZW dictionary/stack loops
-   remain,
-   RGBA emit/interlace, `ni_gif_decode_into`, and `ni_gif_load` are unproven.
-   Generated bodies: `ni_gif_header_loop{0,1}`,
-   `ni_gif_decode_into_loop{0,1,2,3,4}`.
+   loop, multi-iteration loop, header prologue, LZW dictionary/stack loops,
+   RGBA emit/interlace, and `ni_gif_decode_into` are proven and composed as
+   `ni_gif_decode_into_exs` (`NiGifDecodeDefs.lean`, `NiGifDecodeLoops.lean`,
+   `NiGifDecodeTop.lean`). The load tail `ni_gif_load_exs` and header-error
+   companion `ni_gif_load_short_exs` are in `NiGifLoad.lean`; collection is the
+   declared oracle boundary `GifCollectOkExs`. Generated bodies:
+   `ni_gif_header_loop{0,1}`, `ni_gif_decode_into_loop{0,1,2,3,4}`.
+   Decode error refinement (codes 12/13/14/15/16/17/18/21) is not separately
+   proved; cdiff exercises the reachable codes 12/13/14/17/18/21 and checks
+   three-way agreement with C/MiniC/spec.
 6. **BMP.** Pre-loop failures and the mid-decode
    `NI_BMP_ERR_PALETTE_INDEX` (11) path are proven. The latter spans the
    spec first-failure lemmas (`mapM_row_error_first`,
@@ -173,8 +198,13 @@ JPEG tops use only the standard axioms; `ni_jpeg_load_exs` currently uses
   clang's AST, and the LP64 little-endian layout.
 - Shell allocation/ownership, row callbacks, SIMD dispatch, and writers are out
   of scope. GIF sub-block collection currently lives in the shell and allocates;
-  the load theorem therefore treats the collected stream as given (or adds a
-  core collector in the GIF milestone).
+  the load theorem therefore treats the collected stream as given through the
+  `GifCollectOkExs` oracle boundary. JPEG decode/load theorems assume the
+  caller's decoder buffers are initialized as stated (`JpegDecodeReady`:
+  zeroed output/block/decoded/tmp/bit-reader blocks, pairwise distinct
+  non-null pointers) and that no signed i32 DC overflow occurs along the spec
+  trajectory (`JpegGoDcSafe`); these are explicit contract inputs, not derived
+  from the header.
 
 ## Notes
 

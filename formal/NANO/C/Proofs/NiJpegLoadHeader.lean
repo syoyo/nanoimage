@@ -1,6 +1,9 @@
 /-
   Header-success layer for the composed JPEG load: supply `JpegHeaderOkExs`
-  from the unconditional header top theorem (`jpegHeaderOkExs_of_spec`).
+  from the unconditional header top theorem (`jpegHeaderOkExs_of_spec`) and
+  build the `JpegDecodeReady` contract of the concrete no-bundle decode top,
+  with the pointer layout, initial-memory, spec-success (`hDec`) and
+  DC-safety (`hDcSafe`) preconditions stated explicitly.
 -/
 import Mathlib
 import NANO.C.Gen
@@ -40,31 +43,91 @@ theorem jpegHeaderOkExs_of_spec (m : Mem) (bd ip size : Nat) (d : List UInt8)
   refine ⟨blkF, stF, ⟨s', ?_, hmem⟩, hHS, hinfoF⟩
   simpa [hro] using hbody
 
-/-- Composed JPEG load once the decode side is supplied for any header output
-    block compatible with the spec state.  The header hypothesis of
-    `ni_jpeg_load_exs` is discharged by `jpegHeaderOkExs_of_spec`. -/
+/-- Composed JPEG load with the concrete (no-bundle) decode theorem.  All
+    decode-side inputs are explicit:
+
+    * `hHS` fixes the header state `st`; the header's own output state `stF`
+      is identified with `st` by `jpegHeaderSt` determinism.
+    * `InfoMatches` and `JpegLayout` come from the header theorem and
+      `jpegLayout_of_headerSt`; `scanOffset` bounds and puzzle-sized memory
+      arithmetic are explicit where the header does not provide them.
+    * `hPtrDist` gives pairwise distinct decoder buffers; the output and
+      scratch blocks are required to be initialised in the pre-header memory
+      `m` (the header only writes `ip`, so they survive into the decode call).
+    * `hDec` names the successful spec decode output `outBlk`; `hDcSafe` is
+      the spec-level no-i32-overflow predicate along the successful trajectory.
+      Neither is derivable from the header alone. -/
 theorem ni_jpeg_load_exs_of_spec (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
     (d : List UInt8) (st : JpegSt) (ro : Bool) (hro : ro = false)
     (hm : m bd = some d) (hsl : size ≤ d.length)
     (hlen : d.length < 18446744073709551616)
     (hsize2 : size + 2 < 18446744073709551616)
-    (hbdne : bd ≠ ip)
     (blk0 : List UInt8) (hip0 : m ip = some blk0)
     (hinfo0 : InfoMatches blk0 ({} : JpegSt))
     (hvalid : ∀ base : Nat,
       dhtBuildValid ((List.range 16).map (fun i => byteAt d (base + i))) 16 1 0 0)
-    (hdr : JpegHdr) (hspec : jpegHeader size d = .ok hdr)
     (hHS : jpegHeaderSt size d = .ok st)
-    (hDecode : ∀ (infoBlk : List UInt8) (stF : JpegSt),
-      InfoMatches infoBlk stF → jpegHeaderSt size d = .ok stF →
-      JpegDecodeOkExs (m.upd ip infoBlk) bd size ip op bp dp tp brp outCap st d false) :
+    (hPtrDist : JpegPtrDistinct (jpegPtrsOf bd ip op bp dp tp brp))
+    (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
+    (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
+    (hbd32 : bd < 4294967296)
+    (hsoLe : st.scanOffset ≤ size)
+    (hso32 : st.scanOffset < 4294967295)
+    (hcap64 : outCap < 18446744073709551616)
+    (tmpblk : List UInt8) (hTmp : m tp = some tmpblk)
+    (hTmpLen : tmpblk.length = 512)
+    (outBlk : List UInt8)
+    (bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
+    (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256)
+    (hsaw0 : saw0 < 4294967296)
+    (hOut : m op = some (jpegInitOut st))
+    (hBlk : m bp = some (jpegBlockWordsBytes (jpegDecodeInitDJ st).blocks))
+    (hDecMem : m dp = some (jpegDecodeInitDJ st).dec)
+    (hBr : m brp = some
+      (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 d))
+    (hDec : jpegDecodeInto st size d outCap = .ok outBlk)
+    (hDcSafe : JpegGoDcSafe st (d.drop st.scanOffset) (size - st.scanOffset)
+      ((jpegMcuList st).length + 1) (jpegMcuList st)
+      (jpegDecodeInitDJ st) (jpegInitOut st)) :
     ∃ s', ExS Gen.prog (jpegLoadState bd ip op bp dp tp brp size outCap m ro)
         jpegLoadStmt (.ret (some (.int i32 0))) s' ∧
       s'.mem op = some (jpegDecodeBytes size d outCap) ∧ s'.ro = false := by
+  have hbdne : bd ≠ ip := hPtrDist.infoPtr_bd.symm
+  let hdr : JpegHdr :=
+    { width := st.width, height := st.height, channels := st.channels,
+      maxH := st.maxH, maxV := st.maxV, scanOffset := st.scanOffset }
+  have hspec : jpegHeader size d = .ok hdr := by
+    unfold jpegHeader
+    rw [hHS]
+    rfl
   obtain ⟨infoBlk, stF, hHeader, hHSF, hinfoF⟩ :=
     jpegHeaderOkExs_of_spec m bd ip size d ro hro hm hsl hlen hsize2 hbdne
       blk0 hip0 hinfo0 hvalid hdr hspec
-  exact ni_jpeg_load_exs m bd ip op bp dp tp brp size outCap d infoBlk st ro hro
-    hHeader (hDecode infoBlk stF hinfoF hHSF) hHS
+  have hstF : stF = st := by
+    rw [hHS] at hHSF
+    exact (Except.ok.inj hHSF).symm
+  have hInfoM : InfoMatches infoBlk st := by
+    rw [hstF] at hinfoF
+    exact hinfoF
+  have hLayout : JpegLayout st :=
+    jpegLayout_of_headerSt size d st (by omega) hHS
+  have hsize64 : size < 18446744073709551616 := by omega
+  have hscan64 : st.scanOffset < 18446744073709551616 := hInfoM.scanOffset64
+  have hReady : JpegDecodeReady m bd size ip op bp dp tp brp outCap st d tmpblk := {
+    layout := hLayout
+    dataMem := hm
+    outInit := hOut
+    blkInit := hBlk
+    decInit := hDecMem
+    tmpInit := hTmp
+    tmpLen := hTmpLen
+    brInit := ⟨bd0, esize0, bp0, bb0, bc0, saw0, val0, sym0,
+      hval0, hsym0, hsaw0, hBr⟩
+    ptrNonzero := ⟨hbd, hip, hop, hbp, hdp, htp, hbrp⟩
+    ptrDist := hPtrDist
+    bounds := ⟨hsoLe, hsl, hcap64, hsize64, hbd32, hso32, hscan64⟩
+    dcSafe := hDcSafe }
+  exact ni_jpeg_load_exs m bd ip op bp dp tp brp size outCap d infoBlk tmpblk outBlk
+    st ro hro hHeader hInfoM hReady hDec hHS
 
 end NANO.C.Proofs
