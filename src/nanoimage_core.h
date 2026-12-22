@@ -182,6 +182,19 @@ typedef struct ni_inflate_scratch {
 #define NI_INFLATE_ERR_DATA 3
 #define NI_INFLATE_ERR_ADLER 4
 
+/* Fixed-Huffman LZ77 encoder state; the caller owns one scratch block. */
+typedef struct ni_deflate_scratch {
+  uint32_t bitbuf;
+  unsigned bitcount;
+  size_t out_pos;
+  size_t raw_written;
+  uint32_t hash_head[4096];
+  uint32_t hash_prev[32768];
+} ni_deflate_scratch;
+
+#define NI_DEFLATE_OK 0
+#define NI_DEFLATE_ERR_OUTPUT 1
+
 /* A span of the input stream, used by the PNG IDAT collector. */
 typedef struct ni_span {
   const uint8_t *NI_UNCHECKED data;
@@ -370,6 +383,21 @@ uint32_t ni_adler32(const uint8_t *NI_COUNT(size) data, size_t size);
 int ni_inflate_zlib(const uint8_t *NI_COUNT(input_size) input, size_t input_size,
                     uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
                     size_t *out_written, ni_inflate_scratch *s);
+
+int ni_deflate_put_bits(ni_deflate_scratch *s, uint8_t *NI_COUNT(out_cap) out,
+                        size_t out_cap, uint32_t value, unsigned count);
+int ni_deflate_put_code(ni_deflate_scratch *s, uint8_t *NI_COUNT(out_cap) out,
+                        size_t out_cap, uint32_t code, unsigned len);
+int ni_deflate_literal(ni_deflate_scratch *s, uint8_t *NI_COUNT(out_cap) out,
+                       size_t out_cap, int sym);
+int ni_deflate_match(ni_deflate_scratch *s, uint8_t *NI_COUNT(out_cap) out,
+                     size_t out_cap, int len, int dist);
+int ni_deflate_raw(const uint8_t *NI_COUNT(n) in, size_t n,
+                   uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                   size_t *out_written, ni_deflate_scratch *s);
+int ni_deflate_zlib(const uint8_t *NI_COUNT(n) in, size_t n,
+                    uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                    size_t *out_written, ni_deflate_scratch *s);
 
 #ifdef __cplusplus
 }

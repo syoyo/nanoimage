@@ -38,6 +38,7 @@ SRC_FILES = [
     "src/nanoimage_png_core.c",
     "src/nanoimage_jpeg_core.c",
     "src/nanoimage_inflate.c",
+    "src/nanoimage_deflate.c",
 ]
 
 OUT = os.path.join(ROOT, "formal", "NANO", "C", "Gen.lean")
@@ -119,6 +120,19 @@ FUNCTIONS = [
     "ni_inflate_raw",
     "ni_adler32",
     "ni_inflate_zlib",
+    # Fixed-Huffman LZ77 encoder; proofs are out of scope.
+    "ni_deflate_put_bits",
+    "ni_deflate_put_code",
+    "ni_deflate_literal",
+    "ni_deflate_len_base",
+    "ni_deflate_len_extra",
+    "ni_deflate_dist_base",
+    "ni_deflate_dist_extra",
+    "ni_deflate_match",
+    "ni_deflate_hash",
+    "ni_deflate_insert",
+    "ni_deflate_raw",
+    "ni_deflate_zlib",
 ]
 
 # String literals live in one read-only block at this index.

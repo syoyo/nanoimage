@@ -928,6 +928,41 @@ static int test_core_inflate(void) {
   return 0;
 }
 
+static int test_core_deflate(void) {
+  static const char sample[] =
+      "abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc; "
+      "the quick brown fox jumps over the lazy dog; "
+      "the quick brown fox jumps over the lazy dog";
+  uint8_t compressed[1024];
+  uint8_t out[512];
+  size_t clen = 0u;
+  size_t written = 0u;
+  ni_deflate_scratch ds;
+  ni_inflate_scratch is;
+  int code;
+
+  code = ni_deflate_raw((const uint8_t *)sample, sizeof(sample) - 1u, compressed,
+                        sizeof(compressed), &clen, &ds);
+  CHECK(code == NI_DEFLATE_OK, "core deflate raw");
+  CHECK(clen < sizeof(sample) - 1u, "core deflate shrinks");
+  code = ni_inflate_raw(compressed, clen, out, sizeof(out), &written, &is);
+  CHECK(code == NI_INFLATE_OK, "core deflate re-inflates");
+  CHECK(written == sizeof(sample) - 1u && memcmp(out, sample, written) == 0,
+        "core deflate roundtrip");
+
+  code = ni_deflate_zlib((const uint8_t *)sample, sizeof(sample) - 1u, compressed,
+                         sizeof(compressed), &clen, &ds);
+  CHECK(code == NI_DEFLATE_OK, "core deflate zlib");
+  {
+    uLongf zlen = sizeof(out);
+    CHECK(uncompress(out, &zlen, compressed, (uLong)clen) == Z_OK,
+          "zlib accepts core deflate");
+    CHECK(zlen == sizeof(sample) - 1u && memcmp(out, sample, zlen) == 0,
+          "zlib roundtrip");
+  }
+  return 0;
+}
+
 static int test_rejects_non_image_magic(void) {
   static const unsigned char not_image[] = {'n', 'o', 't', 'i', 'm', 'g'};
   ni_image image;
@@ -1161,6 +1196,9 @@ int main(void) {
     return 1;
   }
   if (test_core_inflate() != 0) {
+    return 1;
+  }
+  if (test_core_deflate() != 0) {
     return 1;
   }
   if (test_rejects_non_image_magic() != 0) {

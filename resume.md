@@ -105,8 +105,10 @@ the new JPEG initialization and the BMP input prefix required regeneration.
   in the subset `c2lean.py` accepts, with tables in caller scratch.
   Translated into `Gen.lean`; unit tests compare against zlib. PNG still uses
   `hosted/nanoimage_zlib.c` until the cutover.
-- [ ] `src/nanoimage_deflate.c`: LZ77 with fixed Huffman codes. Output will be
+- [x] `src/nanoimage_deflate.c`: LZ77 with fixed Huffman codes. Output will be
   larger than zlib's.
+  Translated into `Gen.lean`; tests round-trip through both the core inflater
+  and zlib. PNG writing still uses `hosted/nanoimage_zlib.c`.
 - [ ] JPEG writer: integer DCT instead of `double`/libm. Output bytes change.
 - [ ] Port the bridges and drop their hardcoded `/mnt/disk1` path. Their
   sources are not on this machine, so they cannot be built or tested here.

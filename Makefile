@@ -6,7 +6,7 @@ CPPFLAGS ?= -Iinclude -Isrc -Ihosted
 SIMD ?= 0
 CUSTOM_PNG_CODEC ?= 0
 
-CORE_SRC = src/nanoimage_core.c src/nanoimage_bmp_core.c src/nanoimage_tga_core.c src/nanoimage_gif_core.c src/nanoimage_png_core.c src/nanoimage_jpeg_core.c src/nanoimage_inflate.c
+CORE_SRC = src/nanoimage_core.c src/nanoimage_bmp_core.c src/nanoimage_tga_core.c src/nanoimage_gif_core.c src/nanoimage_png_core.c src/nanoimage_jpeg_core.c src/nanoimage_inflate.c src/nanoimage_deflate.c
 HOSTED_SRC = hosted/nanoimage_alloc.c hosted/nanoimage_write.c hosted/nanoimage_simd.c hosted/nanoimage_zlib.c hosted/nanoimage_strerror.c hosted/nanoimage_png.c hosted/nanoimage_png_write.c hosted/nanoimage_jpeg.c hosted/nanoimage_jpeg_write.c hosted/nanoimage_bmp.c hosted/nanoimage_bmp_write.c hosted/nanoimage_tga.c hosted/nanoimage_tga_write.c hosted/nanoimage_gif.c hosted/nanoimage_gif_write.c
 SRC = $(CORE_SRC) $(HOSTED_SRC)
 SIMD_SRC = hosted/nanoimage_simd_sse2.c hosted/nanoimage_simd_sse41.c hosted/nanoimage_simd_avx.c hosted/nanoimage_simd_avx2.c

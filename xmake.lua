@@ -23,6 +23,7 @@ local core_sources = {
     "src/nanoimage_png_core.c",
     "src/nanoimage_jpeg_core.c",
     "src/nanoimage_inflate.c",
+    "src/nanoimage_deflate.c",
     "hosted/nanoimage_zlib.c",
     "hosted/nanoimage_strerror.c",
     "hosted/nanoimage_png.c",

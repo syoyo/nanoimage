@@ -5,3 +5,4 @@ src/nanoimage_jpeg_core.c
 src/nanoimage_png_core.c
 src/nanoimage_tga_core.c
 src/nanoimage_inflate.c
+src/nanoimage_deflate.c
