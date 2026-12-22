@@ -87,7 +87,7 @@ def dcGenStmtList : List Stmt :=
       dcGenInner .skip,
     .set 25 (.cond (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 21)) (.const (.int ⟨32, false⟩ 0))) (.var 22)
       (.cond (.bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 21)) (.const (.int ⟨32, false⟩ 1))) (.var 23) (.var 24))),
-    dcGenStoreStmt ]
+    dcRangeGate, dcGenStoreStmt ]
 
 def dcGenStmt : Stmt := niJpegDecodePrologueAux dcGenStmtList
 
@@ -955,8 +955,9 @@ theorem loop2Then_of_block_with (c : Nat) (hc256 : c < 256) (dcStmt : Stmt)
     obtain ⟨s4, h4, r4⟩ := ExS.seq_split_normal r3
     obtain ⟨s5, h5, r5⟩ := ExS.seq_split_normal r4
     obtain ⟨s6, h6, r6⟩ := ExS.seq_split_normal r5
+    obtain ⟨s7, h7, r7⟩ := ExS.seq_split_normal r6
     have hcombined := ExS.seq h1 (ExS.seq h2 (ExS.seq h3 (ExS.seq h4
-      (ExS.seq h5 (ExS.seq h6 (ExS.seq r6 hTail))))))
+      (ExS.seq h5 (ExS.seq h6 (ExS.seq h7 (ExS.seq r7 hTail)))))))
     simpa [dcGenStmtList, niJpegDecodePrologueAux] using hcombined
   have hRes := ExS.seq hA (ExS.seq hB hRestGen)
   simpa [loop2ThenExplicit, loop2RestStmts, dcGenStmtList, niJpegDecodePrologueAux] using hRes

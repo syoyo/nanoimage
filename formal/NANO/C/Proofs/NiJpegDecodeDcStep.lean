@@ -8,6 +8,7 @@
   entropy proofs' internal structure.
 -/
 import Mathlib
+import NANO.C.Proofs.NiJpegDcGuard
 import NANO.C.Gen
 import NANO.C.Semantics
 import NANO.C.Logic
@@ -53,6 +54,7 @@ def dcStmtList : List Stmt :=
     .ite (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 28)) (.const (.int ⟨32, false⟩ 0)))
       dcInnerStmt .skip,
     .set 25 (.var 22),
+    dcRangeGate,
     .store (.int ⟨16, true⟩) (.index (.var 5) (.var 37) 2)
       (.cast ⟨16, true⟩ (.bin .mul (some ⟨32, true⟩) (.var 25)
         (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩)
@@ -91,7 +93,7 @@ theorem ni_jpeg_decode_into_dc_step_exs (s : State) (brPtr infoPtr blockPtr : Na
       sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
     (hval : val < 4294967296) (hsym32 : sym < 4294967296)
     (hpd0 : pd0 < 2147483648) (hext32 : ext < 2147483648)
-    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648)
+    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648) (hpdsum16 : pdsum < 32768)
     (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext)
     (hinfoB : sB.mem infoPtr = some infoBlk) (hinfoLen : 40 + 64 ≤ infoBlk.length)
     (hblkB : sB.mem blockPtr = some blk)
@@ -309,7 +311,10 @@ theorem ni_jpeg_decode_into_dc_step_exs (s : State) (brPtr infoPtr blockPtr : Na
       hSymNe (truthy_boolVal true)
       (by simpa [dcInnerStmt] using
         (ExS.seq hBCall (ExS.seq hGate3 (ExS.seq hSet29 (ExS.seq hSet30 hSet22)))))
-  have u1 := ExS.seq hSet25 hStore
+  have hg := dc_range_gate (s := s7) (n := pdsum) (by simp [s7, Locals.upd])
+    (toInt_i32_small hpdsum32)
+  rw [if_neg (by omega : ¬ ((pdsum : Int) < -32768 ∨ (pdsum : Int) > 32767))] at hg
+  have u1 := ExS.seq hSet25 (ExS.seq hg hStore)
   have u2 := ExS.seq t4 u1
   have u3 := ExS.seq hGate2 u2
   have u4 := ExS.seq hSet28 u3

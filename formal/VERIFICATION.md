@@ -11,7 +11,7 @@ collection are out of scope. See `formal/README.md` for the method and
 |---|---|---|
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
-| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8117 cases, 0 mismatches |
+| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8128 cases, 0 mismatches |
 | No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 86 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
@@ -32,9 +32,9 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
 | Phase 4 GIF | **decode and load complete** — header success/error (`ni_gif_header_ok_exs`, `NiGifHeader.lean`), LZW decode into RGBA (`ni_gif_decode_into_exs`), decode error refinement (`ni_gif_decode_into_err_exs`, covering 12/13/14/15/16/17/18/21 and the palette-first 14 case), spec bridge `gifDecode_eq_gifDecodeInto`, and composed load tail (`ni_gif_load_exs`, header-error `ni_gif_load_short_exs`, decode-error `ni_gif_load_decode_err_exs`, `NiGifLoad.lean`; `GifCollectOkExs` collector boundary). |
-| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success), raw decode refinement (`ni_png_decode_raw_into_exs`) and hand-written composed load shell (`ni_png_load_exs`, with zlib inflate as declared oracle) proven |
+| Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), header refinement (M4: `ni_png_header_exs` existing errors and overflow 27 and `ni_png_header_ok_exs` success), raw decode refinement (`ni_png_decode_raw_into_exs`) and hand-written composed load shell (`ni_png_load_exs`, with zlib inflate as declared oracle) proven |
 | Phase 6 DEFLATE/zlib | **not started** — zlib inflate is a declared oracle (see Trusted boundary) |
-| Phase 7 JPEG | **success path complete** — IDCT, bit reader, Huffman, header error/success, AC/block/MCU/outer decode refinement, unconditional-spec `Final.ni_jpeg_decode_into_exs` (with explicit `JpegDecodeReady` memory/pointer and no-i32-overflow contract), and composed load `ni_jpeg_load_exs_of_spec`; JPEG decode error codes 10–17 remain cdiff-only |
+| Phase 7 JPEG | **success path complete** — IDCT, bit reader, Huffman, header error/success, AC/block/MCU/outer decode refinement, unconditional-spec `Final.ni_jpeg_decode_into_exs` (with explicit `JpegDecodeReady` memory and pointer contract), and composed load `ni_jpeg_load_exs_of_spec`; JPEG decode error codes 10–17 remain cdiff-only |
 | Phase 8 composition | per-format load theorems for BMP/TGA/JPEG/GIF exist; PNG load shell composed (inflate oracle declared); GIF load tail composed with `GifCollectOkExs` (collector oracle) |
 | Phase 9 assurance | local gates done (`make verify`); CI not configured |
 
@@ -84,10 +84,10 @@ including the palette-first code 14.
 `&bytes[off]`, the form the header's CRC gate uses), `ni_png_unfilter_row_exs`
 (`NiPngUnfilter.lean`, filters 0–4 including Up/Sub/Average/Paeth with in-place
 patching). M4 header refinement is complete: `ni_png_header_loop_exs(_init)`
-(`NiPngHeaderLoop.lean`), `ni_png_header_exs` (error codes 1–25,
+(`NiPngHeaderLoop.lean`), `ni_png_header_exs` (existing errors and overflow 27,
 `NiPngHeaderTop.lean`) and `ni_png_header_ok_exs` (success `.ok h` returns 0 and
-writes `pngInfoBlock h`, assuming overflow-free size/dimensions and a zeroed
-64-byte padding block; `NiPngHeaderOk.lean`, with the Adam7 loop in
+writes `pngInfoBlock h`, assuming the chunk offset margin and a zero padding byte in the
+64-byte info block; `NiPngHeaderOk.lean`, with the Adam7 loop in
 `NiPngHeaderLoop1.lean`, geometry in `NiPngHeaderGeom.lean`, and the 16 stores
 in `NiPngHeaderStores.lean`; the success theorem now also exposes
 `s'.mem = m.upd ob (pngInfoBlock h)`). M5 raw decode is complete:
@@ -110,8 +110,8 @@ zero-initialised output buffer.
 `SuccessFull.ni_jpeg_header_exs_ok`, `SuccessFull.jpegHeaderOkExs_of_spec`
 (unconditional header success from `jpegHeader = .ok`, with the info-block
 invariant `InfoMatches`), `Final.ni_jpeg_decode_into_exs` (spec success +
-`InfoMatches` + `JpegDecodeReady`: memory/pointer initialization and
-`JpegGoDcSafe` no-i32-overflow along the spec trajectory), and
+`InfoMatches` + `JpegDecodeReady`: memory and pointer initialization,
+with DC arithmetic bounds derived in `NiJpegPredictors.lean`), and
 `ni_jpeg_load_exs` / `ni_jpeg_load_short_exs` / `ni_jpeg_load_exs_of_spec`.
 All six IDCT tops and the audited JPEG tops use only the standard axioms; the
 composed load theorems use `[propext, Classical.choice, Quot.sound]`.
@@ -136,9 +136,7 @@ composed load theorems use `[propext, Classical.choice, Quot.sound]`.
 2. **JPEG decode (M3, complete on the success path).**
    `Final.ni_jpeg_decode_into_exs` (`NiJpegDecodeSpec.lean`) takes spec success
    `jpegDecodeInto ... = .ok outBlk`, `InfoMatches`, and `JpegDecodeReady`
-   (initial memory blocks, pointer distinctness/non-null, scan/size bounds, and
-   `JpegGoDcSafe` — C signed overflow is modelled as UB; the signed i32 DC
-   accumulator bound is not derivable from spec success alone). The proof uses
+   (initial memory blocks, pointer distinctness/non-null, scan and size bounds). The proof uses
    `mkJpegCtx` + `ni_jpeg_decode_into_exs_of_ctx` + the concrete MCU callback
    `jpegMcuRun_concrete`, with no bundle/provider arguments. Error codes 10–17
    are outside the success refinement and covered by differential testing.
@@ -189,6 +187,33 @@ composed load theorems use `[propext, Classical.choice, Quot.sound]`.
    `ni_bmp_decode_into_palette_index_exs` (`NiBmpDecodeFail2.lean`). Other
    mid-decode failure codes remain cdiff-only.
 
+## Hypothesis audit
+
+This table groups the manifest by proof family. **Caller** refers to the
+immediate caller of a core function. The composed load theorems model a
+sequence of calls in MiniC. A buffer precondition on such a theorem still
+needs a corresponding guarantee from the hosted wrapper. **Derived** includes
+the case under study (a spec result or branch predicate) and facts established
+by the preceding stage. **Gap** marks remaining obligations for a proof about
+arbitrary input. A success theorem alone gives no guarantee of termination
+or defined behaviour on other inputs.
+
+| Manifest family | Caller | Derived or case being proved | Gap |
+|---|---|---|---|
+| Readers, checked size arithmetic, clamp, scale, packed samples, Paeth | Representable arguments, readable offsets, writable result slots, supported bit depths and sample ranges | Fits or overflow branch, valid or invalid depth | Establish sample and offset bounds at every call site outside the verified compositions |
+| Zero, copy, row add | Writable destination, sufficient lengths, specified non-aliasing and memory map | Loop index and byte arithmetic | No claim for overlapping blocks outside these contracts |
+| BMP header and load | Input length, 48-byte info storage, writable distinct blocks and output capacity | Signature, layout, geometry, size and palette verdicts, successful pixel spec | Total verdict and direct 24/32-bit decode failures |
+| BMP decode and failures | Info bytes agree with parsed fields, input and output storage, valid pointer separation | Field ranges, stride and channel layout, selected capacity, truncation or palette failure, first invalid index | Arbitrary fabricated info blocks excluded |
+| TGA header, pixel, decode and load | Input, 32-byte info block, output size, writable separate blocks | Header result, channel layout, orientation, sample and field ranges | Pixel-address bounds, write bounds and fuel-indexed packet validity are explicit premises. Derive or reject malformed streams |
+| GIF header branches, descriptor and loop | Input bounds and info storage | Signature bytes, table flags, descriptor fields and branch verdicts | Coverage of arbitrary header errors, loop fuel and table arithmetic margins |
+| GIF spec bridge, decode and load | Distinct input, collected data, info, image, output and initialized dictionary/stack buffers | Header and collection results, selected decode result, palette-first error ordering | Collector execution, header-to-info range and palette bounds, output-size agreement, bit-position margin `8 * data.length + 16 < 2^64` and initialization by the shell |
+| PNG pass size, CRC, unfilter and header loops | Readable slices, valid row extents, previous-row separation, writable raw data | Pass schedule, filter case, chunk progress, locals and range invariants | General loop entry invariants need an initializing call. Header still assumes room for `size + 4294967308` and excludes fuel error 99 |
+| PNG header, raw decode, row/pass loops and load | Separate blocks, info padding byte, exact raw/output lengths, zero output and sufficient capacity | Successful header bounds dimensions and geometry. Row/pass execution uses the configured colour, stride and offset invariants | Establish all `PdrValid` fields, palette and transparency extents, positive dimensions and interlace facts in the composition. IDAT collection and `PngInflateOk` remain external |
+| JPEG IDCT arithmetic and passes | Correct block lengths, distinct writable scratch and output, valid row/column indices | Input representation, accumulator ranges, first-pass result and final rounding | Standalone second pass requires a first-pass witness |
+| JPEG bit reader, Huffman and MCU | Input and reader storage, table storage and pointer layout | Reader state, symbol tables, bit-count and no-wrap bounds at successful steps | Standalone MCU theorem assumes a component step. The final success path supplies concrete loop proofs. Error propagation remains open |
+| JPEG DQT, header, trace, SOS and info preservation | Initial info invariant or zero block, input storage, writable distinct pointers | Marker, segment, selector, table and layout facts from the trace and matching state | Error theorem requires its explicit case disjunction. Trace premises, DHT build validity and `size + 2 < 2^64` require separate justification |
+| JPEG decode and load | Distinct non-null buffers, initialized output, coefficients, decoded bytes and reader representation, 512-byte temporary, representable capacities | Header success supplies layout and info agreement. DC safety follows by induction from zero predictors and the checked update | Scan offset limits, encoded pointer width, actual shell initialization and failure paths 10–17 |
+
 ## Trusted boundary
 
 - **DEFLATE/zlib is an oracle.** `src/nanoimage_zlib.c` wraps the system zlib;
@@ -203,10 +228,9 @@ composed load theorems use `[propext, Classical.choice, Quot.sound]`.
   the load theorem therefore treats the collected stream as given through the
   `GifCollectOkExs` oracle boundary. JPEG decode/load theorems assume the
   caller's decoder buffers are initialized as stated (`JpegDecodeReady`:
-  zeroed output/block/decoded/tmp/bit-reader blocks, pairwise distinct
-  non-null pointers) and that no signed i32 DC overflow occurs along the spec
-  trajectory (`JpegGoDcSafe`); these are explicit contract inputs, not derived
-  from the header.
+  zeroed output, coefficients and decoded blocks, a reader representation,
+  512 bytes of scratch, pairwise distinct non-null pointers). The hosted
+  wrapper does not yet establish all of those initial conditions.
 
 ## Notes
 

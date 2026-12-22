@@ -3,6 +3,7 @@
   `.ok h` branch of `ni_png_header`.
 -/
 import Mathlib
+import NANO.C.Proofs.NiPngHeaderDimensions
 import NANO.C.Gen
 import NANO.C.Semantics
 import NANO.C.Logic
@@ -350,8 +351,6 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
     (hsz : size ≤ d.length) (hsz64 : size < 18446744073709551616)
     (hszb : size + 4294967308 < 18446744073709551616)
     (hlen : d.length < 18446744073709551616)
-    (hwsafe : h.width + 8 < 4294967296)
-    (hhsafe : h.height + 8 < 4294967296)
     (hspec : pngHeader size d = .ok h) :
     ∃ s', ExS Gen.prog
       ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
@@ -359,6 +358,9 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
       s'.mem ob = some (pngInfoBlock h) ∧
       s'.mem bd = some d ∧ s'.ro = false ∧
       s'.mem = m.upd ob (pngInfoBlock h) := by
+  obtain ⟨hw31, hh31, _⟩ := pngHeader_dims hspec
+  have hwsafe : h.width + 8 < 4294967296 := by omega
+  have hhsafe : h.height + 8 < 4294967296 := by omega
   let s0 : State := ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
   have l0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have l1 : s0.locals 1 = some (.int ⟨64,false⟩ size) := rfl
@@ -436,6 +438,11 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
     | ok bc =>
       have h' := hspec
       simp only [hbc, bind, Except.bind, pure, Except.pure, Except.ok.injEq] at h'
+      have fits : ¬ 7 * (8 * st.width + 8) * st.height ≥ 2^64 := by
+        intro bad
+        rw [if_pos bad] at h'
+        contradiction
+      rw [if_neg fits, Except.ok.injEq] at h'
       have hh : h = pngInfoOfSt st bc := by
         simpa [pngInfoOfSt] using h'.symm
       obtain ⟨off', sL, hLrun, hmatchL, hmemL, hroL, hrangesL⟩ := hloop.1 st hL
@@ -463,6 +470,8 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
         intro k hk3 hk19
         change (sL.locals.upd 20 (.int ⟨32,false⟩ bc)) k = sL.locals k
         exact png_locals_upd_ne_ok sL.locals (i := 20) (j := k) _ (by omega)
+      have hBounds := png_bounds_exs hmatchC.width hmatchC.height hrangesL.width32 hrangesL.height32
+      rw [if_neg fits] at hBounds
       -- phase geometry
       obtain ⟨sG, hG, h21G, h22G, h23G, h24G, h25G, h26G, h27G, hpresG, hmemG, hroG⟩ :=
         png_geom_phase_exs (s := sC) (st := st) (off := off') (bc := bc)
@@ -515,7 +524,7 @@ theorem ni_png_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
           (.ret (some (.int ⟨32,true⟩ 0))) sS := by
         rw [png_body_phase_chain]
         exact ExS.seq hInit (ExS.seq hguardsOk (ExS.seq hLrun (ExS.seq hmissSkip
-          (ExS.seq hCok (ExS.seq hG (ExS.seq hStores hret))))))
+          (ExS.seq hCok (ExS.seq hBounds (ExS.seq hG (ExS.seq hStores hret)))))))
       have hmemSfull : sS.mem = m.upd ob (pngInfoBlock h) := by
         have h1 : sS.mem = sG.mem.upd ob (pngInfoBlock h) := by
           rw [hmemSG, hh]

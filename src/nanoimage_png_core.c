@@ -83,7 +83,8 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
       height = ni_read_u32be(&bytes[off + 12u]);
       bit_depth = bytes[off + 16u];
       color_type = bytes[off + 17u];
-      if ((width == 0u) || (height == 0u)) {
+      if ((width == 0u) || (height == 0u) ||
+          (width > 2147483647u) || (height > 2147483647u)) {
         return NI_PNG_ERR_DIMENSIONS;
       }
       if ((bytes[off + 18u] != 0u) || (bytes[off + 19u] != 0u)) {
@@ -184,6 +185,12 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
     return 25;
   }
 
+  /* Bound row bit arithmetic first, then all seven filtered Adam7 passes.
+   * Each pass uses at most height rows of at most 8 * width + 1 bytes. */
+  if (!ni_bmp_mul_fits((size_t)width, 64u) ||
+      !ni_bmp_mul_fits(7u * (8u * (size_t)width + 8u), (size_t)height)) {
+    return NI_PNG_ERR_OUTPUT_OVERFLOW;
+  }
   bpp = base_ch * bit_depth;
   bpf = (bpp + 7u) >> 3u;
   if (bpf == 0u) {

@@ -59,6 +59,7 @@ def dcStmtListG (pred : Nat) : List Stmt :=
     .ite (.bin .ne (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 28)) (.const (.int ⟨32, false⟩ 0)))
       (dcInnerStmtG pred) .skip,
     .set 25 (.var pred),
+    dcRangeGate,
     .store (.int ⟨16, true⟩) (.index (.var 5) (.var 37) 2)
       (.cast ⟨16, true⟩ (.bin .mul (some ⟨32, true⟩) (.var 25)
         (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩)
@@ -100,6 +101,7 @@ def jpegDecodeDc (st : JpegSt) (ent : List UInt8) (esize : Nat)
                   else { dj with pd2 := dj.pd2 + ext }
         pure dj
   let pdc := if c = 0 then dj.pd0 else if c = 1 then dj.pd1 else dj.pd2
+  if pdc < -32768 ∨ pdc > 32767 then throw 13
   let q0 := ((st.quant.getD qtbl []).getD 0 0 : Int)
   let dj := { dj with blocks := dj.blocks.set base (jpegWrapI16 (pdc * q0)) }
   pure dj

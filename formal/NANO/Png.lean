@@ -166,7 +166,7 @@ def pngStep (d : List UInt8) (c : PngChunk) (st : PngSt) : Except Nat PngSt := d
     let ht := rd32be d (c.dataOff + 4)
     let bd := byteAt d (c.dataOff + 8)
     let ct := byteAt d (c.dataOff + 9)
-    if w = 0 ∨ ht = 0 then throw 5
+    if w = 0 ∨ ht = 0 ∨ w > 2147483647 ∨ ht > 2147483647 then throw 5
     if byteAt d (c.dataOff + 10) ≠ 0 ∨ byteAt d (c.dataOff + 11) ≠ 0 then throw 6
     if byteAt d (c.dataOff + 12) ≠ 0 ∧ byteAt d (c.dataOff + 12) ≠ 1 then throw 7
     let st := { st with sawIhdr := true }
@@ -250,6 +250,7 @@ def pngHeader (size : Nat) (d : List UInt8) : Except Nat PngInfo := do
   let st ← pngHeaderLoop size d size 8 pngStInit
   if st.sawIhdr = false ∨ st.sawIend = false ∨ st.idatSize = 0 then throw 17
   let baseChannels ← pngBaseChannels st.colorType st.bitDepth st.palEntries
+  if 7 * (8 * st.width + 8) * st.height ≥ 2 ^ 64 then throw 27
   let bpp := pngBitsPerPixel baseChannels st.bitDepth
   let hasAlpha := if st.trnsCount > 0 then 1 else 0
   pure { width := st.width, height := st.height, bitDepth := st.bitDepth,

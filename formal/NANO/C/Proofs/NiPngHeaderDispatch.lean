@@ -376,31 +376,31 @@ private theorem pngLoop_dispatch_ihdr
   · rw [if_neg hg4]; push_neg at hg4
     have hsawF : st.sawIhdr = false := by cases h : st.sawIhdr <;> simp_all
     have hclen13 : clen = 13 := by omega
-    by_cases hg5 : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0
+    by_cases hg5 : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647
     · rw [if_pos hg5]; constructor
       · intro st' hok; simp at hok
       · intro e herr hne; simp at herr; subst herr
         obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret5 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5 htrunc hcrcBad (by omega)
         exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
-    · rw [if_neg hg5]; push_neg at hg5
+    · rw [if_neg hg5]
       by_cases hg6 : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0
       · rw [if_pos hg6]; constructor
         · intro st' hok; simp at hok
         · intro e herr hne; simp at herr; subst herr
-          obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret6 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5.1 hg5.2 hg6 htrunc hcrcBad (by omega)
+          obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret6 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5 hg6 htrunc hcrcBad (by omega)
           exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
       · rw [if_neg hg6]; push_neg at hg6
         by_cases hg7 : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1
         · rw [if_pos hg7]; constructor
           · intro st' hok; simp at hok
           · intro e herr hne; simp at herr; subst herr
-            obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret7 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5.1 hg5.2 ⟨hg6.1, hg6.2⟩ hg7 htrunc hcrcBad (by omega)
+            obtain ⟨s2, hb, hm2, hr2⟩ := pngBody_ihdr_ret7 (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro hkIHDR hsawF hclen13 hg5 ⟨hg6.1, hg6.2⟩ hg7 htrunc hcrcBad (by omega)
             exact ⟨s2, pngLoop_ret match_.loff l1 hcond hoff12 hb, hm2, by rw [hr2]; exact hro⟩
         · rw [if_neg hg7]
           have hinter : ¬ (byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1) := hg7
           obtain ⟨s1, hb, hmatch1, hm1, hr1, hl0_1, hl1_1⟩ :=
             pngBody_ihdr_exS (st:=st) hm hlen hsz h4 hcrcBound (by omega) l0 l1 match_ hro
-              hkIHDR hsawF hclen13 hg5.1 hg5.2 ⟨hg6.1, hg6.2⟩ hinter htrunc hcrcBad hoff_next
+              hkIHDR hsawF hclen13 hg5 ⟨hg6.1, hg6.2⟩ hinter htrunc hcrcBad hoff_next
           have hranges1 : PngRanges (pngIhdrSt d off st) :=
             pngRanges_ihdr hranges (by have := rd32be_lt d (off+8); omega) (by have := rd32be_lt d (off+12); omega)
               (by have := byteAt_lt d (off+16); omega) (by have := byteAt_lt d (off+17); omega)

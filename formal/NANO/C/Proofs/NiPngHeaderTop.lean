@@ -7,6 +7,7 @@
   final `ni_png_header_exs` theorem are the next step.
 -/
 import Mathlib
+import NANO.C.Proofs.NiPngHeaderBounds
 import NANO.C.Gen
 import NANO.C.Semantics
 import NANO.C.Logic
@@ -312,9 +313,10 @@ theorem png_body_phase_chain :
           (.seq Gen.ni_png_header_phase_loop
             (.seq Gen.ni_png_header_phase_missing
               (.seq Gen.ni_png_header_phase_colour
-                (.seq Gen.ni_png_header_phase_geom
-                  (.seq Gen.ni_png_header_phase_stores
-                    Gen.ni_png_header_phase_ret))))))) := by
+                (.seq Gen.ni_png_header_phase_bounds
+                  (.seq Gen.ni_png_header_phase_geom
+                    (.seq Gen.ni_png_header_phase_stores
+                      Gen.ni_png_header_phase_ret)))))))) := by
   rfl
 
 /-- `phase_guards` returns 1 when the null guard is false and the signature
@@ -1419,18 +1421,18 @@ theorem png_color_matrix_ok_exs {s : State} {st : PngSt} {bc : Nat}
             rw [if_neg h0, if_neg h2, if_neg h3, if_neg h4, if_neg h6] at h
             simp at h
 
-/-- Error-only composed top theorem for `ni_png_header` (M4), codes 1..25. -/
+/-- Error-only composed top theorem for `ni_png_header` (M4), including the geometry overflow check. -/
 theorem ni_png_header_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
     (hmemBd : m bd = some d) (hmemOb : m ob = some infoBlk)
     (hne : bd ≠ ob) (hsz : size ≤ d.length) (hsz64 : size < 18446744073709551616)
     (hszb : size + 4294967308 < 18446744073709551616)
     (hlen : d.length < 18446744073709551616) :
-    ∀ e, pngHeader size d = .error e → e ≠ 99 → e ≤ 25 →
+    ∀ e, pngHeader size d = .error e → e ≠ 99 →
       ∃ s', ExS Gen.prog
         ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
         Gen.ni_png_header.body (.ret (some (.int ⟨32,true⟩ e))) s' ∧
         s'.mem bd = some d ∧ s'.ro = false := by
-  intro e herr h99 hle25
+  intro e herr h99
   let s0 : State := ⟨frameLocals [0,1,2] [.ptr bd 0, .int ⟨64,false⟩ size, .ptr ob 0], m, false⟩
   have l0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have l1 : s0.locals 1 = some (.int ⟨64,false⟩ size) := rfl
@@ -1534,10 +1536,23 @@ theorem ni_png_header_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
         -- colour matrix errors (18-25)
         cases hbc : pngBaseChannels st.colorType st.bitDepth st.palEntries with
         | ok bc =>
-          exfalso
-          simp only [hbc, bind, Except.bind] at herr
-          simp only [pure, Except.pure] at herr
-          cases herr
+          simp only [hbc, bind, Except.bind, pure, Except.pure] at herr
+          split at herr
+          · rename_i bad
+            cases herr
+            obtain ⟨off', sL, hLrun, hm, hmemL, hroL, hr⟩ := hloop.1 st hL
+            have hc := png_color_matrix_ok_exs (st := st) hm.colorType hm.bitDepth
+              hm.palEntries hr.bitDepth32 hr.colorType32 hr.palEntries32 hbc
+            let sC := { sL with locals := sL.locals.upd 20 (.int ⟨32,false⟩ bc) }
+            have hb := png_bounds_exs (s := sC) (w := st.width) (h := st.height)
+              (by simpa [sC, Locals.upd] using hm.width)
+              (by simpa [sC, Locals.upd] using hm.height) hr.width32 hr.height32
+            rw [if_pos bad] at hb
+            refine ⟨sC, ?_, by change sL.mem bd = _; rw [hmemL]; exact hmemOff, hroL⟩
+            rw [png_body_phase_chain]
+            exact ExS.seq hInit (ExS.seq hguardsOk (ExS.seq hLrun
+              (ExS.seq (png_missing_skip_exs hm hmiss) (ExS.seq hc (ExS.seq_ret hb)))))
+          · contradiction
         | error ebc =>
           have herrE : e = ebc := by
             have h := herr

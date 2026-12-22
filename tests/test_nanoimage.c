@@ -5,6 +5,8 @@
 #include "nanoimage_tga.h"
 #include "nanoimage_zlib.h"
 
+#include "../src/nanoimage_core.h"
+
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -882,7 +884,41 @@ static int test_png_rejects_bad_signature(void) {
   return 0;
 }
 
+static int check_png_header(const uint8_t *data, size_t len) {
+  ni_png_info info = {0};
+  return ni_png_header(data, len, &info);
+}
+
+static int check_jpeg_decode(const uint8_t *data, size_t len) {
+  ni_jpeg_info info = {0};
+  ni_jpeg_bit_reader br = {0};
+  int16_t block[768];
+  uint8_t decoded[768], out[136];
+  int64_t tmp[64];
+  int code = ni_jpeg_header(data, len, &info);
+  if (code != NI_JPEG_OK) return -1;
+  return ni_jpeg_decode_into(data, len, &info, out, sizeof(out), block,
+                             decoded, tmp, &br);
+}
+
+static int test_geometry_limits(void) {
+  int failed = 0;
+#define NI_CASE(kind, expected, ...) do {                                 \
+    static const uint8_t data[] = {__VA_ARGS__};                          \
+    int code = check_##kind(data, sizeof(data));                           \
+    if (code != (expected)) {                                             \
+      fprintf(stderr, "%s:%d " #kind " expected %d, got %d\n",             \
+              __FILE__, __LINE__, (expected), code);                      \
+      failed = 1;                                                         \
+    }                                                                     \
+  } while (0);
+#include "geometry_cases.inc"
+#undef NI_CASE
+  return failed;
+}
+
 int main(void) {
+  if (test_geometry_limits() != 0) return 1;
   if (test_zlib_stored() != 0) {
     return 1;
   }

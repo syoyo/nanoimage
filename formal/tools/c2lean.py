@@ -762,9 +762,10 @@ PNG_HEADER_PHASES = [
     ("loop",   19, 20, "chunk-loop call"),
     ("missing",20, 21, "missing-chunk post-loop check"),
     ("colour", 21, 22, "colour-type/bit-depth matrix"),
-    ("geom",   22, 29, "geometry, raw size and Adam7 loop1"),
-    ("stores", 29, 45, "16 ni_png_info stores"),
-    ("ret",    45, 46, "return 0"),
+    ("bounds", 22, 23, "check row and image sizes"),
+    ("geom",   23, 30, "geometry, raw size and Adam7 loop1"),
+    ("stores", 30, 46, "16 ni_png_info stores"),
+    ("ret",    46, 47, "return 0"),
 ]
 
 
@@ -857,7 +858,7 @@ def generate():
             lines.append("")
         if name == "ni_png_header":
             flat = flatten_seq(body)
-            if len(flat) != 46:
+            if len(flat) != PNG_HEADER_PHASES[-1][2]:
                 die(f"ni_png_header body spine changed: {len(flat)} statements")
             phase_names = []
             for pname, lo, hi, doc in PNG_HEADER_PHASES:

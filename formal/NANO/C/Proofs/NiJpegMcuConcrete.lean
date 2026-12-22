@@ -273,15 +273,15 @@ theorem jpegBlockBody_noSet19 (c : Nat) (hc : c = 0 ∨ c = 1 ∨ c = 2) :
     stmtNoSetAt 19 (jpegBlockBodyWith (dcStmtOfNat c)) := by
   rcases hc with h | h | h
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC0, dcStmtListC0, dcInnerStmtC0, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC1, dcStmtListC1, dcInnerStmtC1, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC2, dcStmtListC2, dcInnerStmtC2, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
 
@@ -289,15 +289,15 @@ theorem jpegBlockBody_noSet20 (c : Nat) (hc : c = 0 ∨ c = 1 ∨ c = 2) :
     stmtNoSetAt 20 (jpegBlockBodyWith (dcStmtOfNat c)) := by
   rcases hc with h | h | h
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC0, dcStmtListC0, dcInnerStmtC0, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC1, dcStmtListC1, dcInnerStmtC1, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC2, dcStmtListC2, dcInnerStmtC2, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
 

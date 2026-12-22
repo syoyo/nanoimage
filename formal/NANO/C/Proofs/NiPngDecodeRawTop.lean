@@ -620,8 +620,7 @@ theorem ni_png_decode_raw_into_exs
     (hobLen : ob.length = h.outputSize)
     (hobZero : ob = List.replicate h.outputSize 0)
     (hneOR : outBd ≠ rawBd) (hneOB : outBd ≠ bytesBd) (hneBR : bytesBd ≠ rawBd)
-    (hwidthSafe : h.width + 8 < 4294967296)
-    (hheightSafe : h.height + 8 < 4294967296)
+    {size : Nat} (hspecHeader : pngHeader size d = .ok h)
     (hposw : 0 < h.width) (hposh : 0 < h.height) :
     (∃ px, pngDecodeRaw d h rb = .ok px ∧
       ∃ s', ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
@@ -633,6 +632,9 @@ theorem ni_png_decode_raw_into_exs
     (pngDecodeRaw d h rb = .error 29 ∧
       ∃ s', ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
         Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 29))) s') := by
+  obtain ⟨hw31, hh31, _⟩ := pngHeader_dims hspecHeader
+  have hwidthSafe : h.width + 8 < 4294967296 := by omega
+  have hheightSafe : h.height + 8 < 4294967296 := by omega
   let s0 : State := pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro
   let pP : State := pdrPrologueState s0 h
   -- obtain the configuration via a trivial continuation
@@ -906,13 +908,11 @@ theorem pngHeaderOkExs_of_header (m : Mem) (bd ip size : Nat)
     (hsz : size ≤ d.length) (hsz64 : size < 18446744073709551616)
     (hszb : size + 4294967308 < 18446744073709551616)
     (hlen : d.length < 18446744073709551616)
-    (hwsafe : h.width + 8 < 4294967296)
-    (hhsafe : h.height + 8 < 4294967296)
     (hspec : pngHeader size d = .ok h) :
     PngHeaderOkExs m bd ip size d (pngInfoBlock h) h := by
   obtain ⟨sH, hbody, hmemIp', hmemBd', hro', hmemFull'⟩ :=
     ni_png_header_ok_exs m bd ip size d infoInit h hmemBd hmemIp hne
-      hinfoLen hinfoPad hsz hsz64 hszb hlen hwsafe hhsafe hspec
+      hinfoLen hinfoPad hsz hsz64 hszb hlen hspec
   exact ⟨sH, hbody, hmemIp', hmemBd', hmemFull', hro', pngInfoAgrees_pngInfoBlock h⟩
 
 theorem pngDecodeOkExs_of_top
@@ -937,8 +937,7 @@ theorem pngDecodeOkExs_of_top
     (hobLen : ob.length = h.outputSize)
     (hobZero : ob = List.replicate h.outputSize 0)
     (hneOR : outBd ≠ rawBd) (hneOB : outBd ≠ bytesBd) (hneBR : bytesBd ≠ rawBd)
-    (hwidthSafe : h.width + 8 < 4294967296)
-    (hheightSafe : h.height + 8 < 4294967296)
+    {size : Nat} (hspecHeader : pngHeader size d = .ok h)
     (hposw : 0 < h.width) (hposh : 0 < h.height)
     (hInf : PngInflateOk h spans rb)
     (px : List UInt8) (hdec : pngDecodeRaw d h rb = .ok px) :
@@ -947,7 +946,7 @@ theorem pngDecodeOkExs_of_top
   have htop := ni_png_decode_raw_into_exs m h bytesBd rawBd infoBd outBd cap rlen
     d rb infoBlk ob ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound
     hcap hro hmemD hmemRaw hmemOut hmemInfo hrbLen hobLen hobZero hneOR hneOB hneBR
-    hwidthSafe hheightSafe hposw hposh
+    hspecHeader hposw hposh
   rcases htop with hok | herr28 | herr29
   · rcases hok with ⟨px', hspec, sD, hbody, hmem⟩
     rw [hdec] at hspec
@@ -973,8 +972,6 @@ theorem ni_png_load_concrete_exs
     (htrns32 : h.trnsEntries < 4294967296)
     (hpalBound : h.paletteOffset + h.paletteEntries * 3 ≤ d.length)
     (htrnsBound : h.trnsOffset + h.trnsEntries ≤ d.length)
-    (hwidthSafe : h.width + 8 < 4294967296)
-    (hheightSafe : h.height + 8 < 4294967296)
     (hposw : 0 < h.width) (hposh : 0 < h.height)
     (hro : ro = false)
     (hmemD : m bytesBd = some d) (hmemRaw : m rawBd = some rb)
@@ -999,7 +996,7 @@ theorem ni_png_load_concrete_exs
       s'.mem outBd = some px := by
   have hHeader : PngHeaderOkExs m bytesBd infoBd size d (pngInfoBlock h) h :=
     pngHeaderOkExs_of_header m bytesBd infoBd size d infoInit h hmemD hmemInfo hneBI
-      hinfoLen hinfoPad hsz hsz64 hszb hd64 hwidthSafe hheightSafe hspec
+      hinfoLen hinfoPad hsz hsz64 hszb hd64 hspec
   let m1 : Mem := m.upd infoBd (pngInfoBlock h)
   have hmemD1 : m1 bytesBd = some d := by
     simp [m1, Mem.upd, hneBI, hmemD]
@@ -1016,7 +1013,7 @@ theorem ni_png_load_concrete_exs
       (pngInfoBlock h) ob spans ro hv hinter (pngInfoAgrees_pngInfoBlock h)
       (by simp) hd64 hpal32 htrns32 hpalBound htrnsBound hcap hro
       hmemD1 hmemRaw1 hmemOut1 hmemInfo1 hrbLen hobLen hobZero
-      hneOR hneOB hneBR hwidthSafe hheightSafe hposw hposh hInf px hdec
+      hneOR hneOB hneBR hspec hposw hposh hInf px hdec
   obtain ⟨px', hpx', s', hbody, hmem'⟩ :=
     ni_png_load_exs m h bytesBd infoBd rawBd outBd d (pngInfoBlock h) rb ob
       spans size rawLen outCap ro hro hHeader hDecode

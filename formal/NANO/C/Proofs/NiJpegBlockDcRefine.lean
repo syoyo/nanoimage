@@ -98,7 +98,7 @@ def dcTailAfterGate14G (pred : Nat) : Stmt :=
 
 def dcTailAfterGate13G (pred : Nat) : Stmt :=
   .seq dcGate13Stmt (.seq (dcIteSymNeG pred)
-    (.seq (dcSet25StmtG pred) dcStoreStmt))
+    (.seq (dcSet25StmtG pred) (.seq dcRangeGate dcStoreStmt)))
 
 def dcTailAfterGate12G (pred : Nat) : Stmt :=
   .seq dcGate12Stmt (.seq dcSetSymStmt (dcTailAfterGate13G pred))
@@ -409,11 +409,12 @@ theorem dc_tail_normal
     (hbaseLen : base + 64 ≤ dj0.blocks.length)
     (hinfoNeBlock : infoPtr ≠ blockPtr)
     (hpdRange : -2147483648 ≤ pdc ∧ pdc ≤ 2147483647)
+    (hfit : ¬ (pdc < -32768 ∨ pdc > 32767))
     (hprodRange : -2147483648 ≤ pdc * ((ctx.st.quant.getD ctx.qtbl []).getD 0 0 : Int) ∧
       pdc * ((ctx.st.quant.getD ctx.qtbl []).getD 0 0 : Int) ≤ 2147483647) :
     let q0 : Nat := (ctx.st.quant.getD ctx.qtbl []).getD 0 0
     ∃ sP : State,
-      ExS Gen.prog s (.seq (dcSet25StmtG pred) dcStoreStmt) .normal sP ∧
+      ExS Gen.prog s (.seq (dcSet25StmtG pred) (.seq dcRangeGate dcStoreStmt)) .normal sP ∧
       sP.mem blockPtr = some (jpegBlockWordsBytes (dcStoreDJ dj0 base pdc (q0 : Int)).blocks) ∧
       sP.locals = s.locals.upd 25 (.int ⟨32, true⟩
         (IntTy.wrap ⟨32, true⟩ pdc)) ∧
@@ -485,7 +486,9 @@ theorem dc_tail_normal
     have hb25 : s25.mem blockPtr = some blkBytes := by simpa [s25, blkBytes] using hblocks
     rw [jpeg_store_i16_at s25.mem blockPtr (base * 2) (IntTy.wrap ⟨16, true⟩ prod) blkBytes
       hb25 hoff (intTy_wrap_i16_lt prod)]
-  refine ⟨sP, ExS.seq hSet25 hStore, ?_, ?_, ?_, ?_⟩
+  have hg := dc_range_gate hl25_25 (toInt_wrap_i32_small hpdRange.1 hpdRange.2)
+  rw [if_neg hfit] at hg
+  refine ⟨sP, ExS.seq hSet25 (ExS.seq hg hStore), ?_, ?_, ?_, ?_⟩
   · have hpatch := jpegBlockWordsBytes_patch_dc dj0.blocks base
       (by omega : base < dj0.blocks.length) prod (IntTy.wrap ⟨16, true⟩ prod) rfl
     have hmem : sP.mem blockPtr =
@@ -681,13 +684,32 @@ theorem dc_symne_true_exs (s s' : State) (pred sym : Nat) (o : Outcome)
 
 /-! ## Assembly of the named DC body -/
 
+theorem dc_body_range_error (pred : Nat) (s s1 s2 sI : State)
+    (hH : ExS Gen.prog s dcHuffStmt .normal s1)
+    (hG12 : ExS Gen.prog s1 dcGate12Stmt .normal s1)
+    (h28 : ExS Gen.prog s1 dcSetSymStmt .normal s2)
+    (hG13 : ExS Gen.prog s2 dcGate13Stmt .normal s2)
+    (hIte : ExS Gen.prog s2 (dcIteSymNeG pred) .normal sI)
+    {v : Int}
+    (hl : sI.locals pred = some (.int ⟨32,true⟩ (IntTy.wrap ⟨32,true⟩ v)))
+    (hr : -2147483648 ≤ v ∧ v ≤ 2147483647)
+    (bad : v < -32768 ∨ v > 32767) :
+    ∃ t, ExS Gen.prog s (niJpegDecodeDcStmtG pred) (.ret (some (.int ⟨32,true⟩ 13))) t := by
+  let t := {sI with locals := sI.locals.upd 25 (.int ⟨32,true⟩ (IntTy.wrap ⟨32,true⟩ v))}
+  have hs : ExS Gen.prog sI (dcSet25StmtG pred) .normal t := ExS.set (EvE.var hl)
+  have hg := dc_range_gate (s := t) (by rfl) (toInt_wrap_i32_small hr.1 hr.2)
+  rw [if_pos bad] at hg
+  rw [niJpegDecodeDcStmtG_eq]
+  exact ⟨t, ExS.seq hH (ExS.seq hG12 (ExS.seq h28 (ExS.seq hG13
+    (ExS.seq hIte (ExS.seq hs (ExS.seq_ret hg))))))⟩
+
 theorem dc_body_normal_asm (pred : Nat) (s s1 s2 sI sP : State)
     (hH : ExS Gen.prog s dcHuffStmt .normal s1)
     (hG12 : ExS Gen.prog s1 dcGate12Stmt .normal s1)
     (h28 : ExS Gen.prog s1 dcSetSymStmt .normal s2)
     (hG13 : ExS Gen.prog s2 dcGate13Stmt .normal s2)
     (hIte : ExS Gen.prog s2 (dcIteSymNeG pred) .normal sI)
-    (hTail : ExS Gen.prog sI (.seq (dcSet25StmtG pred) dcStoreStmt) .normal sP) :
+    (hTail : ExS Gen.prog sI (.seq (dcSet25StmtG pred) (.seq dcRangeGate dcStoreStmt)) .normal sP) :
     ExS Gen.prog s (niJpegDecodeDcStmtG pred) .normal sP := by
   rw [niJpegDecodeDcStmtG_eq]
   unfold dcBodyG' dcTailAfterGate12G dcTailAfterGate13G
@@ -718,7 +740,7 @@ theorem dc_body_ret13_asm (pred e : Nat) (s s1 s2 : State)
   refine ExS.seq h28 ?_
   unfold dcTailAfterGate13G
   exact ExS.seq_ret (a := dcGate13Stmt)
-    (b := .seq (dcIteSymNeG pred) (.seq (dcSet25StmtG pred) dcStoreStmt)) hG13
+    (b := .seq (dcIteSymNeG pred) (.seq (dcSet25StmtG pred) (.seq dcRangeGate dcStoreStmt))) hG13
 
 theorem dc_body_ret14_asm (pred e : Nat) (s s1 s2 sI : State)
     (hH : ExS Gen.prog s dcHuffStmt .normal s1)
@@ -736,7 +758,7 @@ theorem dc_body_ret14_asm (pred e : Nat) (s s1 s2 sI : State)
   unfold dcTailAfterGate13G
   refine ExS.seq hG13 ?_
   exact ExS.seq_ret (a := dcIteSymNeG pred)
-    (b := .seq (dcSet25StmtG pred) dcStoreStmt) hIte
+    (b := .seq (dcSet25StmtG pred) (.seq dcRangeGate dcStoreStmt)) hIte
 
 
 

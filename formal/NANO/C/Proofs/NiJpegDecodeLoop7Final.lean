@@ -91,6 +91,7 @@ structure Dc0Data (s : State) (brPtr infoPtr blockPtr : Nat) (base : Nat) : Type
   hext32 : ext < 2147483648
   hpdsum : pdsum = pd0 + ext
   hpdsum32 : pdsum < 2147483648
+  hpdsum16 : pdsum < 32768
   hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext
   hinfoB : sB.mem infoPtr = some infoBlk
   hinfoLen : 40 + 64 ≤ infoBlk.length
@@ -178,7 +179,7 @@ theorem mcu_comp_body_C0_exact
       (by rfl : (mcuPostZero s base blockPtr blk).locals 37 = some (.int ⟨64, false⟩ base))
       d.hro d.hsel
       d.hselcast d.hsymle d.hsympos d.sH d.hbrH d.sB d.hbrB
-      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hextend
+      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hpdsum16 d.hextend
       d.hinfoB d.hinfoLen d.hblkB d.hquant
       d.hq0 d.hprod31 d.hMulVal d.hdc32 d.hdc d.hdc16
       d.hblk d.hoff

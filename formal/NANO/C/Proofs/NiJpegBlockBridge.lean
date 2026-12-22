@@ -392,7 +392,7 @@ theorem jpegDecodeBlock_eq_stages
       simp [hgtn]
       by_cases h0 : sym = 0
       · simp [h0]
-        split <;> simp_all
+        split_ifs <;> simp only <;> split <;> simp_all
       · have h0n : sym ≠ 0 := h0
         simp [h0n]
         cases hG : jpegGetBits ent esize sym br1 with
@@ -400,7 +400,7 @@ theorem jpegDecodeBlock_eq_stages
         | some q =>
           rcases q with ⟨bval, br2⟩
           simp [hG]
-          split <;> simp_all
+          split_ifs <;> simp only <;> split <;> simp_all
 
 
 /-! ### Point-memory BrRel update and post-IDCT stage -/

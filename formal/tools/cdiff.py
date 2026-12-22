@@ -10,6 +10,7 @@ Usage: python3 formal/tools/cdiff.py [--n N] [--seed S]
 """
 import os
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -493,6 +494,19 @@ def core_buffer_cases(rng, n):
     return out
 
 
+def geometry_cases():
+    """Read the exact same boundary inputs and expected codes as the C suite."""
+    path = os.path.join(ROOT, "tests", "geometry_cases.inc")
+    with open(path, encoding="ascii") as f:
+        source = f.read()
+    cases = {}
+    for kind, code, data in re.findall(r"NI_CASE\((\w+), (\d+),([\s,0-9]+)\)", source):
+        cases[kind + " " + bytes(map(int, data.split(","))).hex()] = code
+    if not cases or len(cases) != source.count("NI_CASE("):
+        raise ValueError("malformed or duplicate geometry fixture")
+    return cases
+
+
 def main():
     n = 300
     seed = 1
@@ -503,6 +517,8 @@ def main():
         seed = int(args[args.index("--seed") + 1])
     rng = random.Random(seed)
     lines = cases(rng, n) + core_buffer_cases(rng, n) + bmp_cases(rng, n) + tga_cases(rng, n) + gif_cases(rng, n) + gif_deterministic_cases() + png_cases(rng, n) + png_raw_cases(rng, n) + jpeg_cases(rng, n) + jpeg_fixture_header_cases(rng, n) + jpeg_idct_cases(rng, n) + jpeg_decode_cases(rng, n) + jpeg_deterministic_cases()
+    expected = geometry_cases()
+    lines.extend(expected)
     inp = "\n".join(lines) + "\n"
     with tempfile.TemporaryDirectory() as d:
         exe = os.path.join(d, "cdiff_c")
@@ -520,7 +536,7 @@ def main():
     bad = 0
     for line, c, l in zip(lines, c_out, lean_out):
         minic, spec = [x.strip() for x in l.split("|")]
-        if not (c == minic == spec):
+        if not (c == minic == spec) or (line in expected and c.split()[0] != expected[line]):
             bad += 1
             if bad <= 10:
                 print(f"MISMATCH (case is reproducible with --n and --seed) {line[:120]}...\n  C:     {c}\n  MiniC: {minic}\n  spec:  {spec}")

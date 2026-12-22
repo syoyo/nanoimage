@@ -19,7 +19,7 @@ Continue the formal verification of the nanoimage loading path in
 ## Current state (manifest 86 theorems)
 
 Verified state: `make verify` green (unit tests, Lean build + `c2lean.py
---check`, cdiff **8117 cases, 0 mismatches**, audit **86 top theorems**),
+--check`, cdiff **8128 cases, 0 mismatches**, audit **86 top theorems**),
 axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
 
 - **M2 (JPEG header success) — complete.** `SuccessFull.jpegHeaderOkExs_of_spec`
@@ -36,9 +36,8 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
     (`Final.ni_jpeg_decode_into_exs`) replace the bundle/provider interface.
     The theorem takes spec success `jpegDecodeInto ... = .ok outBlk`,
     `InfoMatches`, and `JpegDecodeReady` (initial buffer blocks, distinct
-    non-null pointers, scan/size bounds, and `JpegGoDcSafe`; C signed overflow
-    is modelled as UB, so the no-i32-overflow bound is explicit and not
-    derivable from spec success alone).
+    non-null pointers, and scan/size bounds). The predictor guard and induction over
+    successful blocks establish the signed arithmetic bounds.
   - `NiJpegLoad.lean` / `NiJpegLoadHeader.lean` compose header and decode;
     `JpegDecodeOkExs` / `jpegDecodeOkExs_of_final` were removed. JPEG decode
     error codes 10–17 remain cdiff-only.
@@ -66,8 +65,8 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
   inflated/entropy bytes.
 - Shell allocation/ownership, row callbacks, SIMD dispatch, and writers are out
   of scope. GIF sub-block collection is the `GifCollectOkExs` oracle.
-- JPEG decode/load contract explicitly requires initialized decoder buffers and
-  `JpegGoDcSafe`; error paths outside success refinement are differential-only.
+- JPEG decode/load contract explicitly requires initialized decoder buffers.
+  Decode errors remain outside the composed success theorem.
 
 ## Commands
 
@@ -75,7 +74,7 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
 cd ~/work/nanoimage
 make test
 make lean-check                                   # lake build + c2lean --check
-make lean-diff                                    # cdiff 8117/0
+make lean-diff                                    # cdiff 8128/0
 make lean-audit                                   # Audit.lean + gate.py
 make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan

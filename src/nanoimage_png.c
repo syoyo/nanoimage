@@ -31,7 +31,7 @@ static const char *ni_png_error_message(int code) {
     case NI_PNG_ERR_IHDR:
       return "invalid IHDR chunk";
     case NI_PNG_ERR_DIMENSIONS:
-      return "PNG dimensions must be non-zero";
+      return "PNG dimensions must be between 1 and 2147483647";
     case NI_PNG_ERR_METHOD:
       return "unsupported PNG compression/filter method";
     case NI_PNG_ERR_INTERLACE:

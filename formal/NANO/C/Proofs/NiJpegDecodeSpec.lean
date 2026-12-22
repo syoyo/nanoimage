@@ -834,9 +834,6 @@ structure JpegDecodeReady (m : Mem) (bd sz ip op bp dp tp brp outCap : Nat)
     outCap < 18446744073709551616 ∧ sz < 18446744073709551616 ∧
     bd < 4294967296 ∧ st.scanOffset < 4294967295 ∧
     st.scanOffset < 18446744073709551616
-  dcSafe : JpegGoDcSafe st (data.drop st.scanOffset) (sz - st.scanOffset)
-    ((jpegMcuList st).length + 1) (jpegMcuList st)
-    (jpegDecodeInitDJ st) (jpegInitOut st)
 
 theorem JpegDecodeReady.upd_info {m : Mem} {bd sz ip op bp dp tp brp outCap : Nat}
     {st : JpegSt} {infoBlkNew data tmpblk : List UInt8}
@@ -855,7 +852,7 @@ theorem JpegDecodeReady.upd_info {m : Mem} {bd sz ip op bp dp tp brp outCap : Na
     ptrNonzero := h.ptrNonzero
     ptrDist := h.ptrDist
     bounds := h.bounds
-    dcSafe := h.dcSafe }
+    }
   · change (if bd = ip then some infoBlkNew else m bd) = some data
     rw [if_neg (fun hh : bd = ip => h.ptrDist.infoPtr_bd hh.symm)]
     exact h.dataMem
@@ -884,9 +881,7 @@ theorem JpegDecodeReady.upd_info {m : Mem} {bd sz ip op bp dp tp brp outCap : Na
 namespace Final
 
 /-- Concrete outer JPEG decode refinement from spec success, `InfoMatches` and
-    the caller-side memory/pointer contract.  `JpegDecodeReady.dcSafe` records
-    the absence of signed i32 overflow along the spec trajectory (C signed
-    overflow is modelled as UB). -/
+    the caller-side memory/pointer contract. -/
 theorem ni_jpeg_decode_into_exs
     (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
@@ -935,7 +930,6 @@ theorem ni_jpeg_decode_into_exs
     hval0 hsym0 hsaw0 hbd hip hop hbp hdp htp hbrp
     hsoLe hsoLeData (by simpa [ctx, mkJpegCtx] using hcap) hcap64 hrestart
     (by simpa [ctx, mkJpegCtx] using hDec)
-    (by simpa [ctx, mkJpegCtx] using hReady.dcSafe)
 
 end Final
 

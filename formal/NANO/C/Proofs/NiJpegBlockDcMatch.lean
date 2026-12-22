@@ -165,13 +165,21 @@ theorem ni_jpeg_dc_stage_match
               jpegPd djh ctx.c * (q0 : Int) ≤ 2147483647 := by
             have hp := hr.prodRange 0 (by norm_num) (by norm_num) (q0 : Int) hqNonneg hqLtI
             simpa [djh, jpegPd] using hp
-          obtain ⟨sP, hTailExs, hblocksP, hlocalsP, hroP, hmemP⟩ :=
-            dc_tail_normal ctx base infoPtr blockPtr declkPtr tmpPtr brPtr pred s2 djh
-              (jpegPd djh ctx.c) hl2_2 hl5_2 hl33_2 hl37_2 hpred_s2 hro_2 hinfo_s2
-              hblocks_s2 i.hbaseLen i.hInfoNeBlk hpdR0 hprodR0
           have hl28_0 : s2.locals 28 = some (.int ⟨8, false⟩ 0) := by
             simpa [hsym0] using hl28_2
           have hIte := dc_symne_false_exs s2 pred hl28_0
+          by_cases hbad : jpegPd djh ctx.c < -32768 ∨ jpegPd djh ctx.c > 32767
+          · have hd : jpegDecodeDc ctx.st ctx.ent ctx.esize dj ctx.c base ctx.qtbl ctx.dcTbl =
+                .error 13 := by
+              rcases i.hcCases with h | h | h <;>
+                simp [jpegDecodeDc, hh, hsymGt, hsym0, djh, jpegPd, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, Bind.bind, Except.bind, Pure.pure, Except.pure, h] at hbad ⊢ <;> first | omega | (split <;> first | rfl | omega)
+            rw [hd]
+            exact ⟨Or.inr (Or.inl rfl), dc_body_range_error pred s s1 s2 s2
+              hcall' hG12 hSet28 hG13 hIte hpred_s2 hpdR0 hbad⟩
+          obtain ⟨sP, hTailExs, hblocksP, hlocalsP, hroP, hmemP⟩ :=
+            dc_tail_normal ctx base infoPtr blockPtr declkPtr tmpPtr brPtr pred s2 djh
+              (jpegPd djh ctx.c) hl2_2 hl5_2 hl33_2 hl37_2 hpred_s2 hro_2 hinfo_s2
+              hblocks_s2 i.hbaseLen i.hInfoNeBlk hpdR0 hbad hprodR0
           have hbody := dc_body_normal_asm pred s s1 s2 s2 sP
             hcall' hG12 hSet28 hG13 hIte hTailExs
           let dj' := dcStoreDJ djh base (jpegPd djh ctx.c) (q0 : Int)
@@ -227,7 +235,9 @@ theorem ni_jpeg_dc_stage_match
             hdecEq hMemP hroP' hbrP
           have hd : jpegDecodeDc ctx.st ctx.ent ctx.esize dj ctx.c base ctx.qtbl ctx.dcTbl =
               .ok dj' := by
-            simp [jpegDecodeDc, hh, hsymGt, hsym0, dj', dcStoreDJ, djh, jpegPd, q0,
+            rcases i.hcCases with h | h | h <;>
+              simp [h, jpegPd, djh] at hbad <;>
+              simp [h, hbad, jpegDecodeDc, hh, hsymGt, hsym0, dj', dcStoreDJ, djh, jpegPd, q0,
               throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, Bind.bind,
               Except.bind, Pure.pure, Except.pure]
           rw [hd]
@@ -433,10 +443,18 @@ theorem ni_jpeg_dc_stage_match
                 rw [hpdEq]; exact hp
               have hdj2blocks : dj2.blocks = dj.blocks := by
                 rcases i.hcCases with h | h | h <;> simp [dj2, dcPdDJ, djBits, h]
+              by_cases hbad : jpegPd dj2 ctx.c < -32768 ∨ jpegPd dj2 ctx.c > 32767
+              · have hd : jpegDecodeDc ctx.st ctx.ent ctx.esize dj ctx.c base ctx.qtbl ctx.dcTbl =
+                    .error 13 := by
+                  rcases i.hcCases with h | h | h <;>
+                    simp [jpegDecodeDc, hh, hsymGt, hsym0, djh, jpegPd, throw, throwThe, MonadExcept.throw, MonadExceptOf.throw, Bind.bind, Except.bind, Pure.pure, Except.pure, hg, dj2, djBits, dcPdDJ, extI, h] at hbad ⊢ <;> first | omega | (split <;> first | rfl | omega)
+                rw [hd]
+                exact ⟨Or.inr (Or.inl rfl), dc_body_range_error pred s s1 s2 s6
+                  hcall' hG12 hSet28 hG13 hIte hlpred6 hpdR2 hbad⟩
               obtain ⟨sP, hTailExs, hblocksP, hlocalsP, hroP, hmemP⟩ :=
                 dc_tail_normal ctx base infoPtr blockPtr declkPtr tmpPtr brPtr pred s6 dj2
                   (jpegPd dj2 ctx.c) hl2_6 hl5_6 hl33_6 hl37_6 hlpred6 hro_6 hinfo_6
-                  hblocks_6 (by rw [hdj2blocks]; exact i.hbaseLen) i.hInfoNeBlk hpdR2 hprodR2
+                  hblocks_6 (by rw [hdj2blocks]; exact i.hbaseLen) i.hInfoNeBlk hpdR2 hbad hprodR2
               have hbody := dc_body_normal_asm pred s s1 s2 s6 sP
                 hcall' hG12 hSet28 hG13 hIte hTailExs
               let dj' := dcStoreDJ dj2 base (jpegPd dj2 ctx.c) (q0 : Int)
@@ -497,7 +515,8 @@ theorem ni_jpeg_dc_stage_match
               have hd : jpegDecodeDc ctx.st ctx.ent ctx.esize dj ctx.c base ctx.qtbl ctx.dcTbl =
                   .ok dj' := by
                 rcases i.hcCases with h | h | h <;>
-                  simp [jpegDecodeDc, hh, hsymGt, hsym0, hg, dj', dcStoreDJ, dj2, djBits,
+                  simp [h, jpegPd, dj2, djBits, dcPdDJ, extI] at hbad <;>
+                  simp [hbad, jpegDecodeDc, hh, hsymGt, hsym0, hg, dj', dcStoreDJ, dj2, djBits,
                     dcPdDJ, djh, jpegPd, q0, extI, h, throw, throwThe, MonadExcept.throw,
                     MonadExceptOf.throw, Bind.bind, Except.bind, Pure.pure, Except.pure]
               rw [hd]

@@ -468,6 +468,7 @@ def jpegDecodeBlock (st : JpegSt) (ent : List UInt8) (esize : Nat)
                   else { dj with pd2 := dj.pd2 + ext }
         pure dj
   let pdc := if c = 0 then dj.pd0 else if c = 1 then dj.pd1 else dj.pd2
+  if pdc < -32768 ∨ pdc > 32767 then throw 13
   let q0 := ((st.quant.getD qtbl []).getD 0 0 : Int)
   let dj := { dj with blocks := dj.blocks.set base (jpegWrapI16 (pdc * q0)) }
   let dj ← jpegAcLoop st ent esize qtbl base acTbl 128 1 dj
@@ -502,6 +503,7 @@ theorem jpegDecodeBlock_acLoop_eq (st : JpegSt) (ent : List UInt8) (esize : Nat)
                         else { dj with pd2 := dj.pd2 + ext }
               pure dj
         let pdc := if c = 0 then dj.pd0 else if c = 1 then dj.pd1 else dj.pd2
+        if pdc < -32768 ∨ pdc > 32767 then throw 13
         let q0 := ((st.quant.getD qtbl []).getD 0 0 : Int)
         let dj := { dj with blocks := dj.blocks.set base (jpegWrapI16 (pdc * q0)) }
         let dj ← jpegAcLoop st ent esize qtbl base acTbl 128 1 dj

@@ -428,6 +428,12 @@ theorem jpegZeroedBlocks_blocksWrapped (dj : DJ) (base : Nat)
       exact hw i hi
     · rw [jpegZeroAt_range dj.blocks base 64 i (by omega) (by omega), jpegWrapI16_zero]
 
+private theorem dc_ok_of_guard {p : Prop} [Decidable p] {a b : DJ}
+    (h : (if p then Except.error (13 : Nat) else Except.ok a) = Except.ok b) : a = b := by
+  split at h
+  · contradiction
+  exact Except.ok.inj h
+
 theorem jpegDecodeDc_ok_props (st : JpegSt) (ent : List UInt8) (esize : Nat)
     (dj : DJ) (c base qtbl dcTbl : Nat) (dj' : DJ)
     (h : jpegDecodeDc st ent esize dj c base qtbl dcTbl = .ok dj') :
@@ -446,6 +452,7 @@ theorem jpegDecodeDc_ok_props (st : JpegSt) (ent : List UInt8) (esize : Nat)
     · simp only [hgt, ite_false] at h
       by_cases h0 : sym = 0
       · simp [h0] at h
+        apply dc_ok_of_guard at h
         subst dj'
         refine ⟨?_, ?_, ?_⟩
         · split_ifs <;> simp [List.length_set]
@@ -459,7 +466,7 @@ theorem jpegDecodeDc_ok_props (st : JpegSt) (ent : List UInt8) (esize : Nat)
         | some q =>
           rcases q with ⟨bval, br2⟩
           simp only [hG] at h
-          simp only [Except.ok.injEq] at h
+          apply dc_ok_of_guard at h
           subst dj'
           refine ⟨?_, ?_, ?_⟩
           · split_ifs <;> simp [List.length_set]
@@ -644,15 +651,15 @@ theorem jpegBlockBody_noSet36 (c : Nat) (hc : c = 0 ∨ c = 1 ∨ c = 2) :
     stmtNoSetAt 36 (jpegBlockBodyWith (dcStmtOfNat c)) := by
   rcases hc with h | h | h
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC0, dcStmtListC0, dcInnerStmtC0, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC1, dcStmtListC1, dcInnerStmtC1, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC2, dcStmtListC2, dcInnerStmtC2, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
 
@@ -660,15 +667,15 @@ theorem jpegBlockBody_noSet27 (c : Nat) (hc : c = 0 ∨ c = 1 ∨ c = 2) :
     stmtNoSetAt 27 (jpegBlockBodyWith (dcStmtOfNat c)) := by
   rcases hc with h | h | h
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC0, dcStmtListC0, dcInnerStmtC0, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC1, dcStmtListC1, dcInnerStmtC1, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
   · subst c
-    simp [stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
+    simp [dcRangeGate, stmtNoSetAt, jpegBlockBodyWith, niJpegDecodePrologueAux, dcStmtOfNat,
       niJpegDecodeDcStmtC2, dcStmtListC2, dcInnerStmtC2, jpegIdctCallStmt,
       Gen.ni_jpeg_decode_into_loop0, Gen.ni_jpeg_decode_into_loop1]
 

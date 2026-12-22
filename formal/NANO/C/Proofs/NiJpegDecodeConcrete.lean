@@ -3,12 +3,11 @@
 
   This module constructs the `JpegCtx` used by `NiJpegDecodeOuter`, runs the
   verified prologue to loop 8, and composes with `jpegDecodeLoop_spec` and the
-  concrete MCU callback (`hMcuRun`).  The only extra decode-side input
-  condition is `hDcSafe`: the spec-level no-i32-overflow predicate along the
-  successful `jpegDecodeGo` trajectory, which is needed because
-  `DcSignedRanges` is not preserved across arbitrary successful blocks.
+  concrete MCU callback (`hMcuRun`).
+  The checked predictor invariant supplies the signed arithmetic bounds.
 -/
 import Mathlib
+import NANO.C.Proofs.NiJpegPredictors
 import NANO.C.Gen
 import NANO.C.Semantics
 import NANO.C.Logic
@@ -347,8 +346,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
   · rw [hroF, hro]
 
 /-- Concrete decode top theorem: the per-MCU callback is discharged by
-    `jpegMcuRun_concrete`, leaving only the spec-level DC-safety precondition
-    `hDcSafe`. -/
+    `jpegMcuRun_concrete`. Predictor safety follows from the DC guard. -/
 theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hro : ro = false) (tmpblk outBlk : List UInt8) (outCap : Nat)
     (bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
@@ -371,10 +369,7 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hcap : ctx.st.width * ctx.st.channels * ctx.st.height ≤ outCap)
     (hcap64 : outCap < 18446744073709551616)
     (hrestart : ¬ (ctx.st.haveRestart = true ∧ ctx.st.restart ≠ 0))
-    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = .ok outBlk)
-    (hDcSafe : JpegGoDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
-      (ctx.size - ctx.st.scanOffset) ((jpegMcuList ctx.st).length + 1)
-      (jpegMcuList ctx.st) (jpegDecodeInitDJ ctx.st) (jpegInitOut ctx.st)) :
+    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = .ok outBlk) :
     ∃ s', ExS Gen.prog
       (jpegEntryState ctx.p.bd ctx.size ctx.p.infoPtr ctx.p.outPtr
         ctx.p.blockPtr ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr outCap m ro)
@@ -384,6 +379,6 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0
     hInfo hData hOutMem hBlkMem hDecMem hTmpMem hTmpLen hBrInit
     hval0 hsym0 hsaw0 hbdne hipne hopne hbpne hdpne htpne hbrpne
-    hsoLe hsoBytes hcap hcap64 hrestart hDec hDcSafe (jpegMcuRun_concrete ctx)
+    hsoLe hsoBytes hcap hcap64 hrestart hDec (jpeg_predictors_safe _ _ _) (jpegMcuRun_concrete ctx)
 
 end NANO.C.Proofs

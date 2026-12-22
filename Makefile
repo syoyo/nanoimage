@@ -39,6 +39,8 @@ all: test
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
+$(TEST_OBJ): tests/geometry_cases.inc
+
 $(TEST_BIN): $(OBJ) $(TEST_OBJ)
 	$(LINKER) $(OBJ) $(TEST_OBJ) -lm -lz -o $(TEST_BIN)
 

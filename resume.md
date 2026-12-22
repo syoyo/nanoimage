@@ -7,14 +7,17 @@ and how to resume.
 ## Latest handoff (2026-12-22)
 
 - **Baseline:** `make verify` is green (about 3.5 min): unit tests pass, cdiff
-  **8117 cases, 0 mismatches**, **86 audited theorems**, axioms within
+  **8128 cases, 0 mismatches**, **86 audited theorems**, axioms within
   `{propext, Classical.choice, Quot.sound}`.
 - **Committed in `6ace2a0`:** the GIF decode-error work (`ni_gif_decode_into_err_exs`,
   `ni_gif_load_decode_err_exs`, cdiff arms, docs). It is part of that green
   run.
-- **Approved plan, implementation not started:** fix two bugs, add a Safe C
-  build, make the library freestanding with a new API, then continue the Lean
-  work. No C or Lean source has been changed for it yet.
+- **Phase 0 complete** in `d7923ba`. Both xmake and Make unit tests passed.
+- Phase 1 adds both guards and eleven shared C and differential regressions.
+  Seven failed before the fixes. PNG dimension bounds follow from a successful
+  header parse. The standalone raw theorem now requires that parse result.
+  JPEG predictor safety follows by induction from the initial zero predictors.
+  See the hypothesis inventory in `formal/VERIFICATION.md`.
 
 **Read the manifest, not the prose.** What is proven is
 `formal/tools/top_theorems.txt`, mirrored by `#print axioms` lines in
@@ -40,25 +43,25 @@ Work in order, with `make verify` green at each commit.
 - [x] `xmake.lua`: add the missing gif, png and jpeg core sources.
 
 ### Phase 1: two bugs hidden by theorem preconditions
-Found by reading the code and checking the arithmetic; **not yet reproduced at
-run time**. This ships first because it is a memory-safety fix.
+Runtime probes confirmed wrapped PNG sizes and acceptance of out-of-range
+JPEG predictors. The JPEG tests stop short of triggering signed overflow. This ships first because it is a memory-safety fix.
 
-- [ ] **PNG size overflow** (`ni_png_header`): `output_size` and `raw_size` can
-  wrap `size_t`; codes 26/27 are defined but never returned. The spec computes
+- [x] **PNG size overflow** (`ni_png_header`): `output_size` and `raw_size` could
+  wrap `size_t`; codes 26/27 were defined but never returned. The spec computes
   in `Nat`, and the decode theorem assumes a buffer of the unwrapped size.
   Fix: reject dimensions above 2^31−1 (code 5), and require
   `7*(8*width+8) * height` to fit `size_t` via `ni_bmp_mul_fits` (else 27).
-- [ ] **JPEG DC predictor overflow** (`ni_jpeg_decode_into`): the accumulated
-  predictor times the quantizer can overflow `int`. Hidden by `JpegGoDcSafe`.
+- [x] **JPEG DC predictor overflow** (`ni_jpeg_decode_into`): the accumulated
+  predictor times the quantizer could overflow `int`. Hidden by `JpegGoDcSafe`.
   Fix: return 13 when the predictor leaves the int16 range, before multiplying.
-- [ ] Regression tests for both (C tests and `cdiff.py`), failing before the fix.
-- [ ] Mirror the gates in `NANO/Png.lean` and `NANO/Jpeg.lean`, regenerate
+- [x] Regression tests for both (C tests and `cdiff.py`), failing before the fix.
+- [x] Mirror the gates in `NANO/Png.lean` and `NANO/Jpeg.lean`, regenerate
   `Gen.lean`, repair `NiPngHeader{Geom,Top,Ok}.lean` and `NiJpegBlockDc*.lean`.
   `c2lean.py` hard-codes a 46-statement spine for `ni_png_header`
   (`PNG_HEADER_PHASES`); update it.
-- [ ] Drop the preconditions that become derivable: `hwsafe`, `hhsafe`,
+- [x] Drop the preconditions that become derivable: `hwsafe`, `hhsafe`,
   `hwidthSafe`, `hheightSafe`, `JpegGoDcSafe`.
-- [ ] Audit every remaining top-theorem hypothesis in `VERIFICATION.md` as
+- [x] Audit every remaining top-theorem hypothesis in `VERIFICATION.md` as
   derived, guaranteed by the caller, or a gap.
 
 ### Phase 2: Safe C (`safecc`)
@@ -194,7 +197,7 @@ After editing a core C function: `python3 formal/tools/c2lean.py`, then
 cd ~/work/nanoimage
 make test
 make lean-check                                   # lake build + c2lean --check
-make lean-diff                                    # cdiff 8117/0
+make lean-diff                                    # cdiff 8128/0
 make lean-audit                                   # Audit.lean + gate.py
 make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan

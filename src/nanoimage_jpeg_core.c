@@ -796,6 +796,11 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
             }
           }
           pdc = (c == 0u) ? pd0 : ((c == 1u) ? pd1 : pd2);
+          /* The next DC delta is at most 2047 in magnitude. Keeping each
+           * predictor in range also bounds the product with an 8-bit quantizer. */
+          if ((pdc < -32768) || (pdc > 32767)) {
+            return NI_JPEG_ERR_DC_CATEGORY;
+          }
           block[base] = (int16_t)(pdc * (int)info->quant[qtbl][0]);
           k = 1u;
           while (k < 64u) {

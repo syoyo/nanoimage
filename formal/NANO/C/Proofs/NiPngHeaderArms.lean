@@ -49,7 +49,7 @@ theorem png_ihdr_arm_ret5 {s : State} {bd off : Nat} {d : List UInt8}
     (ho : off + 21 ≤ d.length)
     (l0 : s.locals 0 = some (.ptr bd 0))
     (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
-    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0) :
+    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647) :
     ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 5))) s' ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
   unfold pngIhdrArm
@@ -75,17 +75,11 @@ theorem png_ihdr_arm_ret5 {s : State} {bd off : Nat} {d : List UInt8}
   have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
   have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
   have hgate : EvE Gen.prog t4
-      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal true) := by
+      pngDimsExpr (boolVal true) := by
     have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
-    rcases hbad with hb | hb
-    · have hb' : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = true := by simp [hb]
-      rw [hb'] at h; exact h
-    · have hb' : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = true := by simp [hb]
-      rw [hb'] at h; exact h
+    simpa only [show decide (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647) = true from decide_eq_true hbad] using h
   have hret : ExS Gen.prog t4
-      (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+      (.ite pngDimsExpr
         (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip)
       (.ret (some (.int ⟨32, true⟩ 5))) t4 :=
     ExS.ite hgate (truthy_boolVal true) (ExS.ret (EvE.const _))
@@ -100,7 +94,7 @@ theorem png_ihdr_arm_ret6 {s : State} {bd off : Nat} {d : List UInt8}
     (ho : off + 21 ≤ d.length)
     (l0 : s.locals 0 = some (.ptr bd 0))
     (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
-    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hdim : ¬ (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647))
     (hbad : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0) :
     ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 6))) s' ∧
       s'.mem = s.mem ∧ s'.ro = s.ro := by
@@ -127,13 +121,10 @@ theorem png_ihdr_arm_ret6 {s : State} {bd off : Nat} {d : List UInt8}
   have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
   have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
   have hdims : EvE Gen.prog t4
-      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal false) := by
+      pngDimsExpr (boolVal false) := by
     have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
-    have hbf : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = false := by simp [hdimW, hdimH]
-    rw [hbf] at h; exact h
-  have hg5 : ExS Gen.prog t4 (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+    simpa only [show decide (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647) = false from decide_eq_false hdim] using h
+  have hg5 : ExS Gen.prog t4 (.ite pngDimsExpr
         (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) .normal t4 :=
     ExS.ite hdims (truthy_boolVal false) ExS.skip
   -- gate 6
@@ -177,7 +168,7 @@ theorem png_ihdr_arm_ret7 {s : State} {bd off : Nat} {d : List UInt8}
     (ho : off + 21 ≤ d.length)
     (l0 : s.locals 0 = some (.ptr bd 0))
     (l3 : s.locals 3 = some (.int ⟨64, false⟩ off))
-    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hdim : ¬ (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647))
     (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
     (hbad : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1) :
     ∃ s', ExS Gen.prog s pngIhdrArm (.ret (some (.int ⟨32, true⟩ 7))) s' ∧
@@ -205,13 +196,10 @@ theorem png_ihdr_arm_ret7 {s : State} {bd off : Nat} {d : List UInt8}
   have h10lt : rd32be d (off + 8) < 4294967296 := by have := rd32be_lt d (off + 8); omega
   have h11lt : rd32be d (off + 12) < 4294967296 := by have := rd32be_lt d (off + 12); omega
   have hdims : EvE Gen.prog t4
-      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (boolVal false) := by
+      pngDimsExpr (boolVal false) := by
     have h := png_ihdr_dims_gate hw10 hw11 h10lt h11lt
-    have hbf : (rd32be d (off + 8) = 0 || rd32be d (off + 12) = 0) = false := by simp [hdimW, hdimH]
-    rw [hbf] at h; exact h
-  have hg5 : ExS Gen.prog t4 (.ite (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-        (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
+    simpa only [show decide (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647) = false from decide_eq_false hdim] using h
+  have hg5 : ExS Gen.prog t4 (.ite pngDimsExpr
         (.ret (some (.const (.int ⟨32, true⟩ 5)))) .skip) .normal t4 :=
     ExS.ite hdims (truthy_boolVal false) ExS.skip
   have hm4 : t4.mem bd = some d := by simpa [t4, t3, t2, t1] using hm
@@ -866,7 +854,7 @@ theorem pngBody_ihdr_ret5 {s : State} {bd off size : Nat} {d : List UInt8} {st :
     (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
     (hk : (d.drop (off + 4)).take 4 = cIHDR)
     (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
-    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0)
+    (hbad : rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647)
     (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
     (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
     (hdlen : off + 8 + rd32be d off + 4 ≤ d.length) :
@@ -911,7 +899,7 @@ theorem pngBody_ihdr_ret6 {s : State} {bd off size : Nat} {d : List UInt8} {st :
     (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
     (hk : (d.drop (off + 4)).take 4 = cIHDR)
     (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
-    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hdim : ¬ (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647))
     (hbad : byteAt d (off + 18) ≠ 0 ∨ byteAt d (off + 19) ≠ 0)
     (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
     (hcrcok : ¬ ((pngCrc32 ((d.drop (off + 4)).take (rd32be d off + 4)) != rd32be d (off + 8 + rd32be d off)) = true))
@@ -929,7 +917,7 @@ theorem pngBody_ihdr_ret6 {s : State} {bd off size : Nat} {d : List UInt8} {st :
       .normal s2 :=
     png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4_2 l28_2 (by have := rd32be_lt d off; omega) hclen13
   obtain ⟨s6, harm, hmem6, hro6⟩ := png_ihdr_arm_ret6 hmem2 hlen ho21 (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
-      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdimW hdimH hbad
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdim hbad
   have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 6))) s6 := by
     rw [pngBDispatch_eq]
     have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
@@ -957,7 +945,7 @@ theorem pngBody_ihdr_ret7 {s : State} {bd off size : Nat} {d : List UInt8} {st :
     (match_ : PngLocalsMatch off st s) (hro : s.ro = false)
     (hk : (d.drop (off + 4)).take 4 = cIHDR)
     (hsaw : st.sawIhdr = false) (hclen13 : rd32be d off = 13)
-    (hdimW : rd32be d (off + 8) ≠ 0) (hdimH : rd32be d (off + 12) ≠ 0)
+    (hdim : ¬ (rd32be d (off + 8) = 0 ∨ rd32be d (off + 12) = 0 ∨ rd32be d (off + 8) > 2147483647 ∨ rd32be d (off + 12) > 2147483647))
     (hmeth : byteAt d (off + 18) = 0 ∧ byteAt d (off + 19) = 0)
     (hbad : byteAt d (off + 20) ≠ 0 ∧ byteAt d (off + 20) ≠ 1)
     (hnt : ¬ (size < off + (8 + rd32be d off + 4)))
@@ -976,7 +964,7 @@ theorem pngBody_ihdr_ret7 {s : State} {bd off size : Nat} {d : List UInt8} {st :
       .normal s2 :=
     png_ihdr_gate4_exS (saw := 0) (Or.inl rfl) rfl l4_2 l28_2 (by have := rd32be_lt d off; omega) hclen13
   obtain ⟨s7, harm, hmem7, hro7⟩ := png_ihdr_arm_ret7 hmem2 hlen ho21 (by rw [hfr2 0 (by omega) (by omega)]; exact l0)
-      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdimW hdimH hmeth hbad
+      (by rw [hfr2 3 (by omega) (by omega)]; exact match_.loff) hdim hmeth hbad
   have hdisp : ExS Gen.prog s2 pngBDispatch (.ret (some (.int ⟨32, true⟩ 7))) s7 := by
     rw [pngBDispatch_eq]
     have hkI : EvE Gen.prog s2 (pngKindTest 73 72 68 82) (boolVal true) :=
