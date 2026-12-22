@@ -13,63 +13,61 @@ option("custom_png_codec")
     set_description("Enable optional fpnge/fpng custom PNG codec bridge")
 
 local core_sources = {
-    "src/nanoimage_alloc.c",
-    "src/nanoimage_write.c",
-    "src/nanoimage_simd.c",
+    "hosted/nanoimage_alloc.c",
+    "hosted/nanoimage_write.c",
+    "hosted/nanoimage_simd.c",
     "src/nanoimage_core.c",
     "src/nanoimage_bmp_core.c",
     "src/nanoimage_tga_core.c",
     "src/nanoimage_gif_core.c",
     "src/nanoimage_png_core.c",
     "src/nanoimage_jpeg_core.c",
-    "src/nanoimage_zlib.c",
-    "src/nanoimage_png.c",
-    "src/nanoimage_png_write.c",
-    "src/nanoimage_jpeg.c",
-    "src/nanoimage_jpeg_write.c",
-    "src/nanoimage_bmp.c",
-    "src/nanoimage_bmp_write.c",
-    "src/nanoimage_tga.c",
-    "src/nanoimage_tga_write.c",
-    "src/nanoimage_gif.c",
-    "src/nanoimage_gif_write.c"
+    "hosted/nanoimage_zlib.c",
+    "hosted/nanoimage_png.c",
+    "hosted/nanoimage_png_write.c",
+    "hosted/nanoimage_jpeg.c",
+    "hosted/nanoimage_jpeg_write.c",
+    "hosted/nanoimage_bmp.c",
+    "hosted/nanoimage_bmp_write.c",
+    "hosted/nanoimage_tga.c",
+    "hosted/nanoimage_tga_write.c",
+    "hosted/nanoimage_gif.c",
+    "hosted/nanoimage_gif_write.c"
 }
 
 local function add_core_sources()
+    add_includedirs("include", "src", "hosted")
     add_files(core_sources)
     if has_config("simd") or has_config("custom_png_codec") then
         add_defines("NANOIMAGE_ENABLE_SIMD")
-        add_files("src/nanoimage_simd_sse2.c", {cxflags = "-msse2"})
-        add_files("src/nanoimage_simd_sse41.c", {cxflags = "-msse4.1"})
-        add_files("src/nanoimage_simd_avx.c", {cxflags = "-mavx"})
-        add_files("src/nanoimage_simd_avx2.c", {cxflags = "-mavx2"})
+        add_files("hosted/nanoimage_simd_sse2.c", {cxflags = "-msse2"})
+        add_files("hosted/nanoimage_simd_sse41.c", {cxflags = "-msse4.1"})
+        add_files("hosted/nanoimage_simd_avx.c", {cxflags = "-mavx"})
+        add_files("hosted/nanoimage_simd_avx2.c", {cxflags = "-mavx2"})
     end
     if has_config("custom_png_codec") then
         add_defines("NANOIMAGE_ENABLE_CUSTOM_PNG_CODEC")
-        add_files("src/nanoimage_fpnge_bridge.cc",
+        add_files("hosted/nanoimage_fpnge_bridge.cc",
                   {cxxflags = {"-msse4.1", "-mpclmul", "-fno-strict-aliasing"}})
-        add_files("src/nanoimage_fpng_bridge.cc",
+        add_files("hosted/nanoimage_fpng_bridge.cc",
                   {cxxflags = {"-msse4.1", "-mpclmul", "-fno-strict-aliasing"}})
     end
 end
 
 target("nanoimage_example")
     set_kind("binary")
-    add_includedirs("include")
     add_files("examples/load_image.c")
     add_core_sources()
     add_links("m", "z")
 
 target("nanoimage_test")
     set_kind("binary")
-    add_includedirs("include")
     add_files("tests/test_nanoimage.c")
     add_core_sources()
     add_links("m", "z")
 
 target("nanoimage_png_benchmark")
     set_kind("binary")
-    add_includedirs("include")
     add_files("benchmarks/png_benchmark.c")
     add_core_sources()
     add_links("m", "z")
@@ -77,7 +75,6 @@ target("nanoimage_png_benchmark")
 target("nanoimage_fuzz")
     set_kind("binary")
     set_toolchains("clang")
-    add_includedirs("include")
     add_files("tests/fuzz/fuzz_nanoimage.c")
     add_core_sources()
     add_links("m", "z")
@@ -87,7 +84,6 @@ target("nanoimage_fuzz")
 target("nanoimage_writer_fuzz")
     set_kind("binary")
     set_toolchains("clang")
-    add_includedirs("include")
     add_files("tests/fuzz/fuzz_nanoimage_writer.c")
     add_core_sources()
     add_links("m", "z")
