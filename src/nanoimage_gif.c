@@ -148,7 +148,7 @@ int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
   }
 
   code = ni_gif_decode_into(bytes, compressed, compressed_size, &info, pixels,
-                            info.output_size, dict_prefix, dict_suffix, stack);
+                            info.output_size, dict_prefix, dict_suffix, stack, size);
   ni_stbi_free(compressed);
   if (code != NI_GIF_OK) {
     ni_stbi_free(pixels);

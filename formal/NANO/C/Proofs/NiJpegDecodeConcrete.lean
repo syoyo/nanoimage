@@ -105,7 +105,7 @@ theorem jpegDecodeInto_ok_guards (st : JpegSt) (size : Nat) (d : List UInt8)
     DC-safety predicate, and the concrete per-MCU callback. -/
 theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hro : ro = false) (tmpblk outBlk : List UInt8) (outCap : Nat)
-    (bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
+    (esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
     (hInfo : m ctx.p.infoPtr = some ctx.infoBlk)
     (hData : m ctx.p.bd = some ctx.data)
     (hOutMem : m ctx.p.outPtr = some (jpegInitOut ctx.st))
@@ -114,7 +114,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hDecMem : m ctx.p.declkPtr = some (jpegDecodeInitDJ ctx.st).dec)
     (hTmpMem : m ctx.p.tmpPtr = some tmpblk) (hTmpLen : tmpblk.length = 512)
     (hBrInit : m ctx.p.brPtr = some
-      (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
+      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
     (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256) (hsaw0 : saw0 < 4294967296)
     (hbdne : ctx.p.bd ≠ 0) (hipne : ctx.p.infoPtr ≠ 0)
     (hopne : ctx.p.outPtr ≠ 0) (hbpne : ctx.p.blockPtr ≠ 0)
@@ -147,13 +147,13 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
   have hhpos : 0 < st.height := ctx.hLayout.height_pos
   let brTail : List UInt8 := encodeLE 4 val0 ++ encodeLE 1 sym0 ++ ctx.data
   have hbrPrologue : m p.brPtr = some
-      (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 brTail) := by
+      (jbrBlock ctx.p.bd esize0 bp0 bb0 bc0 saw0 brTail) := by
     simpa [brTail, jbrBlockVO, jbrBlockO, jbrBlock] using hBrInit
   have hInfoLen : 3323 ≤ ctx.infoBlk.length := by
     have := ctx.hInfoM.hlen; omega
   have hPrologue0 := ni_jpeg_decode_into_prologue_nobx_left_exs_gen m ro hro
     p.bd ctx.size p.infoPtr p.outPtr p.blockPtr p.declkPtr p.tmpPtr p.brPtr
-    outCap st ctx.infoBlk ctx.data brTail bd0 esize0 bp0 bb0 bc0 saw0
+    outCap st ctx.infoBlk ctx.data brTail esize0 bp0 bb0 bc0 saw0
     hbdne hipne hopne hbpne hdpne htpne hbrpne hInfo hInfoLen
     ctx.hInfoM.scanOffsetSlice (ctx.hInfoM.widthSlice (Nat.ne_of_gt hwpos))
     (ctx.hInfoM.heightSlice (Nat.ne_of_gt hhpos))
@@ -349,7 +349,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     `jpegMcuRun_concrete`. Predictor safety follows from the DC guard. -/
 theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hro : ro = false) (tmpblk outBlk : List UInt8) (outCap : Nat)
-    (bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
+    (esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
     (hInfo : m ctx.p.infoPtr = some ctx.infoBlk)
     (hData : m ctx.p.bd = some ctx.data)
     (hOutMem : m ctx.p.outPtr = some (jpegInitOut ctx.st))
@@ -358,7 +358,7 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hDecMem : m ctx.p.declkPtr = some (jpegDecodeInitDJ ctx.st).dec)
     (hTmpMem : m ctx.p.tmpPtr = some tmpblk) (hTmpLen : tmpblk.length = 512)
     (hBrInit : m ctx.p.brPtr = some
-      (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
+      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
     (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256) (hsaw0 : saw0 < 4294967296)
     (hbdne : ctx.p.bd ≠ 0) (hipne : ctx.p.infoPtr ≠ 0)
     (hopne : ctx.p.outPtr ≠ 0) (hbpne : ctx.p.blockPtr ≠ 0)
@@ -376,7 +376,7 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
       Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
       s'.mem ctx.p.outPtr = some outBlk ∧ s'.ro = ro :=
   ni_jpeg_decode_into_exs_of_ctx ctx m ro hro tmpblk outBlk outCap
-    bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0
+    esize0 bp0 bb0 bc0 saw0 val0 sym0
     hInfo hData hOutMem hBlkMem hDecMem hTmpMem hTmpLen hBrInit
     hval0 hsym0 hsaw0 hbdne hipne hopne hbpne hdpne htpne hbrpne
     hsoLe hsoBytes hcap hcap64 hrestart hDec (jpeg_predictors_safe _ _ _) (jpegMcuRun_concrete ctx)

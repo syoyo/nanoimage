@@ -73,6 +73,12 @@ for scope and status. Run `make lean-check` and `make lean-diff`.
 make test
 ```
 
+With Safe C 0.5.25 installed, run `make safe-check` for syntax and ownership
+checks and `make test-safe` to run unit tests with instrumented decoder cores.
+Set `SAFECC=/path/to/safecc` to select the compiler. The checked sources are
+listed in `src/safe_c_checked.txt`. Hosted code and the test harness use the
+ordinary C compiler.
+
 ## xmake
 
 Build all targets (example + unit test + fuzzer):

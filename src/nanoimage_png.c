@@ -178,7 +178,7 @@ int ni_load_png_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
   spans = NULL;
 
   code = ni_png_decode_raw_into(bytes, raw, info.raw_size, &info, pixels,
-                                info.output_size);
+                                info.output_size, size);
   ni_stbi_free(raw);
   if (code != NI_PNG_OK) {
     ni_stbi_free(pixels);

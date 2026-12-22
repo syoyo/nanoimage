@@ -238,7 +238,7 @@ int main(void) {
                     if ((pixels == NULL) || (dp == NULL) || (ds == NULL) || (stk == NULL)) {
                         printf("OOM\n");
                     } else {
-                        code = ni_gif_decode_into(d, data, total, &info, pixels, info.output_size, dp, ds, stk);
+                        code = ni_gif_decode_into(d, data, total, &info, pixels, info.output_size, dp, ds, stk, len);
                         if (code == 0) {
                             size_t i;
                             printf("0 ");
@@ -303,7 +303,7 @@ int main(void) {
                     if ((pixels == NULL) || (dp == NULL) || (ds == NULL) || (stk == NULL)) {
                         printf("OOM\n");
                     } else {
-                        code = ni_gif_decode_into(d, data, total, &info, pixels, (size_t)capArg, dp, ds, stk);
+                        code = ni_gif_decode_into(d, data, total, &info, pixels, (size_t)capArg, dp, ds, stk, len);
                         if (code == 0) {
                             size_t i;
                             printf("0 ");
@@ -334,7 +334,7 @@ int main(void) {
             } else {
                 size_t stride = (size_t)info->width * (size_t)info->channels;
                 size_t need = stride * (size_t)info->height;
-                size_t nblk = (size_t)info->nscan * 4u * 64u;
+                size_t nblk = 768;
                 uint8_t *out = (uint8_t *)malloc(4096);
                 int16_t *block = (int16_t *)malloc(nblk * sizeof(int16_t));
                 uint8_t *dec = (uint8_t *)malloc(nblk);
@@ -342,6 +342,8 @@ int main(void) {
                 ni_jpeg_bit_reader *br = (ni_jpeg_bit_reader *)malloc(sizeof(*br));
                 size_t i;
                 memset(out, 0, 4096);
+                br->data = d;
+                br->size = len;
                 code = ni_jpeg_decode_into(d, len, info, out, 4096, block, dec, tmp, br);
                 if (code != NI_JPEG_OK) {
                     printf("%d\n", code);
@@ -411,7 +413,7 @@ int main(void) {
             {
                 uint8_t *out = (uint8_t *)malloc(info.output_size ? info.output_size : 1);
                 memset(out, 0, info.output_size);
-                code = ni_png_decode_raw_into(dummy, raw, rawlen, &info, out, info.output_size);
+                code = ni_png_decode_raw_into(dummy, raw, rawlen, &info, out, info.output_size, sizeof(dummy));
                 if (code == 0) {
                     size_t i;
                     printf("0 ");

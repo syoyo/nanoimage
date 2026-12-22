@@ -1,0 +1,6 @@
+src/nanoimage_bmp_core.c
+src/nanoimage_core.c
+src/nanoimage_gif_core.c
+src/nanoimage_jpeg_core.c
+src/nanoimage_png_core.c
+src/nanoimage_tga_core.c

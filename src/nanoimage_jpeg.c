@@ -73,6 +73,8 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
+  br.data = bytes;
+  br.size = size;
   code = ni_jpeg_decode_into(bytes, size, &info, pixels, out_cap, block, decoded,
                              idct_tmp, &br);
   if (code != NI_JPEG_OK) {

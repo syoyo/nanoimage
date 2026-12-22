@@ -39,6 +39,7 @@ all: test
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
+$(OBJ) $(TEST_OBJ): src/nanoimage_core.h include/nanoimage_safe.h
 $(TEST_OBJ): tests/geometry_cases.inc
 
 $(TEST_BIN): $(OBJ) $(TEST_OBJ)
@@ -107,4 +108,20 @@ pngsuite: $(EXAMPLE_BIN)
 	if [ $$fail -ne 0 ] || [ $$xpass -ne 0 ]; then exit 1; fi
 
 clean:
-	rm -f $(TEST_BIN) $(BENCH_BIN) $(OBJ) $(TEST_OBJ) $(BENCH_OBJ) $(SIMD_SRC:.c=.o) $(CUSTOM_CODEC_SRC:.cc=.o)
+	rm -f $(SAFE_OBJ) build/safe/test_nanoimage $(TEST_BIN) $(BENCH_BIN) $(OBJ) $(TEST_OBJ) $(BENCH_OBJ) $(SIMD_SRC:.c=.o) $(CUSTOM_CODEC_SRC:.cc=.o)
+
+SAFECC ?= $(or $(shell command -v safecc),/home/linuxbrew/.linuxbrew/bin/safecc)
+SAFE_SRC := $(shell cat src/safe_c_checked.txt)
+SAFE_OBJ := $(patsubst src/%.c,build/safe/%.o,$(SAFE_SRC))
+
+.PHONY: safe-check test-safe
+safe-check:
+	$(SAFECC) -std=c11 $(CPPFLAGS) -fsyntax-only -ferror-limit=0 $(SAFE_SRC)
+
+build/safe/%.o: src/%.c src/nanoimage_core.h include/nanoimage_safe.h
+	mkdir -p build/safe
+	$(SAFECC) -std=c11 -O2 $(CPPFLAGS) -c $< -o $@
+
+test-safe: $(SAFE_OBJ) $(filter-out $(SAFE_SRC:.c=.o),$(OBJ)) $(TEST_OBJ)
+	$(LINKER) $^ -lm -lz -o build/safe/test_nanoimage
+	./build/safe/test_nanoimage

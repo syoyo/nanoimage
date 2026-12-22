@@ -4379,7 +4379,7 @@ private theorem gif_bin_u64_ne (n k : Nat) :
 /-- Full success refinement for `ni_gif_decode_into` (fid 28): the prologue
     establishes the loop invariant, loop 4 matches `NANO.gifLzw`, and the
     epilogue checks the output length and returns 0. -/
-private theorem gifDecode_early_exs
+private theorem gifDecode_early_exs (bytesSize : Nat)
     (m : Mem) (h : GifInfo) (d data pblk sblk stkblk : List UInt8)
     (db dataB infoBd outp dpp dsp stp outCap : Nat) (ro : Bool)
     (hmD : m db = some d)
@@ -4393,25 +4393,25 @@ private theorem gifDecode_early_exs
     (hro : ro = false) :
     ((h.minCodeSize < 2 ∨ 8 < h.minCodeSize) →
       ∃ sFin, ExS Gen.prog
-        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
           ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
             .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-            .ptr stp 0] : List Val), m, ro⟩
+            .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
         Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ 18))) sFin) ∧
     (¬ (h.minCodeSize < 2 ∨ 8 < h.minCodeSize) → outCap < h.outputSize →
       ∃ sFin, ExS Gen.prog
-        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
           ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
             .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-            .ptr stp 0] : List Val), m, ro⟩
+            .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
         Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ 21))) sFin) := by
   obtain ⟨hout64, hcoloff64, hcolent64, _hdataoff64, hwidth, hheight, hmcs256,
     htrans, hhas256, hinter256⟩ := hbounds
   let s0 : State :=
-    ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
       ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
         .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-        .ptr stp 0] : List Val), m, ro⟩
+        .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
   have h0_0 : s0.locals 0 = some (.ptr db 0) := rfl
   have h1_0 : s0.locals 1 = some (.ptr dataB 0) := rfl
   have h2_0 : s0.locals 2 = some (.int ⟨64, false⟩ data.length) := rfl
@@ -4705,7 +4705,7 @@ private theorem gifDecode_early_exs
     rw [stmtPrefix_stmtTail] at hBody
     exact ⟨s9, hBody⟩
 
-private theorem gifDecode_prologue_exs
+private theorem gifDecode_prologue_exs (bytesSize : Nat)
     (m : Mem) (h : GifInfo) (d data pblk sblk stkblk : List UInt8)
     (db dataB infoBd outp dpp dsp stp outCap : Nat) (ro : Bool)
     (hmD : m db = some d)
@@ -4741,10 +4741,10 @@ private theorem gifDecode_prologue_exs
       ∀ (k : Stmt) (r : Outcome) (sFin : State),
         ExS Gen.prog s21 k r sFin →
         ExS Gen.prog
-          ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+          ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
             ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
               .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-              .ptr stp 0] : List Val), m, ro⟩
+              .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
           (gifDecodePrefix k) r sFin := by
   obtain ⟨hout64, hcoloff64, hcolent64, _hdataoff64, hwidth, hheight, hmcs256,
     htrans, hhas256, hinter256⟩ := hbounds
@@ -4759,10 +4759,10 @@ private theorem gifDecode_prologue_exs
       haveOld := false, out := [] }
   -- prologue
   let s0 : State :=
-    ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+    ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
       ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
         .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-        .ptr stp 0] : List Val), m, ro⟩
+        .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
   have h0_0 : s0.locals 0 = some (.ptr db 0) := rfl
   have h1_0 : s0.locals 1 = some (.ptr dataB 0) := rfl
   have h2_0 : s0.locals 2 = some (.int ⟨64, false⟩ data.length) := rfl
@@ -5374,7 +5374,7 @@ private theorem gifDecode_prologue_exs
     exact hk
   exact ⟨s21, by simpa [cle, endc, stInit] using hInvP, hChain⟩
 
-theorem ni_gif_decode_into_exs
+theorem ni_gif_decode_into_exs (bytesSize : Nat)
     (m : Mem) (h : GifInfo) (d data pblk sblk stkblk px : List UInt8)
     (db dataB infoBd outp dpp dsp stp outCap : Nat) (ro : Bool)
     (hmD : m db = some d)
@@ -5399,10 +5399,10 @@ theorem ni_gif_decode_into_exs
     (hro : ro = false)
     (hdec : gifDecodeInto d h data outCap = .ok px) :
     ∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
         ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
           .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-          .ptr stp 0] : List Val), m, ro⟩
+          .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
       s'.mem outp = some px ∧ s'.ro = false ∧
       (∀ j, j ≠ db → j ≠ dataB → j ≠ outp → j ≠ dpp → j ≠ dsp → j ≠ stp →
@@ -5452,10 +5452,10 @@ theorem ni_gif_decode_into_exs
         exact hh
       -- prologue
       let s0 : State :=
-        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+        ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
           ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
             .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-            .ptr stp 0] : List Val), m, ro⟩
+            .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       have h0_0 : s0.locals 0 = some (.ptr db 0) := rfl
       have h1_0 : s0.locals 1 = some (.ptr dataB 0) := rfl
       have h2_0 : s0.locals 2 = some (.int ⟨64, false⟩ data.length) := rfl
@@ -6121,7 +6121,7 @@ theorem ni_gif_decode_into_exs
     With valid minimum code size and sufficient output capacity, a spec
     `gifLzwLoop` error is matched by the C loop returning the same code, or
     (when the C pixel emitter rejects a palette index first) code 14. -/
-theorem ni_gif_decode_into_lzw_err_exs
+theorem ni_gif_decode_into_lzw_err_exs (bytesSize : Nat)
     (m : Mem) (h : GifInfo) (d data pblk sblk stkblk : List UInt8)
     (db dataB infoBd outp dpp dsp stp outCap : Nat) (ro : Bool)
     (hmD : m db = some d)
@@ -6148,16 +6148,16 @@ theorem ni_gif_decode_into_lzw_err_exs
     (hcap : h.outputSize ≤ outCap)
     (e : Nat) (hdec : gifDecodeInto d h data outCap = .error e) :
     (∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
         ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
           .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-          .ptr stp 0] : List Val), m, ro⟩
+          .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ e))) s') ∨
     (∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
         ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
           .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-          .ptr stp 0] : List Val), m, ro⟩
+          .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ 14))) s') := by
   have hbounds' := hbounds
   obtain ⟨hout64, hcoloff64, hcolent64, _hdataoff64, hwidth, hheight, hmcs256,
@@ -6176,7 +6176,7 @@ theorem ni_gif_decode_into_lzw_err_exs
       oldCode := 0, firstChar := 0, nextCode := 2 ^ h.minCodeSize + 2,
       haveOld := false, out := [] }
   obtain ⟨s21, hInvP, hChain⟩ :=
-    gifDecode_prologue_exs m h d data pblk sblk stkblk db dataB infoBd outp
+    gifDecode_prologue_exs bytesSize m h d data pblk sblk stkblk db dataB infoBd outp
       dpp dsp stp outCap ro hmD hmData hmInfo hmOut hmP hmS hmStk hpm0 hsm0
       hstk0 hne hbounds' hw houtSize hinter hhas hcol64 hcolpal hdataSafe hro
       hmcs2 hmcs8 hcap
@@ -6215,10 +6215,10 @@ theorem ni_gif_decode_into_lzw_err_exs
             (.ret (some (.int ⟨32, true⟩ 14))) sFin
           exact ExS.seq_ret hLoop
         have hBody : ExS Gen.prog
-            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
               ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
                 .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-                .ptr stp 0] : List Val), m, ro⟩
+                .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
             Gen.ni_gif_decode_into.body
             (.ret (some (.int ⟨32, true⟩ 14))) sFin := by
           rw [← gifDecode_body_eq]
@@ -6278,10 +6278,10 @@ theorem ni_gif_decode_into_lzw_err_exs
             (.ret (some (.int ⟨32, true⟩ 13))) sFin
           exact ExS.seq hLoop hEpi13
         have hBody : ExS Gen.prog
-            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
               ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
                 .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-                .ptr stp 0] : List Val), m, ro⟩
+                .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
             Gen.ni_gif_decode_into.body
             (.ret (some (.int ⟨32, true⟩ e'))) sFin := by
           rw [← gifDecode_body_eq]
@@ -6300,10 +6300,10 @@ theorem ni_gif_decode_into_lzw_err_exs
             (.ret (some (.int ⟨32, true⟩ e'))) sFin
           exact ExS.seq_ret hLoop
         have hBody : ExS Gen.prog
-            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
               ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
                 .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-                .ptr stp 0] : List Val), m, ro⟩
+                .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
             Gen.ni_gif_decode_into.body
             (.ret (some (.int ⟨32, true⟩ e'))) sFin := by
           rw [← gifDecode_body_eq]
@@ -6320,10 +6320,10 @@ theorem ni_gif_decode_into_lzw_err_exs
             (.ret (some (.int ⟨32, true⟩ 14))) sFin
           exact ExS.seq_ret hLoop
         have hBody : ExS Gen.prog
-            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+            ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
               ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
                 .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-                .ptr stp 0] : List Val), m, ro⟩
+                .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
             Gen.ni_gif_decode_into.body
             (.ret (some (.int ⟨32, true⟩ 14))) sFin := by
           rw [← gifDecode_body_eq]
@@ -6332,7 +6332,7 @@ theorem ni_gif_decode_into_lzw_err_exs
 /-- Error refinement for `ni_gif_decode_into`: every spec error is matched by
     the C body returning that code, or (when the pixel emitter rejects a palette
     index first) code 14. -/
-theorem ni_gif_decode_into_err_exs
+theorem ni_gif_decode_into_err_exs (bytesSize : Nat)
     (m : Mem) (h : GifInfo) (d data pblk sblk stkblk : List UInt8)
     (db dataB infoBd outp dpp dsp stp outCap : Nat) (ro : Bool)
     (hmD : m db = some d)
@@ -6357,19 +6357,19 @@ theorem ni_gif_decode_into_err_exs
     (hro : ro = false)
     (e : Nat) (hdec : gifDecodeInto d h data outCap = .error e) :
     (∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
         ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
           .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-          .ptr stp 0] : List Val), m, ro⟩
+          .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ e))) s') ∨
     (∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8]
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 41]
         ([.ptr db 0, .ptr dataB 0, .int ⟨64, false⟩ data.length, .ptr infoBd 0,
           .ptr outp 0, .int ⟨64, false⟩ outCap, .ptr dpp 0, .ptr dsp 0,
-          .ptr stp 0] : List Val), m, ro⟩
+          .ptr stp 0, .int ⟨64, false⟩ bytesSize] : List Val), m, ro⟩
       Gen.ni_gif_decode_into.body (.ret (some (.int ⟨32, true⟩ 14))) s') := by
   by_cases hmcsBad : h.minCodeSize < 2 ∨ 8 < h.minCodeSize
-  · obtain ⟨sFin, hBody⟩ := (gifDecode_early_exs m h d data pblk sblk stkblk db
+  · obtain ⟨sFin, hBody⟩ := (gifDecode_early_exs bytesSize m h d data pblk sblk stkblk db
       dataB infoBd outp dpp dsp stp outCap ro hmD hmData hmInfo hmOut hmP hmS
       hmStk hbounds hro).1 hmcsBad
     have he : e = 18 := by
@@ -6380,7 +6380,7 @@ theorem ni_gif_decode_into_err_exs
   · have hmcs2 : 2 ≤ h.minCodeSize := by omega
     have hmcs8 : h.minCodeSize ≤ 8 := by omega
     by_cases hcapShort : outCap < h.outputSize
-    · obtain ⟨sFin, hBody⟩ := (gifDecode_early_exs m h d data pblk sblk stkblk db
+    · obtain ⟨sFin, hBody⟩ := (gifDecode_early_exs bytesSize m h d data pblk sblk stkblk db
         dataB infoBd outp dpp dsp stp outCap ro hmD hmData hmInfo hmOut hmP hmS
         hmStk hbounds hro).2 hmcsBad hcapShort
       have he : e = 21 := by
@@ -6389,7 +6389,7 @@ theorem ni_gif_decode_into_err_exs
         exact hh.symm
       exact Or.inl ⟨sFin, by simpa [he] using hBody⟩
     · have hcap : h.outputSize ≤ outCap := by omega
-      exact ni_gif_decode_into_lzw_err_exs m h d data pblk sblk stkblk db dataB
+      exact ni_gif_decode_into_lzw_err_exs bytesSize m h d data pblk sblk stkblk db dataB
         infoBd outp dpp dsp stp outCap ro hmD hmData hmInfo hmOut hmP hmS hmStk
         hpm0 hsm0 hstk0 hne hbounds hw houtSize hinter hhas hcol64 hcolpal
         hdataSafe hro hmcs2 hmcs8 hcap e hdec

@@ -212,7 +212,7 @@ or defined behaviour on other inputs.
 | JPEG IDCT arithmetic and passes | Correct block lengths, distinct writable scratch and output, valid row/column indices | Input representation, accumulator ranges, first-pass result and final rounding | Standalone second pass requires a first-pass witness |
 | JPEG bit reader, Huffman and MCU | Input and reader storage, table storage and pointer layout | Reader state, symbol tables, bit-count and no-wrap bounds at successful steps | Standalone MCU theorem assumes a component step. The final success path supplies concrete loop proofs. Error propagation remains open |
 | JPEG DQT, header, trace, SOS and info preservation | Initial info invariant or zero block, input storage, writable distinct pointers | Marker, segment, selector, table and layout facts from the trace and matching state | Error theorem requires its explicit case disjunction. Trace premises, DHT build validity and `size + 2 < 2^64` require separate justification |
-| JPEG decode and load | Distinct non-null buffers, initialized output, coefficients, decoded bytes and reader representation, 512-byte temporary, representable capacities | Header success supplies layout and info agreement. DC safety follows by induction from zero predictors and the checked update | Scan offset limits, encoded pointer width, actual shell initialization and failure paths 10–17 |
+| JPEG decode and load | Distinct non-null buffers, initialized output, coefficients, decoded bytes and reader pointing at the input block, 512-byte temporary, representable capacities | Header success supplies layout and info agreement. DC safety follows by induction from zero predictors and the checked update | Scan offset limits, encoded pointer width, actual shell initialization and failure paths 10–17 |
 
 ## Trusted boundary
 
@@ -228,7 +228,7 @@ or defined behaviour on other inputs.
   the load theorem therefore treats the collected stream as given through the
   `GifCollectOkExs` oracle boundary. JPEG decode/load theorems assume the
   caller's decoder buffers are initialized as stated (`JpegDecodeReady`:
-  zeroed output, coefficients and decoded blocks, a reader representation,
+  zeroed output, coefficients and decoded blocks, a reader pointing at the input block,
   512 bytes of scratch, pairwise distinct non-null pointers). The hosted
   wrapper does not yet establish all of those initial conditions.
 

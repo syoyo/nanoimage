@@ -1,6 +1,7 @@
 #ifndef NANOIMAGE_CORE_INTERNAL_H_
 #define NANOIMAGE_CORE_INTERNAL_H_
 
+#include "../include/nanoimage_safe.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -13,29 +14,29 @@ extern "C" {
  * formal/README.md); keep the bodies free of allocation, varargs, function
  * pointers and floating point. */
 
-uint16_t ni_read_u16le(const uint8_t *p);
-uint32_t ni_read_u32le(const uint8_t *p);
-int32_t ni_read_i32le(const uint8_t *p);
-uint16_t ni_read_u16be(const uint8_t *p);
-uint32_t ni_read_u32be(const uint8_t *p);
+uint16_t ni_read_u16le(const uint8_t *NI_COUNT(2) p);
+uint32_t ni_read_u32le(const uint8_t *NI_COUNT(4) p);
+int32_t ni_read_i32le(const uint8_t *NI_COUNT(4) p);
+uint16_t ni_read_u16be(const uint8_t *NI_COUNT(2) p);
+uint32_t ni_read_u32be(const uint8_t *NI_COUNT(4) p);
 
 int ni_size_mul(size_t a, size_t b, size_t *out);
 int ni_size_add(size_t a, size_t b, size_t *out);
 
 uint8_t ni_clamp_u8(int v);
-int ni_scale_to_8bit(uint32_t v, uint8_t bit_depth, uint8_t *out);
-uint32_t ni_read_packed_bits(const uint8_t *row, size_t pixel_index,
-                             uint8_t bit_depth);
+int ni_scale_to_8bit(uint32_t v, uint8_t bit_depth, uint8_t *NI_NULLABLE out);
+uint32_t ni_read_packed_bits(const uint8_t *NI_COUNT(((pixel_index * bit_depth) >> 3) + 1) row,
+                             size_t pixel_index, uint8_t bit_depth);
 uint8_t ni_paeth(uint8_t a, uint8_t b, uint8_t c);
 
 /* Translate-able stand-ins for memset/memcpy, so the verified cores never call
  * libc (the Lean translator rejects calls to untranslated functions). */
-void ni_zero_bytes(uint8_t *dst, size_t n);
-void ni_copy_bytes(uint8_t *dst, const uint8_t *src, size_t n);
+void ni_zero_bytes(uint8_t *NI_COUNT(n) dst, size_t n);
+void ni_copy_bytes(uint8_t *NI_COUNT(n) dst, const uint8_t *NI_COUNT(n) src, size_t n);
 /* Scalar PNG filter-2 helper; lives here so the PNG core calls it directly
  * instead of through the SIMD dispatch function pointer. */
-void ni_row_add_u8_scalar(uint8_t *dst, const uint8_t *src,
-                          const uint8_t *prev, size_t n);
+void ni_row_add_u8_scalar(uint8_t *NI_COUNT(n) dst, const uint8_t *NI_COUNT(n) src,
+                          const uint8_t *NI_COUNT(n) prev, size_t n);
 
 /* BMP verified core (src/nanoimage_bmp_core.c). The struct has no padding:
  * offsets are pinned by _Static_assert in the core, and the Lean differential
@@ -68,12 +69,12 @@ typedef struct ni_bmp_info {
 #define NI_BMP_ERR_OUT_CAPACITY 12
 
 int ni_bmp_mul_fits(size_t a, size_t b);
-int ni_bmp_sig_ok(const uint8_t *bytes, size_t size);
-int ni_bmp_layout_ok(const uint8_t *bytes, size_t size);
-int ni_bmp_geometry(const uint8_t *bytes, size_t size, ni_bmp_info *info);
-int ni_bmp_header(const uint8_t *bytes, size_t size, ni_bmp_info *info);
-int ni_bmp_decode_into(const uint8_t *bytes, size_t size,
-                       const ni_bmp_info *info, uint8_t *out, size_t out_cap);
+int ni_bmp_sig_ok(const uint8_t *NI_COUNT(size) bytes, size_t size);
+int ni_bmp_layout_ok(const uint8_t *NI_COUNT(size) bytes, size_t size);
+int ni_bmp_geometry(const uint8_t *NI_COUNT(size) bytes, size_t size, ni_bmp_info *info);
+int ni_bmp_header(const uint8_t *NI_COUNT(size) bytes, size_t size, ni_bmp_info *info);
+int ni_bmp_decode_into(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                       const ni_bmp_info *info, uint8_t *NI_COUNT(out_cap) out, size_t out_cap);
 
 /* TGA verified core (src/nanoimage_tga_core.c). The struct has no padding;
  * offsets are probed by the Lean translator (formal/tools/c2lean.py). */
@@ -102,11 +103,11 @@ typedef struct ni_tga_info {
 #define NI_TGA_ERR_TRUNCATED_RAW 11
 #define NI_TGA_ERR_CHANNELS 12
 
-int ni_tga_header(const uint8_t *bytes, size_t size, ni_tga_info *info);
-int ni_tga_write_pixel(uint8_t *out, size_t base, uint8_t channels, uint8_t s0,
-                       uint8_t s1, uint8_t s2, uint8_t s3);
-int ni_tga_decode_into(const uint8_t *bytes, size_t size,
-                       const ni_tga_info *info, uint8_t *out, size_t out_cap);
+int ni_tga_header(const uint8_t *NI_COUNT(size) bytes, size_t size, ni_tga_info *info);
+int ni_tga_write_pixel(uint8_t *NI_COUNT(base + channels) out, size_t base, uint8_t channels,
+                       uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3);
+int ni_tga_decode_into(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                       const ni_tga_info *info, uint8_t *NI_COUNT(out_cap) out, size_t out_cap);
 
 /* GIF verified core (src/nanoimage_gif_core.c). The struct has no padding and
  * offsets are probed by the Lean translator. */
@@ -144,10 +145,15 @@ typedef struct ni_gif_info {
 #define NI_GIF_ERR_NO_IMAGE 20
 #define NI_GIF_ERR_OUT_CAPACITY 21
 
-int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info);
-int ni_gif_decode_into(const uint8_t *bytes, const uint8_t *data, size_t data_size,
-                       const ni_gif_info *info, uint8_t *out, size_t out_cap,
-                       uint16_t *dict_prefix, uint8_t *dict_suffix, uint8_t *stack);
+int ni_gif_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                  ni_gif_info *NI_NULLABLE info);
+int ni_gif_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) bytes,
+                       const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(data_size) data,
+                       size_t data_size, const ni_gif_info *NI_NULLABLE info,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                       uint16_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_prefix,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_suffix,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) stack, size_t bytes_size);
 
 /* PNG verified core (src/nanoimage_png_core.c). The struct has no padding and
  * offsets are probed by the Lean translator. `inflate` stays in the shell. */
@@ -267,8 +273,8 @@ typedef struct ni_jpeg_info {
 #define NI_JPEG_ERR_ENCODING 31
 #define NI_JPEG_ERR_NO_SCAN 32
 
-typedef struct ni_jpeg_bit_reader {
-  const uint8_t *data;
+typedef struct NI_VIEW ni_jpeg_bit_reader {
+  const uint8_t *NI_COUNT(size) data;
   size_t size;
   size_t byte_pos;
   uint32_t bitbuf;
@@ -281,19 +287,32 @@ typedef struct ni_jpeg_bit_reader {
 int ni_jpeg_br_fill(ni_jpeg_bit_reader *br, unsigned need);
 int ni_jpeg_br_get_bits(ni_jpeg_bit_reader *br, unsigned bits);
 int ni_jpeg_decode_huffman(ni_jpeg_bit_reader *br, const ni_jpeg_info *info, int tbl_idx);
-void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp);
+void ni_jpeg_idct_block(const int16_t *NI_COUNT(64) in, uint8_t *NI_COUNT(64) out,
+                        int64_t *NI_COUNT(64) tmp);
 int ni_jpeg_extend(uint32_t v, unsigned bits);
-int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info);
+int ni_jpeg_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                   ni_jpeg_info *NI_NULLABLE info);
 int ni_jpeg_zigzag(int k);
-int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *info,
-                        uint8_t *out, size_t out_cap, int16_t *block,
-                        uint8_t *decoded, int64_t *idct_tmp, ni_jpeg_bit_reader *br);
-uint32_t ni_png_crc32(const uint8_t *data, size_t n);
-int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info);
-int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,
-                        size_t rowbytes, size_t bpp, uint8_t filter);
-int ni_png_decode_raw_into(const uint8_t *bytes, uint8_t *raw, size_t raw_len,
-                           const ni_png_info *info, uint8_t *out, size_t out_cap);
+/* Initialize br->data and br->size to the input span before each call.
+ * The decoder narrows that view to the entropy-coded segment. */
+int ni_jpeg_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                        const ni_jpeg_info *NI_NULLABLE info,
+                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                        int16_t *NI_NULLABLE NI_COUNT_OR_NULL(768) block,
+                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(768) decoded,
+                        int64_t *NI_NULLABLE NI_COUNT_OR_NULL(64) idct_tmp,
+                        ni_jpeg_bit_reader *br);
+uint32_t ni_png_crc32(const uint8_t *NI_COUNT(n) data, size_t n);
+int ni_png_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                  ni_png_info *NI_NULLABLE info);
+int ni_png_unfilter_row(uint8_t *NI_COUNT(row_off + rowbytes) raw, size_t row_off,
+                        size_t prev_off, int has_prev, size_t rowbytes, size_t bpp,
+                        uint8_t filter);
+int ni_png_decode_raw_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) bytes,
+                           uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(raw_len) raw, size_t raw_len,
+                           const ni_png_info *NI_NULLABLE info,
+                           uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                           size_t bytes_size);
 
 #ifdef __cplusplus
 }

@@ -7,7 +7,8 @@
  * input) and the offset of the LZW sub-block stream for the shell to collect.
  * Mirrors `NANO.gifHeader`. Sizes cannot overflow: dimensions are 16-bit and
  * colour-table counts are at most 256. */
-int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info) {
+int ni_gif_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                  ni_gif_info *NI_NULLABLE info) {
   size_t off = 13u;
   size_t gct_off = 0u;
   size_t gct_entries = 0u;
@@ -156,9 +157,14 @@ int ni_gif_header(const uint8_t *bytes, size_t size, ni_gif_info *info) {
  * The dictionary (prefix/suffix) and the LIFO stack come from the caller
  * (`dict_prefix`/`dict_suffix`/`stack`, each 4096 entries) so the core never
  * allocates. Mirrors `NANO.gifLzw` + `NANO.gifPixels`. */
-int ni_gif_decode_into(const uint8_t *bytes, const uint8_t *data, size_t data_size,
-                       const ni_gif_info *info, uint8_t *out, size_t out_cap,
-                       uint16_t *dict_prefix, uint8_t *dict_suffix, uint8_t *stack) {
+int ni_gif_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) bytes,
+                       const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(data_size) data,
+                       size_t data_size, const ni_gif_info *NI_NULLABLE info,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                       uint16_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_prefix,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_suffix,
+                       uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) stack, size_t bytes_size) {
+  (void)bytes_size;
   size_t out_pos = 0u;
   size_t bit_pos = 0u;
   size_t pixel_count;

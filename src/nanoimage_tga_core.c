@@ -1,6 +1,6 @@
 #include "nanoimage_core.h"
 
-int ni_tga_header(const uint8_t *bytes, size_t size, ni_tga_info *info) {
+int ni_tga_header(const uint8_t *NI_COUNT(size) bytes, size_t size, ni_tga_info *info) {
   uint8_t id_length;
   uint8_t color_map_type;
   uint8_t image_type;
@@ -66,8 +66,8 @@ int ni_tga_header(const uint8_t *bytes, size_t size, ni_tga_info *info) {
   return NI_TGA_OK;
 }
 
-int ni_tga_write_pixel(uint8_t *out, size_t base, uint8_t channels, uint8_t s0,
-                       uint8_t s1, uint8_t s2, uint8_t s3) {
+int ni_tga_write_pixel(uint8_t *NI_COUNT(base + channels) out, size_t base, uint8_t channels,
+                       uint8_t s0, uint8_t s1, uint8_t s2, uint8_t s3) {
   if (channels == 1u) {
     out[base] = s0;
     return 1;
@@ -88,8 +88,8 @@ int ni_tga_write_pixel(uint8_t *out, size_t base, uint8_t channels, uint8_t s0,
   return 0;
 }
 
-int ni_tga_decode_into(const uint8_t *bytes, size_t size,
-                       const ni_tga_info *info, uint8_t *out,
+int ni_tga_decode_into(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                       const ni_tga_info *info, uint8_t *NI_COUNT(out_cap) out,
                        size_t out_cap) {
   size_t n_pixels;
   size_t pixel_index;

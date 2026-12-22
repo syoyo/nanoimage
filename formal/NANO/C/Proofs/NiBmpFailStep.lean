@@ -22,7 +22,7 @@ def bmpLoop0Body : Stmt :=
         (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6))
           (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))
       (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15),
-          (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)])
+          (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))])
         (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0)))
           (.ret (some (.var 17))) .skip)))
     .brk
@@ -107,15 +107,15 @@ theorem ni_bmp_loop0_fail_step_exs
     simp [s1]
   have hmemS1 : s1.mem = s.mem := rfl
   have hCallArgs : EvArgs Gen.prog s1
-      [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)]
+      [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]
       [.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ (h.pixelOffset +
           (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride),
        .int ⟨64, false⟩ x, .int ⟨64, false⟩ (y * h.width * 3 + x * 3),
-       .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries] := by
+       .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x + 1)] := by
     refine EvArgs.cons (EvE.var h0_1) (EvArgs.cons (EvE.var h3_1)
       (EvArgs.cons (EvE.var h15_1) (EvArgs.cons (EvE.cast (EvE.var h6_1)
         (u32_u64_cast x (by omega))) (EvArgs.cons (EvE.var h18_1)
-        (EvArgs.cons (EvE.var h12_1) (EvArgs.cons (EvE.var h13_1) EvArgs.nil))))))
+        (EvArgs.cons (EvE.var h12_1) (EvArgs.cons (EvE.var h13_1) (EvArgs.cons (EvE.bin (EvE.bin (EvE.var h15_1) (EvE.cast (EvE.var h6_1) (u32_u64_cast x (by omega))) (bin_u64_add _ _ (by omega))) (EvE.const _) (bin_u64_add _ _ (by omega))) EvArgs.nil)))))))
   obtain ⟨sP, hPixBody, hPixMem, hPixOb, hPixBd, hPix3⟩ :=
     ni_bmp_decode_indexed_pixel_err_exs s1.mem d obl bd ob
       (by simpa [hmemS1] using hmem2) hd
@@ -127,10 +127,10 @@ theorem ni_bmp_loop0_fail_step_exs
     { s1 with locals := s1.locals.upd 17 (.int ⟨32, true⟩ 11), mem := sP.mem, ro := s1.ro }
   have hCall : ExS Gen.prog s1
       (.call (some 17) 19 [(.var 0), (.var 3), (.var 15),
-        (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)]) .normal s2 := by
+        (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]) .normal s2 := by
     have hc := ExS.call_dst (d := 17) (s' := sP) (v := .int ⟨32, true⟩ 11) hCallArgs
       (show Gen.prog 19 = some Gen.ni_bmp_decode_indexed_pixel from rfl)
-      (show Gen.ni_bmp_decode_indexed_pixel.params.length = 7 from rfl)
+      (show Gen.ni_bmp_decode_indexed_pixel.params.length = 8 from rfl)
       (by simpa [Gen.ni_bmp_decode_indexed_pixel] using hPixBody)
     simpa [s2, s1] using hc
   -- the error gate returns 11

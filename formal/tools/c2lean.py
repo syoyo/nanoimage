@@ -227,6 +227,14 @@ def scalar_ty(t, node=None):
     return f"(.int {lean_intty(w, s)})"
 
 
+# Keep established MiniC local slots stable for annotation-only lengths.
+LATE_PARAMS = {
+    "ni_png_decode_raw_into": {"bytes_size"},
+    "ni_gif_decode_into": {"bytes_size"},
+    "ni_bmp_decode_indexed_pixel": {"bytes_size"},
+}
+
+
 class FnTranslator:
     def __init__(self, ctx, fn, fids):
         self.ctx = ctx
@@ -616,10 +624,13 @@ class FnTranslator:
 
     def translate(self):
         params = [x for x in self.fn["inner"] if x["kind"] == "ParmVarDecl"]
-        pids = [self.var_id(p) for p in params]
+        late = LATE_PARAMS.get(self.fn["name"], ())
+        for p in params:
+            if p["name"] not in late:
+                self.var_id(p)
         body = [x for x in self.fn["inner"] if x["kind"] == "CompoundStmt"][0]
         b = self.stmt(body)
-        return pids, b
+        return [self.var_id(p) for p in params], b
 
 
 class Layout:

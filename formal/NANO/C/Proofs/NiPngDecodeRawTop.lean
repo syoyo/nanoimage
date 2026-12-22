@@ -225,13 +225,13 @@ theorem pdr_decode_body_eq :
   simp only [Gen.ni_png_decode_raw_into, pdrDecodeBody, pdrDecodePrologue,
     pdrNullGate, pdrCapGate]
 
-def pdrDecodeEntryState (bytesBd rawBd rlen infoBd outBd cap : Nat)
+def pdrDecodeEntryState (size bytesBd rawBd rlen infoBd outBd cap : Nat)
     (m : Mem) (ro : Bool) : State :=
-  ⟨frameLocals [0, 1, 2, 3, 4, 5]
+  ⟨frameLocals [0, 1, 2, 3, 4, 5, 50]
     [.ptr bytesBd 0, .ptr rawBd 0, .int u64 rlen, .ptr infoBd 0,
-     .ptr outBd 0, .int u64 cap], m, ro⟩
+     .ptr outBd 0, .int u64 cap, .int u64 size], m, ro⟩
 
-theorem pdr_decode_prologue_exs
+theorem pdr_decode_prologue_exs (size : Nat)
     (m : Mem) (h : PngInfo) {bc : Nat}
     (bytesBd rawBd infoBd outBd cap : Nat) (d infoBlk : List UInt8)
     (rlen : Nat) (ro : Bool)
@@ -254,15 +254,15 @@ theorem pdr_decode_prologue_exs
     (rest : Stmt) (o : Outcome) (sf : State)
     (hRest : ExS Gen.prog
       (pdrPrologueState
-        (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro) h)
+        (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro) h)
       rest o sf) :
-    ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
+    ExS Gen.prog (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro)
         (pdrDecodePrologue rest) o sf ∧
       PdrPassCfg
         (pdrPrologueState
-          (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro) h)
+          (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro) h)
         h bc d bytesBd rawBd outBd := by
-  let s0 : State := pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro
+  let s0 : State := pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro
   have l0 : s0.locals 0 = some (.ptr bytesBd 0) := rfl
   have l1 : s0.locals 1 = some (.ptr rawBd 0) := rfl
   have l3 : s0.locals 3 = some (.ptr infoBd 0) := rfl
@@ -623,22 +623,22 @@ theorem ni_png_decode_raw_into_exs
     {size : Nat} (hspecHeader : pngHeader size d = .ok h)
     (hposw : 0 < h.width) (hposh : 0 < h.height) :
     (∃ px, pngDecodeRaw d h rb = .ok px ∧
-      ∃ s', ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
+      ∃ s', ExS Gen.prog (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro)
           Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 0))) s' ∧
         s'.mem outBd = some px) ∨
     (pngDecodeRaw d h rb = .error 28 ∧
-      ∃ s', ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
+      ∃ s', ExS Gen.prog (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro)
         Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 28))) s') ∨
     (pngDecodeRaw d h rb = .error 29 ∧
-      ∃ s', ExS Gen.prog (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
+      ∃ s', ExS Gen.prog (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro)
         Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 29))) s') := by
   obtain ⟨hw31, hh31, _⟩ := pngHeader_dims hspecHeader
   have hwidthSafe : h.width + 8 < 4294967296 := by omega
   have hheightSafe : h.height + 8 < 4294967296 := by omega
-  let s0 : State := pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro
+  let s0 : State := pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro
   let pP : State := pdrPrologueState s0 h
   -- obtain the configuration via a trivial continuation
-  have hpro0 := pdr_decode_prologue_exs m h bytesBd rawBd infoBd outBd cap d infoBlk
+  have hpro0 := pdr_decode_prologue_exs size m h bytesBd rawBd infoBd outBd cap d infoBlk
     rlen ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound hcap hro
     hmemD hmemInfo hneOR hneOB hneBR hwidthSafe hheightSafe hposw hposh
     .skip .normal pP (ExS.skip (p := Gen.prog) (s := pP))
@@ -680,7 +680,7 @@ theorem ni_png_decode_raw_into_exs
         (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
           (.ret (some (.const (.int i32 0))))) (.ret (some (.int i32 0))) sFin := by
       exact ExS.seq (ExS.seq hE24 hLoop) (ExS.ret (EvE.const _))
-    have hpro := pdr_decode_prologue_exs m h bytesBd rawBd infoBd outBd cap d infoBlk
+    have hpro := pdr_decode_prologue_exs size m h bytesBd rawBd infoBd outBd cap d infoBlk
       rlen ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound hcap hro
       hmemD hmemInfo hneOR hneOB hneBR hwidthSafe hheightSafe hposw hposh
       (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
@@ -700,7 +700,7 @@ theorem ni_png_decode_raw_into_exs
         (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
           (.ret (some (.const (.int i32 0))))) (.ret (some (.int i32 28))) sFin :=
       ExS.seq_ret (ExS.seq hE24 hLoop)
-    have hpro := pdr_decode_prologue_exs m h bytesBd rawBd infoBd outBd cap d infoBlk
+    have hpro := pdr_decode_prologue_exs size m h bytesBd rawBd infoBd outBd cap d infoBlk
       rlen ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound hcap hro
       hmemD hmemInfo hneOR hneOB hneBR hwidthSafe hheightSafe hposw hposh
       (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
@@ -720,7 +720,7 @@ theorem ni_png_decode_raw_into_exs
         (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
           (.ret (some (.const (.int i32 0))))) (.ret (some (.int i32 29))) sFin :=
       ExS.seq_ret (ExS.seq hE24 hLoop)
-    have hpro := pdr_decode_prologue_exs m h bytesBd rawBd infoBd outBd cap d infoBlk
+    have hpro := pdr_decode_prologue_exs size m h bytesBd rawBd infoBd outBd cap d infoBlk
       rlen ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound hcap hro
       hmemD hmemInfo hneOR hneOB hneBR hwidthSafe hheightSafe hposw hposh
       (.seq (.seq (.set 24 (.const (.int u32 0))) Gen.ni_png_decode_raw_into_loop2)
@@ -754,12 +754,12 @@ def PngHeaderOkExs (m : Mem) (bd ip size : Nat) (d infoBlk : List UInt8)
     sH.mem = m.upd ip infoBlk ∧ sH.ro = false ∧
     PngInfoAgrees infoBlk h
 
-def PngDecodeOkExs (m : Mem) (h : PngInfo) (bytesBd rawBd infoBd outBd rlen cap : Nat)
+def PngDecodeOkExs (size : Nat) (m : Mem) (h : PngInfo) (bytesBd rawBd infoBd outBd rlen cap : Nat)
     (d rb infoBlk ob : List UInt8) (spans : List (List UInt8)) (ro : Bool) : Prop :=
   PngInflateOk h spans rb ∧
   ∃ px, pngDecodeRaw d h rb = .ok px ∧
     ∃ sD, ExS Gen.prog
-        (pdrDecodeEntryState bytesBd rawBd rlen infoBd outBd cap m ro)
+        (pdrDecodeEntryState size bytesBd rawBd rlen infoBd outBd cap m ro)
         Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 0))) sD ∧
       sD.mem outBd = some px
 
@@ -774,7 +774,7 @@ def pngLoadStmt : Stmt :=
     (.seq (.ite (.bin .ne (some i32) (.var 3) (.const (.int i32 0)))
             (.ret (some (.var 3))) .skip)
       (.seq (.call (some 8) 33
-              [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7)])
+              [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7), (.var 1)])
         (.seq (.ite (.bin .ne (some i32) (.var 8) (.const (.int i32 0)))
                 (.ret (some (.var 8))) .skip)
           (.ret (some (.const (.int i32 0)))))))
@@ -785,7 +785,7 @@ theorem ni_png_load_exs
     (spans : List (List UInt8)) (size rawLen outCap : Nat) (ro : Bool)
     (hro : ro = false)
     (hHeader : PngHeaderOkExs m bytesBd infoBd size d infoBlk h)
-    (hDecode : PngDecodeOkExs (m.upd infoBd infoBlk) h
+    (hDecode : PngDecodeOkExs size (m.upd infoBd infoBlk) h
       bytesBd rawBd infoBd outBd rawLen outCap d rb infoBlk ob spans ro) :
     ∃ px, pngDecodeRaw d h rb = .ok px ∧
       ∃ s', ExS Gen.prog
@@ -836,6 +836,9 @@ theorem ni_png_load_exs
   have l0_1 : s1.locals 0 = some (.ptr bytesBd 0) := by
     simp only [s1, Locals.upd]
     exact locals_upd_of_ne (j := 0) (i := 3) (by decide) l0
+  have l1_1 : s1.locals 1 = some (.int u64 size) := by
+    simp only [s1, Locals.upd]
+    exact locals_upd_of_ne (j := 1) (i := 3) (by decide) l1
   have l4_1 : s1.locals 4 = some (.ptr rawBd 0) := by
     simp only [s1, Locals.upd]
     exact locals_upd_of_ne (j := 4) (i := 3) (by decide) l4
@@ -853,29 +856,29 @@ theorem ni_png_load_exs
     exact locals_upd_of_ne (j := 7) (i := 3) (by decide) l7
   obtain ⟨hInf, px, hDecSpec, sD, hDecBody, hDecMem⟩ := hDecode
   have hDecArgs : EvArgs Gen.prog s1
-      [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7)]
+      [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7), (.var 1)]
       [.ptr bytesBd 0, .ptr rawBd 0, .int u64 rawLen, .ptr infoBd 0,
-       .ptr outBd 0, .int u64 outCap] :=
+       .ptr outBd 0, .int u64 outCap, .int u64 size] :=
     EvArgs.cons (EvE.var l0_1) (EvArgs.cons (EvE.var l4_1) (EvArgs.cons (EvE.var l6_1)
       (EvArgs.cons (EvE.var l2_1) (EvArgs.cons (EvE.var l5_1)
-        (EvArgs.cons (EvE.var l7_1) EvArgs.nil)))))
+        (EvArgs.cons (EvE.var l7_1) (EvArgs.cons (EvE.var l1_1) EvArgs.nil))))))
   have hDecBody' : ExS Gen.prog
       ⟨frameLocals Gen.ni_png_decode_raw_into.params
         [.ptr bytesBd 0, .ptr rawBd 0, .int u64 rawLen, .ptr infoBd 0,
-         .ptr outBd 0, .int u64 outCap], s1.mem, s1.ro⟩
+         .ptr outBd 0, .int u64 outCap, .int u64 size], s1.mem, s1.ro⟩
       Gen.ni_png_decode_raw_into.body (.ret (some (.int i32 0))) sD := by
     have hmemEq : s1.mem = m.upd infoBd infoBlk := s1mem
     have hroEq : s1.ro = ro := by rw [s1ro, hro]
     -- cast via equality of states
-    have hparams : Gen.ni_png_decode_raw_into.params = [0,1,2,3,4,5] := rfl
+    have hparams : Gen.ni_png_decode_raw_into.params = [0,1,2,3,4,5,50] := rfl
     simpa [hparams, hmemEq, hroEq, pdrDecodeEntryState] using hDecBody
   have hDecCall : ExS Gen.prog s1
       (.call (some 8) 33
-        [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7)])
+        [(.var 0), (.var 4), (.var 6), (.var 2), (.var 5), (.var 7), (.var 1)])
       .normal { s1 with mem := sD.mem, locals := s1.locals.upd 8 (.int i32 0) } :=
     ExS.call_dst (f := 33) (d := 8) hDecArgs
       (show Gen.prog 33 = some Gen.ni_png_decode_raw_into from rfl)
-      (show Gen.ni_png_decode_raw_into.params.length = 6 from rfl) hDecBody'
+      (show Gen.ni_png_decode_raw_into.params.length = 7 from rfl) hDecBody'
   let s2 : State := { s1 with mem := sD.mem, locals := s1.locals.upd 8 (.int i32 0) }
   have l8_2 : s2.locals 8 = some (.int i32 0) := by simp [s2, Locals.upd]
   have h8False : EvE Gen.prog s2
@@ -941,7 +944,7 @@ theorem pngDecodeOkExs_of_top
     (hposw : 0 < h.width) (hposh : 0 < h.height)
     (hInf : PngInflateOk h spans rb)
     (px : List UInt8) (hdec : pngDecodeRaw d h rb = .ok px) :
-    PngDecodeOkExs m h bytesBd rawBd infoBd outBd rlen cap
+    PngDecodeOkExs size m h bytesBd rawBd infoBd outBd rlen cap
       d rb infoBlk ob spans ro := by
   have htop := ni_png_decode_raw_into_exs m h bytesBd rawBd infoBd outBd cap rlen
     d rb infoBlk ob ro hv hinter hAgree hinfoLen hd64 hpal32 htrns32 hpalBound htrnsBound
@@ -1007,7 +1010,7 @@ theorem ni_png_load_concrete_exs
   have hmemInfo1 : m1 infoBd = some (pngInfoBlock h) := by
     simp [m1, Mem.upd]
   have hcap : ¬ outCap < h.outputSize := by rw [houtCapEq]; omega
-  have hDecode : PngDecodeOkExs (m.upd infoBd (pngInfoBlock h)) h
+  have hDecode : PngDecodeOkExs size (m.upd infoBd (pngInfoBlock h)) h
       bytesBd rawBd infoBd outBd rawLen outCap d rb (pngInfoBlock h) ob spans ro :=
     pngDecodeOkExs_of_top m1 h bytesBd rawBd infoBd outBd outCap rawLen d rb
       (pngInfoBlock h) ob spans ro hv hinter (pngInfoAgrees_pngInfoBlock h)

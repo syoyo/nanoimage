@@ -897,6 +897,8 @@ static int check_jpeg_decode(const uint8_t *data, size_t len) {
   int64_t tmp[64];
   int code = ni_jpeg_header(data, len, &info);
   if (code != NI_JPEG_OK) return -1;
+  br.data = data;
+  br.size = len;
   return ni_jpeg_decode_into(data, len, &info, out, sizeof(out), block,
                              decoded, tmp, &br);
 }

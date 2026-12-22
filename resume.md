@@ -13,7 +13,7 @@ and how to resume.
   `ni_gif_load_decode_err_exs`, cdiff arms, docs). It is part of that green
   run.
 - **Phase 0 complete** in `d7923ba`. Both xmake and Make unit tests passed.
-- Phase 1 adds both guards and eleven shared C and differential regressions.
+- Phase 1 (`1279979`) adds both guards and eleven shared C and differential regressions.
   Seven failed before the fixes. PNG dimension bounds follow from a successful
   header parse. The standalone raw theorem now requires that parse result.
   JPEG predictor safety follows by induction from the initial zero predictors.
@@ -66,23 +66,26 @@ JPEG predictors. The JPEG tests stop short of triggering signed overflow. This s
 
 ### Phase 2: Safe C (`safecc`)
 0.5.25 is installed at `/home/linuxbrew/.linuxbrew/bin/safecc` (not on `PATH`).
-An in-memory pilot took the six cores from 307 errors to one shared issue;
-ownership errors may appear only after that is fixed.
+The six core files pass the syntax and runtime gates with no unsafe escapes.
+JPEG callers initialize the reader's data and size to the input span before
+every decode. The function narrows that view to the entropy-coded segment.
+The annotation-only check left generated MiniC unchanged. Signature changes,
+the new JPEG initialization and the BMP input prefix required regeneration.
 
-- [ ] `include/nanoimage_safe.h`: annotation macros, empty unless
+- [x] `include/nanoimage_safe.h`: annotation macros, empty unless
   `__SAFE_C__`. Annotation-only edits should leave `Gen.lean` unchanged;
   confirm with `c2lean.py --check`.
-- [ ] Annotate the cores. Expression counts avoid most signature changes, e.g.
+- [x] Annotate the cores. Expression counts avoid most signature changes, e.g.
   `(off + sdl)` and `(row_off + rowbytes)`.
-- [ ] Add `bytes_size` to `ni_png_decode_raw_into`, `ni_gif_decode_into` and
+- [x] Add `bytes_size` to `ni_png_decode_raw_into`, `ni_gif_decode_into` and
   `ni_bmp_decode_indexed_pixel`. Proofs hard-code local numbers, so add a
   `LATE_PARAMS` table to `c2lean.py` that numbers these after the locals.
-- [ ] `ni_jpeg_bit_reader` becomes a `_View`; `br` must then be non-null, so
+- [x] `ni_jpeg_bit_reader` becomes a `_View`; `br` must then be non-null, so
   drop its NULL check and fix the proof.
-- [ ] `make safe-check`: `-fsyntax-only -ferror-limit=0` over
+- [x] `make safe-check`: `-fsyntax-only -ferror-limit=0` over
   `src/safe_c_checked.txt` (the list only grows).
-- [ ] `make test-safe`: unit tests with safecc's runtime checks.
-- [ ] Comment every `__unsafe` with why it is sound; aim for none in the cores.
+- [x] `make test-safe`: unit tests with safecc's runtime checks.
+- [x] Comment every `__unsafe` with why it is sound; aim for none in the cores.
 
 ### Phase 3: freestanding library and new API
 - [ ] `src/` uses only `<stddef.h>` and `<stdint.h>`: no allocator, globals,

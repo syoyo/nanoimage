@@ -825,9 +825,9 @@ structure JpegDecodeReady (m : Mem) (bd sz ip op bp dp tp brp outCap : Nat)
   decInit : m dp = some (jpegDecodeInitDJ st).dec
   tmpInit : m tp = some tmpblk
   tmpLen : tmpblk.length = 512
-  brInit : ∃ bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat,
+  brInit : ∃ esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat,
     val0 < 4294967296 ∧ sym0 < 256 ∧ saw0 < 4294967296 ∧
-    m brp = some (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
+    m brp = some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
   ptrNonzero : bd ≠ 0 ∧ ip ≠ 0 ∧ op ≠ 0 ∧ bp ≠ 0 ∧ dp ≠ 0 ∧ tp ≠ 0 ∧ brp ≠ 0
   ptrDist : JpegPtrDistinct (jpegPtrsOf bd ip op bp dp tp brp)
   bounds : st.scanOffset ≤ sz ∧ sz ≤ data.length ∧
@@ -870,11 +870,11 @@ theorem JpegDecodeReady.upd_info {m : Mem} {bd sz ip op bp dp tp brp outCap : Na
   · change (if tp = ip then some infoBlkNew else m tp) = some tmpblk
     rw [if_neg (fun hh : tp = ip => h.ptrDist.infoPtr_tmpPtr hh.symm)]
     exact h.tmpInit
-  · obtain ⟨bd0, esize0, bp0, bb0, bc0, saw0, val0, sym0,
+  · obtain ⟨esize0, bp0, bb0, bc0, saw0, val0, sym0,
       hv, hs, hsw, hm⟩ := h.brInit
-    refine ⟨bd0, esize0, bp0, bb0, bc0, saw0, val0, sym0, hv, hs, hsw, ?_⟩
+    refine ⟨esize0, bp0, bb0, bc0, saw0, val0, sym0, hv, hs, hsw, ?_⟩
     change (if brp = ip then some infoBlkNew else m brp) =
-      some (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
+      some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
     rw [if_neg (fun hh : brp = ip => h.ptrDist.infoPtr_brPtr hh.symm)]
     exact hm
 
@@ -906,7 +906,7 @@ theorem ni_jpeg_decode_into_exs
   let ctx := mkJpegCtx st sz data infoBlk bd ip op bp dp tp brp hInfo hReady.layout
     hReady.ptrDist hsoLeData hsoLe hsizeLe hbd32 hscan32 hsize64 hscan64
   obtain ⟨hbd, hip, hop, hbp, hdp, htp, hbrp⟩ := hReady.ptrNonzero
-  obtain ⟨bd0, esize0, bp0, bb0, bc0, saw0, val0, sym0,
+  obtain ⟨esize0, bp0, bb0, bc0, saw0, val0, sym0,
     hval0, hsym0, hsaw0, hBrInit⟩ := hReady.brInit
   have hInfoMem' : m ctx.p.infoPtr = some ctx.infoBlk := by
     simpa [ctx, mkJpegCtx, jpegPtrsOf] using hInfoMem
@@ -922,10 +922,10 @@ theorem ni_jpeg_decode_into_exs
   have hTmpMem' : m ctx.p.tmpPtr = some tmpblk := by
     simpa [ctx, mkJpegCtx, jpegPtrsOf] using hReady.tmpInit
   have hBrInit' : m ctx.p.brPtr = some
-      (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data) := by
+      (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data) := by
     simpa [ctx, mkJpegCtx, jpegPtrsOf] using hBrInit
   exact ni_jpeg_decode_into_exs_concrete ctx m ro hro tmpblk outBlk outCap
-    bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0
+    esize0 bp0 bb0 bc0 saw0 val0 sym0
     hInfoMem' hData' hOutMem' hBlkMem' hDecMem' hTmpMem' hReady.tmpLen hBrInit'
     hval0 hsym0 hsaw0 hbd hip hop hbp hdp htp hbrp
     hsoLe hsoLeData (by simpa [ctx, mkJpegCtx] using hcap) hcap64 hrestart

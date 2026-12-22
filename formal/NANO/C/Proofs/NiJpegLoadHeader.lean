@@ -74,14 +74,14 @@ theorem ni_jpeg_load_exs_of_spec (m : Mem) (bd ip op bp dp tp brp size outCap : 
     (tmpblk : List UInt8) (hTmp : m tp = some tmpblk)
     (hTmpLen : tmpblk.length = 512)
     (outBlk : List UInt8)
-    (bd0 esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
+    (esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
     (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256)
     (hsaw0 : saw0 < 4294967296)
     (hOut : m op = some (jpegInitOut st))
     (hBlk : m bp = some (jpegBlockWordsBytes (jpegDecodeInitDJ st).blocks))
     (hDecMem : m dp = some (jpegDecodeInitDJ st).dec)
     (hBr : m brp = some
-      (jbrBlockVO bd0 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 d))
+      (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 d))
     (hDec : jpegDecodeInto st size d outCap = .ok outBlk) :
     ∃ s', ExS Gen.prog (jpegLoadState bd ip op bp dp tp brp size outCap m ro)
         jpegLoadStmt (.ret (some (.int i32 0))) s' ∧
@@ -115,7 +115,7 @@ theorem ni_jpeg_load_exs_of_spec (m : Mem) (bd ip op bp dp tp brp size outCap : 
     decInit := hDecMem
     tmpInit := hTmp
     tmpLen := hTmpLen
-    brInit := ⟨bd0, esize0, bp0, bb0, bc0, saw0, val0, sym0,
+    brInit := ⟨esize0, bp0, bb0, bc0, saw0, val0, sym0,
       hval0, hsym0, hsaw0, hBr⟩
     ptrNonzero := ⟨hbd, hip, hop, hbp, hdp, htp, hbrp⟩
     ptrDist := hPtrDist
