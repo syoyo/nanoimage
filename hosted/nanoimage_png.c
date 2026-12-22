@@ -20,78 +20,134 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_end(args);
 }
 
-static const char *ni_png_error_message(int code) {
-  switch (code) {
-    case NI_PNG_ERR_SIGNATURE:
-      return "invalid PNG signature";
-    case NI_PNG_ERR_TRUNCATED:
-      return "truncated PNG chunk";
-    case NI_PNG_ERR_CRC:
-      return "PNG CRC mismatch";
-    case NI_PNG_ERR_IHDR:
-      return "invalid IHDR chunk";
-    case NI_PNG_ERR_DIMENSIONS:
-      return "PNG dimensions must be between 1 and 2147483647";
-    case NI_PNG_ERR_METHOD:
-      return "unsupported PNG compression/filter method";
-    case NI_PNG_ERR_INTERLACE:
-      return "unsupported PNG interlace method";
-    case NI_PNG_ERR_PLTE:
-      return "invalid PLTE chunk";
-    case NI_PNG_ERR_PLTE_TYPE:
-      return "PLTE is not allowed for this PNG color type";
-    case NI_PNG_ERR_PLTE_SIZE:
-      return "PLTE has too many entries";
-    case NI_PNG_ERR_CGBI_ORDER:
-      return "invalid CgBI chunk order";
-    case NI_PNG_ERR_TRNS_ORDER:
-      return "invalid tRNS chunk order";
-    case NI_PNG_ERR_TRNS:
-      return "invalid tRNS chunk";
-    case NI_PNG_ERR_IDAT_ORDER:
-      return "IDAT appears before IHDR";
-    case NI_PNG_ERR_IEND:
-      return "invalid IEND chunk";
-    case NI_PNG_ERR_MISSING:
-      return "missing required PNG chunks";
-    case NI_PNG_ERR_FILTER:
-      return "unsupported PNG filter type";
-    case NI_PNG_ERR_PALETTE_INDEX:
-      return "palette index out of range";
-    case NI_PNG_ERR_OUT_CAPACITY:
-      return "PNG output buffer too small";
-    case NI_PNG_ERR_GRAY_DEPTH:
-      return "unsupported grayscale PNG bit depth";
-    case NI_PNG_ERR_TRUE_DEPTH:
-      return "unsupported truecolor PNG bit depth";
-    case NI_PNG_ERR_INDEXED_DEPTH:
-      return "unsupported indexed PNG bit depth";
-    case NI_PNG_ERR_INDEXED_PLTE:
-      return "indexed PNG requires PLTE";
-    case NI_PNG_ERR_INDEXED_EXCEED:
-      return "indexed PNG palette exceeds bit depth";
-    case NI_PNG_ERR_GRAYA_DEPTH:
-      return "unsupported gray+alpha PNG bit depth";
-    case NI_PNG_ERR_RGBA_DEPTH:
-      return "unsupported RGBA PNG bit depth";
-    case NI_PNG_ERR_COLOR_TYPE:
-      return "unsupported PNG color type";
-    case NI_PNG_ERR_PIXEL_OVERFLOW:
-      return "PNG pixel size overflow";
-    case NI_PNG_ERR_OUTPUT_OVERFLOW:
-      return "PNG output buffer size overflow";
-    default:
-      return "unsupported PNG format";
+/* Number of IDAT chunks; the header has already validated the chunk walk. */
+static size_t ni_png_count_idat(const uint8_t *bytes, size_t size) {
+  size_t count = 0u;
+  size_t off = 8u;
+
+  while (off + 12u <= size) {
+    uint32_t clen = ni_read_u32be(&bytes[off]);
+    size_t total = 8u + (size_t)clen + 4u;
+    if (off + total > size) {
+      break;
+    }
+    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
+        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
+      count += 1u;
+    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
+               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
+      break;
+    }
+    off += total;
   }
+  return count;
+}
+
+static size_t ni_png_scratch_size(const uint8_t *bytes, size_t size,
+                                  size_t raw_size) {
+  return ni_png_count_idat(bytes, size) * sizeof(ni_zlib_span) + raw_size;
+}
+
+int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
+  ni_png_info png;
+  int code;
+
+  if ((bytes == NULL) || (info == NULL)) {
+    return NI_ERR_INVALID_ARGUMENT;
+  }
+  code = ni_png_header(bytes, size, &png);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
+  info->width = png.width;
+  info->height = png.height;
+  info->channels = png.out_channels;
+  info->bit_depth = (png.color_type == 3u) ? 8u : png.bit_depth;
+  info->row_stride = (png.height != 0u) ? png.output_size / png.height : 0u;
+  info->data_size = png.output_size;
+  info->scratch_size = ni_png_scratch_size(bytes, size, png.raw_size);
+  return NI_PNG_OK;
+}
+
+int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
+                  uint8_t *out, size_t out_cap, void *scratch,
+                  size_t scratch_size) {
+  ni_png_info png;
+  ni_zlib_span *spans;
+  uint8_t *raw;
+  size_t span_cap;
+  size_t span_count = 0u;
+  size_t off;
+  size_t inflated = 0u;
+  int inflated_ok;
+  int code;
+
+  if ((bytes == NULL) || (info == NULL) || (out == NULL) ||
+      (scratch == NULL)) {
+    return NI_ERR_INVALID_ARGUMENT;
+  }
+  code = ni_png_header(bytes, size, &png);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
+  if ((info->width != png.width) || (info->height != png.height) ||
+      (info->channels != png.out_channels) ||
+      (info->data_size != png.output_size)) {
+    return NI_ERR_INVALID_ARGUMENT;
+  }
+  if (out_cap < png.output_size) {
+    return NI_ERR_OUT_TOO_SMALL;
+  }
+  span_cap = ni_png_count_idat(bytes, size);
+  if (scratch_size < ni_png_scratch_size(bytes, size, png.raw_size)) {
+    return NI_ERR_SCRATCH_TOO_SMALL;
+  }
+  spans = (ni_zlib_span *)scratch;
+  raw = (uint8_t *)scratch + span_cap * sizeof(ni_zlib_span);
+
+  /* Collect contiguous IDAT data spans (the header already validated the
+   * chunk structure and CRCs). */
+  off = 8u;
+  while (off + 12u <= size) {
+    uint32_t clen = ni_read_u32be(&bytes[off]);
+    size_t total = 8u + (size_t)clen + 4u;
+    if (off + total > size) {
+      break;
+    }
+    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
+        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
+      spans[span_count].data = bytes + off + 8u;
+      spans[span_count].size = (size_t)clen;
+      span_count += 1u;
+    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
+               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
+      break;
+    }
+    off += total;
+  }
+
+  memset(out, 0, png.output_size);
+  inflated_ok =
+      (png.cgbi != 0u)
+          ? ni_zlib_inflate_raw_spans(spans, span_count, raw, png.raw_size,
+                                      &inflated, NULL, 0u)
+          : ni_zlib_inflate_stored_spans(spans, span_count, raw, png.raw_size,
+                                         &inflated, NULL, 0u);
+  if (!inflated_ok) {
+    return NI_ERR_INFLATE;
+  }
+  if (inflated != png.raw_size) {
+    return NI_PNG_ERR_IDAT_SIZE;
+  }
+  return ni_png_decode_raw_into(bytes, raw, png.raw_size, &png, out, out_cap,
+                                size);
 }
 
 int ni_load_png_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                             char *err, size_t err_capacity) {
-  ni_png_info info;
+  ni_image_info info;
   uint8_t *pixels = NULL;
-  uint8_t *raw = NULL;
-  ni_zlib_span *spans = NULL;
-  size_t span_count = 0u;
+  uint8_t *scratch = NULL;
   int code;
 
   if ((bytes == NULL) || (out == NULL)) {
@@ -105,92 +161,36 @@ int ni_load_png_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 1;
   }
 
-  code = ni_png_header(bytes, size, &info);
+  code = ni_png_info_read(bytes, size, &info);
   if (code != NI_PNG_OK) {
-    ni_set_error(err, err_capacity, "%s", ni_png_error_message(code));
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_PNG, code));
     return 0;
   }
 
-  /* Collect contiguous IDAT data spans (the header already validated the chunk
-   * structure and CRCs). */
-  {
-    size_t off = 8u;
-    while (off + 12u <= size) {
-      uint32_t clen = ni_read_u32be(&bytes[off]);
-      size_t total = 8u + (size_t)clen + 4u;
-      if (off + total > size) {
-        break;
-      }
-      if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
-          (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
-        ni_zlib_span *ns = (ni_zlib_span *)ni_stbi_realloc(
-            spans, (span_count + 1u) * sizeof(ni_zlib_span));
-        if (ns == NULL) {
-          ni_stbi_free(spans);
-          ni_set_error(err, err_capacity, "out of memory collecting IDAT spans");
-          return 0;
-        }
-        spans = ns;
-        spans[span_count].data = bytes + off + 8u;
-        spans[span_count].size = (size_t)clen;
-        span_count += 1u;
-      } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
-                 (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
-        break;
-      }
-      off += total;
-    }
-  }
-
-  raw = (uint8_t *)ni_stbi_malloc(info.raw_size ? info.raw_size : 1u);
-  pixels = (uint8_t *)ni_stbi_malloc(info.output_size ? info.output_size : 1u);
-  if ((raw == NULL) || (pixels == NULL)) {
-    ni_stbi_free(raw);
+  pixels = (uint8_t *)ni_stbi_malloc(info.data_size ? info.data_size : 1u);
+  scratch = (uint8_t *)ni_stbi_malloc(info.scratch_size ? info.scratch_size : 1u);
+  if ((pixels == NULL) || (scratch == NULL)) {
     ni_stbi_free(pixels);
-    ni_stbi_free(spans);
-    ni_set_error(err, err_capacity, "out of memory for PNG buffers");
+    ni_stbi_free(scratch);
+    ni_set_error(err, err_capacity, "%s",
+                 ni_strerror(NI_FORMAT_PNG, NI_ERR_OUT_OF_MEMORY));
     return 0;
   }
-  memset(pixels, 0, info.output_size);
 
-  {
-    size_t inflated = 0u;
-    int ok = (info.cgbi != 0u)
-                 ? ni_zlib_inflate_raw_spans(spans, span_count, raw, info.raw_size,
-                                             &inflated, err, err_capacity)
-                 : ni_zlib_inflate_stored_spans(spans, span_count, raw, info.raw_size,
-                                                &inflated, err, err_capacity);
-    if (!ok) {
-      ni_stbi_free(raw);
-      ni_stbi_free(pixels);
-      ni_stbi_free(spans);
-      return 0;
-    }
-    if (inflated != info.raw_size) {
-      ni_stbi_free(raw);
-      ni_stbi_free(pixels);
-      ni_stbi_free(spans);
-      ni_set_error(err, err_capacity, "unexpected PNG inflated size");
-      return 0;
-    }
-  }
-  ni_stbi_free(spans);
-  spans = NULL;
-
-  code = ni_png_decode_raw_into(bytes, raw, info.raw_size, &info, pixels,
-                                info.output_size, size);
-  ni_stbi_free(raw);
+  code = ni_png_decode(bytes, size, &info, pixels, info.data_size, scratch,
+                       info.scratch_size);
+  ni_stbi_free(scratch);
   if (code != NI_PNG_OK) {
     ni_stbi_free(pixels);
-    ni_set_error(err, err_capacity, "%s", ni_png_error_message(code));
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_PNG, code));
     return 0;
   }
 
   out->width = info.width;
   out->height = info.height;
-  out->channels = info.out_channels;
-  out->bit_depth = (info.color_type == 3u) ? 8u : info.bit_depth;
-  out->data_size = info.output_size;
+  out->channels = info.channels;
+  out->bit_depth = info.bit_depth;
+  out->data_size = info.data_size;
   out->data = pixels;
   return 1;
 }
@@ -217,6 +217,8 @@ int ni_load_png_rows_from_memory(const uint8_t *bytes, size_t size,
   info.channels = image.channels;
   info.bit_depth = image.bit_depth;
   info.row_stride = row_stride;
+  info.data_size = image.data_size;
+  info.scratch_size = 0u;
 
   for (y = 0u; y < image.height; y++) {
     const uint8_t *row = image.data + (size_t)y * row_stride;

@@ -19,40 +19,52 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_end(args);
 }
 
-static const char *ni_tga_error_message(int code) {
-  switch (code) {
-    case NI_TGA_ERR_TRUNCATED_HEADER:
-      return "truncated TGA header";
-    case NI_TGA_ERR_DIMENSIONS:
-      return "TGA dimensions must be non-zero";
-    case NI_TGA_ERR_COLOR_MAP:
-      return "unsupported TGA color map";
-    case NI_TGA_ERR_IMAGE_TYPE:
-      return "unsupported TGA image type";
-    case NI_TGA_ERR_DEPTH:
-      return "unsupported TGA pixel depth";
-    case NI_TGA_ERR_ID_TRUNCATED:
-      return "truncated TGA image ID";
-    case NI_TGA_ERR_OUTPUT_OVERFLOW:
-      return "TGA output size overflow";
-    case NI_TGA_ERR_TRUNCATED_RLE:
-      return "truncated TGA RLE data";
-    case NI_TGA_ERR_PACKET_LENGTH:
-      return "invalid TGA packet length";
-    case NI_TGA_ERR_TRUNCATED_PIXEL:
-      return "truncated TGA pixel data";
-    case NI_TGA_ERR_TRUNCATED_RAW:
-      return "truncated TGA raw packet";
-    case NI_TGA_ERR_CHANNELS:
-      return "invalid TGA channels";
-    default:
-      return "invalid TGA";
+int ni_tga_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
+  ni_tga_info tga;
+  int code;
+
+  if ((bytes == NULL) || (info == NULL)) {
+    return NI_ERR_INVALID_ARGUMENT;
   }
+  code = ni_tga_header(bytes, size, &tga);
+  if (code != NI_TGA_OK) {
+    return code;
+  }
+  info->width = tga.width;
+  info->height = tga.height;
+  info->channels = tga.channels;
+  info->bit_depth = 8u;
+  info->row_stride = (tga.height != 0u) ? tga.output_size / tga.height : 0u;
+  info->data_size = tga.output_size;
+  info->scratch_size = 0u;
+  return NI_TGA_OK;
+}
+
+int ni_tga_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
+                  uint8_t *out, size_t out_cap) {
+  ni_tga_info tga;
+  int code;
+
+  if ((bytes == NULL) || (info == NULL) || (out == NULL)) {
+    return NI_ERR_INVALID_ARGUMENT;
+  }
+  code = ni_tga_header(bytes, size, &tga);
+  if (code != NI_TGA_OK) {
+    return code;
+  }
+  if ((info->width != tga.width) || (info->height != tga.height) ||
+      (info->channels != tga.channels) || (info->data_size != tga.output_size)) {
+    return NI_ERR_INVALID_ARGUMENT;
+  }
+  if (out_cap < tga.output_size) {
+    return NI_ERR_OUT_TOO_SMALL;
+  }
+  return ni_tga_decode_into(bytes, size, &tga, out, out_cap);
 }
 
 int ni_load_tga_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                             char *err, size_t err_capacity) {
-  ni_tga_info info;
+  ni_image_info info;
   uint8_t *pixels;
   int code;
 
@@ -62,30 +74,31 @@ int ni_load_tga_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
   }
   memset(out, 0, sizeof(*out));
 
-  code = ni_tga_header(bytes, size, &info);
+  code = ni_tga_info_read(bytes, size, &info);
   if (code != NI_TGA_OK) {
-    ni_set_error(err, err_capacity, "%s", ni_tga_error_message(code));
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_TGA, code));
     return 0;
   }
 
-  pixels = (uint8_t *)ni_stbi_malloc(info.output_size);
+  pixels = (uint8_t *)ni_stbi_malloc(info.data_size);
   if (pixels == NULL) {
-    ni_set_error(err, err_capacity, "out of memory for TGA pixels");
+    ni_set_error(err, err_capacity, "%s",
+                 ni_strerror(NI_FORMAT_TGA, NI_ERR_OUT_OF_MEMORY));
     return 0;
   }
 
-  code = ni_tga_decode_into(bytes, size, &info, pixels, info.output_size);
+  code = ni_tga_decode(bytes, size, &info, pixels, info.data_size);
   if (code != NI_TGA_OK) {
     ni_stbi_free(pixels);
-    ni_set_error(err, err_capacity, "%s", ni_tga_error_message(code));
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_TGA, code));
     return 0;
   }
 
   out->width = info.width;
   out->height = info.height;
   out->channels = info.channels;
-  out->bit_depth = 8u;
-  out->data_size = info.output_size;
+  out->bit_depth = info.bit_depth;
+  out->data_size = info.data_size;
   out->data = pixels;
   return 1;
 }

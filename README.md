@@ -4,29 +4,45 @@ Embeddable image loading and writing in C11.
 
 ## Current implementation
 
-- `src/nanoimage_png.c` + `include/nanoimage_png.h`
+- `hosted/nanoimage_png.c` + `include/nanoimage_png.h`
   - Decodes PNG with interlace (Adam7) and non-interlace scan paths
   - Supported color types: grayscale (0), RGB (2), indexed (3), gray+alpha (4), RGBA (6)
   - Supports bit depths 1/2/4/8/16 where valid for the color type
   - Validates PNG chunk CRC
   - Supports iPhone CgBI PNG streams
-  - Uses `src/nanoimage_zlib.c` for zlib/raw-deflate inflate
+  - Uses `hosted/nanoimage_zlib.c` for zlib/raw-deflate inflate
   - Writes 8-bit/16-bit grayscale, gray+alpha, RGB, and RGBA PNG via streaming callback or in-memory buffer
-- `src/nanoimage_jpeg.c` + `include/nanoimage_jpeg.h`
+- `hosted/nanoimage_jpeg.c` + `include/nanoimage_jpeg.h`
   - Decodes baseline 8-bit JPEG for grayscale and 3-component YCbCr->RGB
   - Supports common 1x1/2x1/1x2/2x2 component sampling factors
   - Writes baseline 8-bit JPEG with configurable quality (`1..100`), grayscale or RGB output, and alpha-drop for GA/RGBA inputs
-- `src/nanoimage_bmp.c` + `include/nanoimage_bmp.h`
+- `hosted/nanoimage_bmp.c` + `include/nanoimage_bmp.h`
   - Decodes uncompressed BMP in 8-bit paletted, 24-bit BGR, and 32-bit BGRA layouts
   - Writes uncompressed 8-bit grayscale-paletted, 24-bit RGB, and 32-bit BGRA BMP
-- `src/nanoimage_tga.c` + `include/nanoimage_tga.h`
+- `hosted/nanoimage_tga.c` + `include/nanoimage_tga.h`
   - Decodes uncompressed and RLE TGA for grayscale, 24-bit truecolor, and 32-bit truecolor+alpha
   - Writes uncompressed grayscale, 24-bit truecolor, and 32-bit truecolor+alpha TGA
-- `src/nanoimage_gif.c` + `include/nanoimage_gif.h`
+- `hosted/nanoimage_gif.c` + `include/nanoimage_gif.h`
   - Decodes the first GIF image/frame with palette, transparency, interlace, and LZW support
   - Writes still-image GIF with streaming LZW output, fixed-palette quantization, and optional single transparent index from alpha
-- `src/nanoimage_zlib.c` + `include/nanoimage_zlib.h`
+- `hosted/nanoimage_zlib.c` + `include/nanoimage_zlib.h`
   - Inflate helper for zlib and raw-deflate streams (uses zlib library)
+
+## Two-phase decode API
+
+Every loader also exposes a caller-buffer API:
+
+- `ni_<format>_info_read()` parses the header into `ni_image_info`:
+  dimensions, channels, bit depth, row stride, the output size
+  (`data_size`), and the scratch size the decoder needs (`scratch_size`).
+- `ni_<format>_decode()` decodes into a caller-owned output buffer and, for
+  GIF, JPEG, and PNG, a caller-owned scratch buffer of `scratch_size` bytes.
+  GIF also takes the concatenated image-data sub-block stream.
+- `ni_strerror(format, code)` returns text for any format or shell error code.
+
+Both return `0` on success or a non-negative format code; negative codes are
+shell errors such as `NI_ERR_SCRATCH_TOO_SMALL`. `ni_load_<format>_from_memory()`
+is a convenience wrapper that allocates the buffers for you.
 
 ## Writer API
 

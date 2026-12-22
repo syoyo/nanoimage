@@ -88,11 +88,14 @@ the new JPEG initialization and the BMP input prefix required regeneration.
 - [x] Comment every `__unsafe` with why it is sound; aim for none in the cores.
 
 ### Phase 3: freestanding library and new API
-- [ ] `src/` uses only `<stddef.h>` and `<stdint.h>`: no allocator, globals,
+- [x] `src/` uses only `<stddef.h>` and `<stdint.h>`: no allocator, globals,
   stdio or libm. `hosted/` holds the malloc wrappers, SIMD and bridges.
+  `make freestanding` checks gcc and clang.
 - [ ] Per format: `ni_<fmt>_info_read`, `ni_<fmt>_decode` (caller output and
   scratch), and a shared `ni_strerror(format, code)`. Keep info struct layouts
   and error numbers; the proofs depend on both.
+  The public shell API now has all three per format; the core entry points
+  (`ni_<fmt>_header`, `ni_<fmt>_decode_into`) keep their names.
 - [ ] Move GIF sub-block and PNG IDAT collection into the core
   (`ni_gif_collect`, `ni_png_collect_idat`); zero the JPEG info block there too.
 - [ ] `src/nanoimage_inflate.c` (raw DEFLATE, zlib framing, Adler-32), written

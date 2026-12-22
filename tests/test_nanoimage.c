@@ -267,7 +267,7 @@ static int test_write_png_rows_roundtrip(void) {
   static const uint8_t pixels[] = {
       255u, 0u,   0u,   255u, 0u,   255u, 0u,   255u,
       0u,   0u,   255u, 255u, 255u, 255u, 255u, 255u};
-  ni_image_info info = {2u, 2u, 4u, 8u, 8u};
+  ni_image_info info = {2u, 2u, 4u, 8u, 8u, 16u, 0u};
   test_row_source source = {pixels, 8u, -1};
   ni_buffer out;
   ni_image image;
@@ -333,7 +333,7 @@ static int test_write_png_rows_failure(void) {
   static const uint8_t pixels[] = {
       255u, 0u, 0u, 255u, 0u, 255u, 0u, 255u,
       0u, 0u, 255u, 255u, 255u, 255u, 255u, 255u};
-  ni_image_info info = {2u, 2u, 4u, 8u, 8u};
+  ni_image_info info = {2u, 2u, 4u, 8u, 8u, 16u, 0u};
   test_row_source source = {pixels, 8u, 1};
   ni_buffer out;
   char err[128] = {0};
@@ -782,6 +782,92 @@ static int test_gif_allocator_total_bound(void) {
   return 0;
 }
 
+static int test_two_phase_png(void) {
+  static const unsigned char png[] = {
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00,
+      0x0d, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+      0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+      0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0x01, 0x01,
+      0x05, 0x00, 0xfa, 0xff, 0x00, 0xff, 0x00, 0x00, 0xff, 0x05, 0x00,
+      0x01, 0xff, 0xfa, 0x5c, 0x88, 0xd1, 0x00, 0x00, 0x00, 0x00, 0x49,
+      0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82};
+  ni_image_info info;
+  uint8_t out[4];
+  uint8_t scratch[256];
+  int code;
+
+  code = ni_png_info_read(png, sizeof(png), &info);
+  CHECK(code == NI_PNG_OK, ni_strerror(NI_FORMAT_PNG, code));
+  CHECK(info.width == 1u && info.height == 1u, "two-phase png dimensions");
+  CHECK(info.channels == 4u && info.bit_depth == 8u, "two-phase png format");
+  CHECK(info.data_size == 4u, "two-phase png data size");
+  CHECK(info.scratch_size > 0u && info.scratch_size <= sizeof(scratch),
+        "two-phase png scratch size");
+
+  code = ni_png_decode(png, sizeof(png), &info, out, sizeof(out), scratch,
+                       sizeof(scratch));
+  CHECK(code == NI_PNG_OK, ni_strerror(NI_FORMAT_PNG, code));
+  CHECK(out[0] == 255u && out[1] == 0u && out[2] == 0u && out[3] == 255u,
+        "two-phase png pixel");
+
+  code = ni_png_decode(png, sizeof(png), &info, out, 1u, scratch,
+                       sizeof(scratch));
+  CHECK(code == NI_ERR_OUT_TOO_SMALL, "two-phase png out capacity");
+  code = ni_png_decode(png, sizeof(png), &info, out, sizeof(out), scratch, 1u);
+  CHECK(code == NI_ERR_SCRATCH_TOO_SMALL, "two-phase png scratch capacity");
+
+  CHECK(strcmp(ni_strerror(NI_FORMAT_PNG, NI_PNG_ERR_CRC), "PNG CRC mismatch") == 0,
+        "png strerror");
+  CHECK(strcmp(ni_strerror(NI_FORMAT_BMP, NI_ERR_OUT_OF_MEMORY), "out of memory") == 0,
+        "shared strerror");
+  return 0;
+}
+
+static int test_two_phase_roundtrips(void) {
+  static uint8_t pixel[] = {255u, 0u, 0u, 255u};
+  ni_image src = {1u, 1u, 4u, 8u, sizeof(pixel), pixel};
+  ni_image_info info;
+  ni_buffer buf;
+  uint8_t out[4];
+  uint8_t jpeg_scratch[4096];
+  char err[128] = {0};
+  int code;
+
+  CHECK(ni_write_bmp_to_memory(&src, &buf, err, sizeof(err)), err);
+  code = ni_bmp_info_read(buf.data, buf.size, &info);
+  CHECK(code == NI_BMP_OK, ni_strerror(NI_FORMAT_BMP, code));
+  CHECK(info.data_size == 4u && info.scratch_size == 0u, "two-phase bmp info");
+  code = ni_bmp_decode(buf.data, buf.size, &info, out, sizeof(out));
+  CHECK(code == NI_BMP_OK, ni_strerror(NI_FORMAT_BMP, code));
+  CHECK(memcmp(out, pixel, sizeof(pixel)) == 0, "two-phase bmp pixel");
+  ni_buffer_free(&buf);
+
+  CHECK(ni_write_tga_to_memory(&src, &buf, err, sizeof(err)), err);
+  code = ni_tga_info_read(buf.data, buf.size, &info);
+  CHECK(code == NI_TGA_OK, ni_strerror(NI_FORMAT_TGA, code));
+  code = ni_tga_decode(buf.data, buf.size, &info, out, sizeof(out));
+  CHECK(code == NI_TGA_OK, ni_strerror(NI_FORMAT_TGA, code));
+  CHECK(memcmp(out, pixel, sizeof(pixel)) == 0, "two-phase tga pixel");
+  ni_buffer_free(&buf);
+
+  {
+    ni_jpeg_write_options options = {90};
+    CHECK(ni_write_jpeg_to_memory(&src, &options, &buf, err, sizeof(err)), err);
+  }
+  code = ni_jpeg_info_read(buf.data, buf.size, &info);
+  CHECK(code == NI_JPEG_OK, ni_strerror(NI_FORMAT_JPEG, code));
+  CHECK(info.data_size ==
+            (size_t)info.width * (size_t)info.channels * (size_t)info.height,
+        "two-phase jpeg data size");
+  CHECK(info.scratch_size == sizeof(jpeg_scratch), "two-phase jpeg scratch size");
+  code = ni_jpeg_decode(buf.data, buf.size, &info, out, info.data_size,
+                        jpeg_scratch, sizeof(jpeg_scratch));
+  CHECK(code == NI_JPEG_OK, ni_strerror(NI_FORMAT_JPEG, code));
+  ni_buffer_free(&buf);
+
+  return 0;
+}
+
 static int test_rejects_non_image_magic(void) {
   static const unsigned char not_image[] = {'n', 'o', 't', 'i', 'm', 'g'};
   ni_image image;
@@ -1006,6 +1092,12 @@ int main(void) {
     return 1;
   }
   if (test_gif_allocator_total_bound() != 0) {
+    return 1;
+  }
+  if (test_two_phase_png() != 0) {
+    return 1;
+  }
+  if (test_two_phase_roundtrips() != 0) {
     return 1;
   }
   if (test_rejects_non_image_magic() != 0) {
