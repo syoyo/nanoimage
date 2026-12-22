@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 #define CHECK(cond, msg)                                           \
   do {                                                             \
@@ -868,6 +869,65 @@ static int test_two_phase_roundtrips(void) {
   return 0;
 }
 
+static int test_core_inflate(void) {
+  static const char sample[] =
+      "the quick brown fox jumps over the lazy dog; "
+      "the quick brown fox jumps over the lazy dog; "
+      "pack my box with five dozen liquor jugs";
+  uint8_t compressed[512];
+  uint8_t out[512];
+  uLongf clen;
+  size_t written = 0u;
+  ni_inflate_scratch scratch;
+  int code;
+  int level;
+
+  for (level = 1; level <= 9; level += 4) {
+    clen = sizeof(compressed);
+    CHECK(compress2(compressed, &clen, (const Bytef *)sample,
+                    sizeof(sample) - 1u, level) == Z_OK,
+          "zlib compress");
+    code = ni_inflate_zlib(compressed, (size_t)clen, out, sizeof(out),
+                           &written, &scratch);
+    CHECK(code == NI_INFLATE_OK, "core inflate zlib");
+    CHECK(written == sizeof(sample) - 1u, "core inflate size");
+    CHECK(memcmp(out, sample, written) == 0, "core inflate content");
+  }
+  CHECK(ni_adler32((const uint8_t *)sample, sizeof(sample) - 1u) ==
+            adler32(1L, (const Bytef *)sample, sizeof(sample) - 1u),
+        "core adler32");
+
+  {
+    z_stream zs;
+    memset(&zs, 0, sizeof(zs));
+    CHECK(deflateInit2(&zs, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) == Z_OK,
+          "raw deflate init");
+    zs.next_in = (Bytef *)sample;
+    zs.avail_in = sizeof(sample) - 1u;
+    zs.next_out = compressed;
+    zs.avail_out = sizeof(compressed);
+    CHECK(deflate(&zs, Z_FINISH) == Z_STREAM_END, "raw deflate");
+    clen = zs.total_out;
+    deflateEnd(&zs);
+    code = ni_inflate_raw(compressed, (size_t)clen, out, sizeof(out), &written,
+                          &scratch);
+    CHECK(code == NI_INFLATE_OK, "core inflate raw");
+    CHECK(written == sizeof(sample) - 1u && memcmp(out, sample, written) == 0,
+          "core inflate raw content");
+  }
+
+  clen = sizeof(compressed);
+  CHECK(compress2(compressed, &clen, (const Bytef *)sample,
+                  sizeof(sample) - 1u, 6) == Z_OK,
+        "zlib compress for rejects");
+  code = ni_inflate_zlib(compressed, (size_t)clen - 2u, out, sizeof(out),
+                         &written, &scratch);
+  CHECK(code != NI_INFLATE_OK, "core inflate rejects truncated");
+  code = ni_inflate_zlib(compressed, (size_t)clen, out, 4u, &written, &scratch);
+  CHECK(code != NI_INFLATE_OK, "core inflate rejects small output");
+  return 0;
+}
+
 static int test_rejects_non_image_magic(void) {
   static const unsigned char not_image[] = {'n', 'o', 't', 'i', 'm', 'g'};
   ni_image image;
@@ -1098,6 +1158,9 @@ int main(void) {
     return 1;
   }
   if (test_two_phase_roundtrips() != 0) {
+    return 1;
+  }
+  if (test_core_inflate() != 0) {
     return 1;
   }
   if (test_rejects_non_image_magic() != 0) {

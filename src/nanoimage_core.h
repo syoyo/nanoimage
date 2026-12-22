@@ -160,6 +160,28 @@ int ni_gif_collect(const uint8_t *NI_COUNT(size) bytes, size_t size, size_t off,
                    uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
                    size_t *out_size);
 
+/* Inflater state and tables; the caller owns one scratch block. */
+typedef struct ni_inflate_scratch {
+  uint32_t bitbuf;
+  uint32_t value;
+  int symbol;
+  unsigned bitcount;
+  size_t input_pos;
+  size_t output_pos;
+  uint16_t offsets[16];
+  uint16_t lit_counts[16];
+  uint16_t dist_counts[16];
+  uint16_t lit_symbols[288];
+  uint16_t dist_symbols[32];
+  uint8_t lengths[320];
+} ni_inflate_scratch;
+
+#define NI_INFLATE_OK 0
+#define NI_INFLATE_ERR_TRUNCATED 1
+#define NI_INFLATE_ERR_BLOCK_TYPE 2
+#define NI_INFLATE_ERR_DATA 3
+#define NI_INFLATE_ERR_ADLER 4
+
 /* A span of the input stream, used by the PNG IDAT collector. */
 typedef struct ni_span {
   const uint8_t *NI_UNCHECKED data;
@@ -329,6 +351,25 @@ int ni_png_idat_count(const uint8_t *NI_COUNT(size) bytes, size_t size,
 int ni_png_collect_idat(const uint8_t *NI_COUNT(size) bytes, size_t size,
                         ni_span *NI_COUNT(span_cap) spans, size_t span_cap,
                         size_t *span_count);
+
+int ni_inflate_bits(ni_inflate_scratch *s,
+                    const uint8_t *NI_COUNT(input_size) input,
+                    size_t input_size, unsigned need, uint32_t *out);
+int ni_inflate_build(ni_inflate_scratch *s,
+                     uint16_t *NI_COUNT(16) counts,
+                     uint16_t *NI_COUNT(n) symbols, size_t start, size_t n);
+int ni_inflate_decode(ni_inflate_scratch *s,
+                      const uint8_t *NI_COUNT(input_size) input,
+                      size_t input_size, const uint16_t *NI_COUNT(16) counts,
+                      const uint16_t *NI_COUNT(symbol_cap) symbols,
+                      size_t symbol_cap, int *sym);
+int ni_inflate_raw(const uint8_t *NI_COUNT(input_size) input, size_t input_size,
+                   uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                   size_t *out_written, ni_inflate_scratch *s);
+uint32_t ni_adler32(const uint8_t *NI_COUNT(size) data, size_t size);
+int ni_inflate_zlib(const uint8_t *NI_COUNT(input_size) input, size_t input_size,
+                    uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                    size_t *out_written, ni_inflate_scratch *s);
 
 #ifdef __cplusplus
 }

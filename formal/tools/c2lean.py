@@ -37,6 +37,7 @@ SRC_FILES = [
     "src/nanoimage_gif_core.c",
     "src/nanoimage_png_core.c",
     "src/nanoimage_jpeg_core.c",
+    "src/nanoimage_inflate.c",
 ]
 
 OUT = os.path.join(ROOT, "formal", "NANO", "C", "Gen.lean")
@@ -102,6 +103,22 @@ FUNCTIONS = [
     "ni_jpeg_header_dht",
     "ni_jpeg_header_sos",
     "ni_jpeg_header_walk",
+    # Inflater (RFC 1951/1950); proofs follow in Phase 5.
+    "ni_inflate_bits",
+    "ni_inflate_build",
+    "ni_inflate_decode",
+    "ni_inflate_length_base",
+    "ni_inflate_length_extra",
+    "ni_inflate_dist_base",
+    "ni_inflate_dist_extra",
+    "ni_inflate_stored",
+    "ni_inflate_fixed",
+    "ni_inflate_order",
+    "ni_inflate_dynamic",
+    "ni_inflate_codes",
+    "ni_inflate_raw",
+    "ni_adler32",
+    "ni_inflate_zlib",
 ]
 
 # String literals live in one read-only block at this index.
