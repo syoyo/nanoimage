@@ -53,11 +53,10 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
     decode → `ni_image` metadata), decode-error `ni_gif_decode_into_err_exs`,
     load decode-error `ni_gif_load_decode_err_exs`, and header-error
     `ni_gif_load_short_exs`.
-    Collection stays the `GifCollectOkExs` oracle boundary. Decode error
-    returns (12/13/14/17/18/21) are checked by cdiff; no separate error
-    refinement theorem is proved.
+    Collection stays the `GifCollectOkExs` oracle boundary. The error proofs cover
+    12/13/14/15/16/17/18/21, including the palette-first code 14.
 - **M8 (BMP palette-index failure) — complete.**
-- **M9 (audit/diff/docs) — complete.** Deterministic GIF (9) and JPEG (3)
+- **M9 (audit/diff/docs) — complete.** Deterministic GIF (14) and JPEG (3)
   cases added to `cdiff.py`; manifest/Audit synchronized at 86 tops; docs
   updated.
 

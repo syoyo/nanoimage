@@ -9,9 +9,9 @@ and how to resume.
 - **Baseline:** `make verify` is green (about 3.5 min): unit tests pass, cdiff
   **8117 cases, 0 mismatches**, **86 audited theorems**, axioms within
   `{propext, Classical.choice, Quot.sound}`.
-- **Uncommitted:** the GIF decode-error work (`ni_gif_decode_into_err_exs`,
+- **Committed in `6ace2a0`:** the GIF decode-error work (`ni_gif_decode_into_err_exs`,
   `ni_gif_load_decode_err_exs`, cdiff arms, docs). It is part of that green
-  run. Commit it first.
+  run.
 - **Approved plan, implementation not started:** fix two bugs, add a Safe C
   build, make the library freestanding with a new API, then continue the Lean
   work. No C or Lean source has been changed for it yet.
@@ -34,10 +34,10 @@ Work in order, with `make verify` green at each commit.
 
 ### Phase 0: baseline
 - [x] Run `make verify`; create the branch.
-- [ ] Commit the pending GIF work.
-- [ ] `formal/VERIFICATION.md`: update the stale counts (84 / 8112 → 86 / 8117).
-- [ ] `goal.md`: it says no GIF error-refinement theorem exists; it does now.
-- [ ] `xmake.lua`: add the missing gif, png and jpeg core sources.
+- [x] Commit the pending GIF work.
+- [x] `formal/VERIFICATION.md`: update the stale counts (84 / 8112 → 86 / 8117).
+- [x] `goal.md`: it says no GIF error-refinement theorem exists; it does now.
+- [x] `xmake.lua`: add the missing gif, png and jpeg core sources.
 
 ### Phase 1: two bugs hidden by theorem preconditions
 Found by reading the code and checking the arithmetic; **not yet reproduced at

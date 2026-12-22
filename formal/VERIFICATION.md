@@ -11,8 +11,8 @@ collection are out of scope. See `formal/README.md` for the method and
 |---|---|---|
 | Lean build | `make lean-check` (`cd formal && lake build` + `c2lean.py --check`) | green; no `sorry` in merged proofs |
 | Translator up to date | `python3 formal/tools/c2lean.py --check` | green |
-| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8112 cases, 0 mismatches |
-| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 84 top theorems |
+| Three-way differential (C under ASan/UBSan == MiniC == Lean spec) | `make lean-diff` (`formal/tools/cdiff.py --n 300`) | green, 8117 cases, 0 mismatches |
+| No-sorry / axiom audit | `make lean-audit` (`Audit.lean` + `formal/tools/gate.py`) | green; 86 top theorems |
 | Unit tests | `make test` | green |
 | Full run | `make verify` | test + lean-check + lean-diff + lean-audit |
 
@@ -56,7 +56,7 @@ and the whole-buffer helpers `ni_zero_bytes_exs`, `ni_copy_bytes_exs`,
 Per-stage header/geometry/palette lemmas and decode loop wrappers live in
 `NiBmpLoop*.lean`, `NiBmpHeader*.lean`, `NiGeometry*.lean`, `NiBmpDecode*.lean`.
 `ni_bmp_decode_indexed_pixel_err_exs` already proves the per-pixel code-11 path;
-only its propagation through the outer loops is missing.
+`ni_bmp_decode_into_palette_index_exs` proves propagation through both loops.
 
 **TGA** — `ni_tga_header_exs` (`NiTgaHeaderExs.lean`),
 `ni_tga_write_pixel_exs` (`NiTgaWritePixel.lean`), `ni_tga_loop1_{rle,rne}` and
@@ -75,8 +75,8 @@ success path `ni_gif_header_ok_exs` (`NiGifHeaderOk.lean`).
 `ni_gif_load_short_exs` (`NiGifLoad.lean`) with `GifCollectOkExs` as the
 collector oracle boundary, `GifHeaderOkExs`/`GifHeaderErrExs`, and the
 `ni_image` metadata stores. Success refinement takes `gifDecodeInto = .ok px`;
-error returns are checked differentially (12/13/14/17/18/21 deterministic
-cases).
+`ni_gif_decode_into_err_exs` and `ni_gif_load_decode_err_exs` cover errors,
+including the palette-first code 14.
 
 **PNG** — `ni_png_pass_size_exs` (`NiPngPassSize.lean`),
 `ni_png_crc32_exs` (`NiPngCrc.lean`, inner 8-round + byte loops over
