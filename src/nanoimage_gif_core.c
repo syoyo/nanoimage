@@ -318,3 +318,53 @@ int ni_gif_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) b
   }
   return NI_GIF_OK;
 }
+
+/* Length of the concatenated image-data sub-block stream. */
+int ni_gif_collect_size(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                        size_t off, size_t *out_size) {
+  size_t total = 0u;
+  while (off < size) {
+    uint8_t n = bytes[off];
+    off += 1u;
+    if (n == 0u) {
+      *out_size = total;
+      return NI_GIF_OK;
+    }
+    if (off + (size_t)n > size) {
+      return NI_GIF_ERR_TRUNCATED_STREAM;
+    }
+    if (!ni_size_add(total, (size_t)n, &total)) {
+      return NI_GIF_ERR_OUTPUT_OVERFLOW;
+    }
+    off += (size_t)n;
+  }
+  return NI_GIF_ERR_TRUNCATED_STREAM;
+}
+
+/* Copy the image-data sub-blocks into a caller buffer. */
+int ni_gif_collect(const uint8_t *NI_COUNT(size) bytes, size_t size, size_t off,
+                   uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                   size_t *out_size) {
+  size_t total = 0u;
+  while (off < size) {
+    uint8_t n = bytes[off];
+    size_t i;
+    off += 1u;
+    if (n == 0u) {
+      *out_size = total;
+      return NI_GIF_OK;
+    }
+    if (off + (size_t)n > size) {
+      return NI_GIF_ERR_TRUNCATED_STREAM;
+    }
+    if ((out_cap - total) < (size_t)n) {
+      return NI_GIF_ERR_OUTPUT_OVERFLOW;
+    }
+    for (i = 0u; i < (size_t)n; i++) {
+      out[total + i] = bytes[off + i];
+    }
+    total += (size_t)n;
+    off += (size_t)n;
+  }
+  return NI_GIF_ERR_TRUNCATED_STREAM;
+}

@@ -154,6 +154,17 @@ int ni_gif_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) b
                        uint16_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_prefix,
                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) dict_suffix,
                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(4096) stack, size_t bytes_size);
+int ni_gif_collect_size(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                        size_t off, size_t *out_size);
+int ni_gif_collect(const uint8_t *NI_COUNT(size) bytes, size_t size, size_t off,
+                   uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
+                   size_t *out_size);
+
+/* A span of the input stream, used by the PNG IDAT collector. */
+typedef struct ni_span {
+  const uint8_t *NI_UNCHECKED data;
+  size_t size;
+} ni_span;
 
 /* PNG verified core (src/nanoimage_png_core.c). The struct has no padding and
  * offsets are probed by the Lean translator. `inflate` stays in the shell. */
@@ -313,6 +324,11 @@ int ni_png_decode_raw_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_siz
                            const ni_png_info *NI_NULLABLE info,
                            uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
                            size_t bytes_size);
+int ni_png_idat_count(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                      size_t *count);
+int ni_png_collect_idat(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                        ni_span *NI_COUNT(span_cap) spans, size_t span_cap,
+                        size_t *span_count);
 
 #ifdef __cplusplus
 }

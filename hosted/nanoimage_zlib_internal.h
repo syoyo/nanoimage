@@ -4,10 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct {
-  const uint8_t *data;
-  size_t size;
-} ni_zlib_span;
+#include "../src/nanoimage_core.h"
+
+typedef ni_span ni_zlib_span;
 
 int ni_zlib_inflate_stored_spans(const ni_zlib_span *spans, size_t span_count,
                                  uint8_t *output, size_t output_len,

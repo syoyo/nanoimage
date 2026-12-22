@@ -22,49 +22,6 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_end(args);
 }
 
-static int ni_collect_gif_subblocks(const uint8_t *bytes, size_t size,
-                                    size_t *off, uint8_t **out_data,
-                                    size_t *out_size, char *err,
-                                    size_t err_capacity) {
-  uint8_t *data = NULL;
-  size_t total = 0u;
-
-  while (*off < size) {
-    uint8_t block_len = bytes[*off];
-    *off += 1u;
-    if (block_len == 0u) {
-      *out_data = data;
-      *out_size = total;
-      return 1;
-    }
-    if (*off + (size_t)block_len > size) {
-      ni_stbi_free(data);
-      ni_set_error(err, err_capacity, "truncated GIF image data");
-      return 0;
-    }
-    if (!ni_size_add(total, (size_t)block_len, &total)) {
-      ni_stbi_free(data);
-      ni_set_error(err, err_capacity, "GIF image data too large");
-      return 0;
-    }
-    {
-      uint8_t *new_data = (uint8_t *)ni_stbi_realloc(data, total);
-      if (new_data == NULL) {
-        ni_stbi_free(data);
-        ni_set_error(err, err_capacity, "out of memory for GIF image data");
-        return 0;
-      }
-      data = new_data;
-    }
-    memcpy(data + total - (size_t)block_len, bytes + *off, (size_t)block_len);
-    *off += (size_t)block_len;
-  }
-
-  ni_stbi_free(data);
-  ni_set_error(err, err_capacity, "truncated GIF image data stream");
-  return 0;
-}
-
 int ni_gif_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_gif_info gif;
   int code;
@@ -125,10 +82,10 @@ int ni_gif_decode(const uint8_t *bytes, size_t size, const uint8_t *data,
 int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                             char *err, size_t err_capacity) {
   ni_image_info info;
+  ni_gif_info gif;
   uint8_t *pixels;
   uint8_t *compressed = NULL;
   size_t compressed_size = 0u;
-  size_t off;
   int code;
   /* LZW scratch lives on the stack so the allocator footprint is unchanged. */
   uint16_t scratch[NI_GIF_SCRATCH_SIZE / 2u];
@@ -145,19 +102,30 @@ int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
-  {
-    ni_gif_info gif;
-
-    code = ni_gif_header(bytes, size, &gif);
+  code = ni_gif_header(bytes, size, &gif);
+  if (code != NI_GIF_OK) {
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_GIF, code));
+    return 0;
+  }
+  code = ni_gif_collect_size(bytes, size, gif.data_offset, &compressed_size);
+  if (code != NI_GIF_OK) {
+    ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_GIF, code));
+    return 0;
+  }
+  if (compressed_size != 0u) {
+    compressed = (uint8_t *)ni_stbi_malloc(compressed_size);
+    if (compressed == NULL) {
+      ni_set_error(err, err_capacity, "%s",
+                   ni_strerror(NI_FORMAT_GIF, NI_ERR_OUT_OF_MEMORY));
+      return 0;
+    }
+    code = ni_gif_collect(bytes, size, gif.data_offset, compressed,
+                          compressed_size, &compressed_size);
     if (code != NI_GIF_OK) {
+      ni_stbi_free(compressed);
       ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_GIF, code));
       return 0;
     }
-    off = gif.data_offset;
-  }
-  if (!ni_collect_gif_subblocks(bytes, size, &off, &compressed, &compressed_size,
-                                err, err_capacity)) {
-    return 0;
   }
 
   pixels = (uint8_t *)ni_stbi_malloc(info.data_size);

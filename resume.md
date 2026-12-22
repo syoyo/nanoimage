@@ -98,6 +98,9 @@ the new JPEG initialization and the BMP input prefix required regeneration.
   (`ni_<fmt>_header`, `ni_<fmt>_decode_into`) keep their names.
 - [ ] Move GIF sub-block and PNG IDAT collection into the core
   (`ni_gif_collect`, `ni_png_collect_idat`); zero the JPEG info block there too.
+  `ni_gif_collect{,_size}` and `ni_png_{idat_count,collect_idat}` now live in
+  the cores (not yet in the translated `FUNCTIONS` list). JPEG info zeroing is
+  blocked on `c2lean` not supporting `sizeof(expr)` or initializer lists.
 - [ ] `src/nanoimage_inflate.c` (raw DEFLATE, zlib framing, Adler-32), written
   in the subset `c2lean.py` accepts, with tables in caller scratch.
 - [ ] `src/nanoimage_deflate.c`: LZ77 with fixed Huffman codes. Output will be

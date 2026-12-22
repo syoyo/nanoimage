@@ -20,36 +20,13 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_end(args);
 }
 
-/* Number of IDAT chunks; the header has already validated the chunk walk. */
-static size_t ni_png_count_idat(const uint8_t *bytes, size_t size) {
-  size_t count = 0u;
-  size_t off = 8u;
-
-  while (off + 12u <= size) {
-    uint32_t clen = ni_read_u32be(&bytes[off]);
-    size_t total = 8u + (size_t)clen + 4u;
-    if (off + total > size) {
-      break;
-    }
-    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
-        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
-      count += 1u;
-    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
-               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
-      break;
-    }
-    off += total;
-  }
-  return count;
-}
-
-static size_t ni_png_scratch_size(const uint8_t *bytes, size_t size,
-                                  size_t raw_size) {
-  return ni_png_count_idat(bytes, size) * sizeof(ni_zlib_span) + raw_size;
+static size_t ni_png_scratch_size(size_t span_count, size_t raw_size) {
+  return span_count * sizeof(ni_span) + raw_size;
 }
 
 int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_png_info png;
+  size_t span_count;
   int code;
 
   if ((bytes == NULL) || (info == NULL)) {
@@ -59,13 +36,17 @@ int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   if (code != NI_PNG_OK) {
     return code;
   }
+  code = ni_png_idat_count(bytes, size, &span_count);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
   info->width = png.width;
   info->height = png.height;
   info->channels = png.out_channels;
   info->bit_depth = (png.color_type == 3u) ? 8u : png.bit_depth;
   info->row_stride = (png.height != 0u) ? png.output_size / png.height : 0u;
   info->data_size = png.output_size;
-  info->scratch_size = ni_png_scratch_size(bytes, size, png.raw_size);
+  info->scratch_size = ni_png_scratch_size(span_count, png.raw_size);
   return NI_PNG_OK;
 }
 
@@ -73,11 +54,10 @@ int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
                   uint8_t *out, size_t out_cap, void *scratch,
                   size_t scratch_size) {
   ni_png_info png;
-  ni_zlib_span *spans;
+  ni_span *spans;
   uint8_t *raw;
-  size_t span_cap;
-  size_t span_count = 0u;
-  size_t off;
+  size_t span_count;
+  size_t collected = 0u;
   size_t inflated = 0u;
   int inflated_ok;
   int code;
@@ -98,32 +78,24 @@ int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
   if (out_cap < png.output_size) {
     return NI_ERR_OUT_TOO_SMALL;
   }
-  span_cap = ni_png_count_idat(bytes, size);
-  if (scratch_size < ni_png_scratch_size(bytes, size, png.raw_size)) {
+  code = ni_png_idat_count(bytes, size, &span_count);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
+  if (scratch_size < ni_png_scratch_size(span_count, png.raw_size)) {
     return NI_ERR_SCRATCH_TOO_SMALL;
   }
-  spans = (ni_zlib_span *)scratch;
-  raw = (uint8_t *)scratch + span_cap * sizeof(ni_zlib_span);
+  spans = (ni_span *)scratch;
+  raw = (uint8_t *)scratch + span_count * sizeof(ni_span);
 
   /* Collect contiguous IDAT data spans (the header already validated the
    * chunk structure and CRCs). */
-  off = 8u;
-  while (off + 12u <= size) {
-    uint32_t clen = ni_read_u32be(&bytes[off]);
-    size_t total = 8u + (size_t)clen + 4u;
-    if (off + total > size) {
-      break;
-    }
-    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
-        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
-      spans[span_count].data = bytes + off + 8u;
-      spans[span_count].size = (size_t)clen;
-      span_count += 1u;
-    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
-               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
-      break;
-    }
-    off += total;
+  code = ni_png_collect_idat(bytes, size, spans, span_count, &collected);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
+  if (collected != span_count) {
+    return NI_PNG_ERR_IDAT_SIZE;
   }
 
   memset(out, 0, png.output_size);
