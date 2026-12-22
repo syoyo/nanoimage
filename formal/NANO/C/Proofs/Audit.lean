@@ -168,5 +168,7 @@ import NANO.C.Proofs.NiJpegLoadHeader
 
 #print axioms NANO.gifDecode_eq_gifDecodeInto
 #print axioms NANO.C.Proofs.ni_gif_decode_into_exs
+#print axioms NANO.C.Proofs.ni_gif_decode_into_err_exs
 #print axioms NANO.C.Proofs.ni_gif_load_exs
 #print axioms NANO.C.Proofs.ni_gif_load_short_exs
+#print axioms NANO.C.Proofs.ni_gif_load_decode_err_exs

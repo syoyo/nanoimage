@@ -103,5 +103,7 @@ NANO.C.Proofs.ni_gif_header_ok_exs
 # GIF decode and load (M7)
 NANO.gifDecode_eq_gifDecodeInto
 NANO.C.Proofs.ni_gif_decode_into_exs
+NANO.C.Proofs.ni_gif_decode_into_err_exs
 NANO.C.Proofs.ni_gif_load_exs
 NANO.C.Proofs.ni_gif_load_short_exs
+NANO.C.Proofs.ni_gif_load_decode_err_exs

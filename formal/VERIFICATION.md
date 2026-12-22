@@ -31,7 +31,7 @@ of `{propext, Classical.choice, Quot.sound}`. `sorryAx`, `Lean.ofReduceBool`
 | Phase 1 helpers | readers, size math, clamp, scale, packed bits, Paeth proven; `ni_zero_bytes`, `ni_copy_bytes`, `ni_row_add_u8_scalar` proven (`NiCoreBuffers.lean`) and covered by whole-buffer cdiff arms. |
 | Phase 2 BMP | header, decode, load, the four **pre-loop** failure theorems (out-cap 12, mul-fits/trunc-pixels 9, trunc-palette 10), and the **mid-decode palette-index (11)** path proven (`ni_bmp_decode_into_palette_index_exs`); other mid-decode codes are covered by cdiff. |
 | Phase 3 TGA | **complete** (header, write-pixel, rle/rne loops, decode, load) |
-| Phase 4 GIF | **success path complete** — header success/error (`ni_gif_header_ok_exs`, `NiGifHeader.lean`), LZW decode into RGBA (`ni_gif_decode_into_exs`, `NiGifDecodeDefs/Loops/Top.lean`), spec bridge `gifDecode_eq_gifDecodeInto`, and composed load tail (`ni_gif_load_exs`, header-error `ni_gif_load_short_exs`, `NiGifLoad.lean`; `GifCollectOkExs` collector boundary). Decode error returns (12/13/14/15/16/17/18/21) are covered by cdiff; a separate error-refinement theorem is not proved. |
+| Phase 4 GIF | **decode and load complete** — header success/error (`ni_gif_header_ok_exs`, `NiGifHeader.lean`), LZW decode into RGBA (`ni_gif_decode_into_exs`), decode error refinement (`ni_gif_decode_into_err_exs`, covering 12/13/14/15/16/17/18/21 and the palette-first 14 case), spec bridge `gifDecode_eq_gifDecodeInto`, and composed load tail (`ni_gif_load_exs`, header-error `ni_gif_load_short_exs`, decode-error `ni_gif_load_decode_err_exs`, `NiGifLoad.lean`; `GifCollectOkExs` collector boundary). |
 | Phase 5 PNG | pass-size, CRC-32 (offset-0 and interior-pointer forms), in-place unfilter (filters 0–4), header refinement (M4: `ni_png_header_exs` errors 1–25 and `ni_png_header_ok_exs` success), raw decode refinement (`ni_png_decode_raw_into_exs`) and hand-written composed load shell (`ni_png_load_exs`, with zlib inflate as declared oracle) proven |
 | Phase 6 DEFLATE/zlib | **not started** — zlib inflate is a declared oracle (see Trusted boundary) |
 | Phase 7 JPEG | **success path complete** — IDCT, bit reader, Huffman, header error/success, AC/block/MCU/outer decode refinement, unconditional-spec `Final.ni_jpeg_decode_into_exs` (with explicit `JpegDecodeReady` memory/pointer and no-i32-overflow contract), and composed load `ni_jpeg_load_exs_of_spec`; JPEG decode error codes 10–17 remain cdiff-only |
@@ -174,9 +174,11 @@ composed load theorems use `[propext, Classical.choice, Quot.sound]`.
    companion `ni_gif_load_short_exs` are in `NiGifLoad.lean`; collection is the
    declared oracle boundary `GifCollectOkExs`. Generated bodies:
    `ni_gif_header_loop{0,1}`, `ni_gif_decode_into_loop{0,1,2,3,4}`.
-   Decode error refinement (codes 12/13/14/15/16/17/18/21) is not separately
-   proved; cdiff exercises the reachable codes 12/13/14/17/18/21 and checks
-   three-way agreement with C/MiniC/spec.
+   Decode error refinement is proved as `ni_gif_decode_into_err_exs`: every
+   `gifDecodeInto` error is matched by the C body returning that code, or code
+   14 when the pixel emitter rejects a palette index first. The load-level
+   companion is `ni_gif_load_decode_err_exs`. cdiff exercises the reachable
+   codes and checks three-way agreement with C/MiniC/spec.
 6. **BMP.** Pre-loop failures and the mid-decode
    `NI_BMP_ERR_PALETTE_INDEX` (11) path are proven. The latter spans the
    spec first-failure lemmas (`mapM_row_error_first`,

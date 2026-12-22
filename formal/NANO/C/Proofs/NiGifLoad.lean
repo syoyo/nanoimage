@@ -609,6 +609,224 @@ theorem ni_gif_load_exs
       (ExS.seq hIteDec (ExS.seq hMetaExs hRet))))
   · exact hOutFinal
 
+/-- Decode-error companion of `ni_gif_load_exs`: when the header and
+    collector succeed but the LZW decode fails, the load tail returns the decode
+    code (or 14 if the palette check fires first) and skips the metadata. -/
+theorem ni_gif_load_decode_err_exs
+    (m : Mem) (h : GifInfo)
+    (bd infoBd dataB outp dpp dsp stp imageBd : Nat)
+    (d infoBlk data pblk sblk stkblk : List UInt8)
+    (size endOff outCap e : Nat) (ro : Bool)
+    (hro : ro = false) (he0 : e ≠ 0) (he31 : e < 2147483648)
+    (hHeader : GifHeaderOkExs m bd infoBd size d infoBlk h ro)
+    (hCollect : GifCollectOkExs m dataB size d data endOff h)
+    (hImageZero : m imageBd = some (List.replicate 32 0))
+    (hBases : GifBasesDistinct bd dataB outp dpp dsp stp)
+    (hExtra : GifLoadBasesDistinct infoBd imageBd bd dataB outp dpp dsp stp)
+    (hmOut : m outp = some (List.replicate h.outputSize 0))
+    (hmP : m dpp = some pblk) (hmS : m dsp = some sblk) (hmStk : m stp = some stkblk)
+    (hpm0 : GifPrefixMem pblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
+    (hsm0 : GifSuffixMem sblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
+    (hstk0 : GifStackMem stkblk [])
+    (hbounds : GifInfoBounds h) (hw : 0 < h.width)
+    (houtSize : h.outputSize = 4 * (h.width * h.height))
+    (hinter : h.interlaced = 0 ∨ h.interlaced = 1)
+    (hhas : h.hasTransparent = 0 ∨ h.hasTransparent = 1)
+    (hcol64 : h.colorOffset + h.colorEntries * 3 < 18446744073709551616)
+    (hcolpal : h.colorOffset + h.colorEntries * 3 ≤ d.length)
+    (hdataSafe : data.length * 8 + 16 < 18446744073709551616)
+    (hdec : gifDecodeInto d h data outCap = .error e) :
+    (∃ s', ExS Gen.prog
+        (gifLoadState bd infoBd dataB outp dpp dsp stp imageBd size data.length outCap m ro)
+        gifLoadStmt (.ret (some (.int i32 e))) s' ∧ s'.ro = false) ∨
+    (∃ s', ExS Gen.prog
+        (gifLoadState bd infoBd dataB outp dpp dsp stp imageBd size data.length outCap m ro)
+        gifLoadStmt (.ret (some (.int i32 14))) s' ∧ s'.ro = false) := by
+  have hBoundsAll : GifInfoBounds h := hbounds
+  obtain ⟨hOut64, _hColOff64, _hColEnt64, _hDataOff64, hWidthLt, hHeightLt,
+    _hMcsLt, _hTransLt, _hHasLt, _hInterLt⟩ := hBoundsAll
+  let s0 : State := gifLoadState bd infoBd dataB outp dpp dsp stp imageBd size data.length outCap m ro
+  have h0 : s0.locals 0 = some (.ptr bd 0) := rfl
+  have h1 : s0.locals 1 = some (.int u64 size) := rfl
+  have h2 : s0.locals 2 = some (.ptr infoBd 0) := rfl
+  have h4 : s0.locals 4 = some (.ptr dataB 0) := rfl
+  have h5 : s0.locals 5 = some (.int u64 data.length) := rfl
+  have h6 : s0.locals 6 = some (.ptr outp 0) := rfl
+  have h7 : s0.locals 7 = some (.int u64 outCap) := rfl
+  have h8 : s0.locals 8 = some (.ptr dpp 0) := rfl
+  have h9 : s0.locals 9 = some (.ptr dsp 0) := rfl
+  have h10 : s0.locals 10 = some (.ptr stp 0) := rfl
+  have h11 : s0.locals 11 = some (.ptr imageBd 0) := rfl
+  have h12 : s0.locals 12 = some (.int i32 0) := rfl
+  obtain ⟨sH, hHdrBody, hHdrInfo, hHdrBd, hHdrMem, _hHdrRo, hInfoEq⟩ := hHeader
+  -- header call
+  have hHdrArgs : EvArgs Gen.prog s0 [(.var 0), (.var 1), (.var 2)]
+      [.ptr bd 0, .int u64 size, .ptr infoBd 0] :=
+    EvArgs.cons (EvE.var h0) (EvArgs.cons (EvE.var h1) (EvArgs.cons (EvE.var h2) EvArgs.nil))
+  have hHdrBody' : ExS Gen.prog
+      ⟨frameLocals Gen.ni_gif_header.params
+        [.ptr bd 0, .int u64 size, .ptr infoBd 0], s0.mem, s0.ro⟩
+      Gen.ni_gif_header.body (.ret (some (.int i32 0))) sH := by
+    have hp : Gen.ni_gif_header.params = [0, 1, 2] := rfl
+    simpa [hp, s0, gifLoadState] using hHdrBody
+  have hHdrCall : ExS Gen.prog s0
+      (.call (some 3) 27 [(.var 0), (.var 1), (.var 2)]) .normal
+      { s0 with mem := sH.mem, locals := s0.locals.upd 3 (.int i32 0) } :=
+    ExS.call_dst hHdrArgs (show Gen.prog 27 = some Gen.ni_gif_header from rfl)
+      (show Gen.ni_gif_header.params.length = 3 from rfl) hHdrBody'
+  let s1 : State := { s0 with mem := sH.mem, locals := s0.locals.upd 3 (.int i32 0) }
+  have h3_1 : s1.locals 3 = some (.int i32 0) := by
+    rw [show s1.locals = s0.locals.upd 3 (.int i32 0) from rfl, Locals.upd_same]
+  have hE : EvE Gen.prog s1
+      (.bin .ne (some i32) (.var 3) (.const (.int i32 0))) (boolVal false) := by
+    have e : EvE Gen.prog s1
+        (.bin .ne (some i32) (.var 3) (.const (.int i32 0)))
+        (boolVal (decide (IntTy.toInt i32 0 ≠ IntTy.toInt i32 0))) :=
+      EvE.bin (EvE.var h3_1) (EvE.const _) (bin_i32_ne 0 0)
+    rw [show (decide (IntTy.toInt i32 0 ≠ IntTy.toInt i32 0)) = false from by decide] at e
+    exact e
+  have hIteHdr : ExS Gen.prog s1
+      (.ite (.bin .ne (some i32) (.var 3) (.const (.int i32 0)))
+        (.ret (some (.var 3))) .skip) .normal s1 :=
+    ExS.ite hE (truthy_boolVal false) ExS.skip
+  have h0_1 : s1.locals 0 = some (.ptr bd 0) :=
+    locals_upd_extract 3 (.int i32 0) 0 (by decide : ¬ (0 : Nat) = 3) h0
+  have h1_1 : s1.locals 1 = some (.int u64 size) :=
+    locals_upd_extract 3 (.int i32 0) 1 (by decide : ¬ (1 : Nat) = 3) h1
+  have h2_1 : s1.locals 2 = some (.ptr infoBd 0) :=
+    locals_upd_extract 3 (.int i32 0) 2 (by decide : ¬ (2 : Nat) = 3) h2
+  have h4_1 : s1.locals 4 = some (.ptr dataB 0) :=
+    locals_upd_extract 3 (.int i32 0) 4 (by decide : ¬ (4 : Nat) = 3) h4
+  have h5_1 : s1.locals 5 = some (.int u64 data.length) :=
+    locals_upd_extract 3 (.int i32 0) 5 (by decide : ¬ (5 : Nat) = 3) h5
+  have h6_1 : s1.locals 6 = some (.ptr outp 0) :=
+    locals_upd_extract 3 (.int i32 0) 6 (by decide : ¬ (6 : Nat) = 3) h6
+  have h7_1 : s1.locals 7 = some (.int u64 outCap) :=
+    locals_upd_extract 3 (.int i32 0) 7 (by decide : ¬ (7 : Nat) = 3) h7
+  have h8_1 : s1.locals 8 = some (.ptr dpp 0) :=
+    locals_upd_extract 3 (.int i32 0) 8 (by decide : ¬ (8 : Nat) = 3) h8
+  have h9_1 : s1.locals 9 = some (.ptr dsp 0) :=
+    locals_upd_extract 3 (.int i32 0) 9 (by decide : ¬ (9 : Nat) = 3) h9
+  have h10_1 : s1.locals 10 = some (.ptr stp 0) :=
+    locals_upd_extract 3 (.int i32 0) 10 (by decide : ¬ (10 : Nat) = 3) h10
+  have h11_1 : s1.locals 11 = some (.ptr imageBd 0) :=
+    locals_upd_extract 3 (.int i32 0) 11 (by decide : ¬ (11 : Nat) = 3) h11
+  have h12_1 : s1.locals 12 = some (.int i32 0) :=
+    locals_upd_extract 3 (.int i32 0) 12 (by decide : ¬ (12 : Nat) = 3) h12
+  -- memory after the header call
+  have hm1_bd : s1.mem bd = some d := hHdrBd
+  have hm1_info : s1.mem infoBd = some (gifInfoBlock h) := by
+    rw [show s1.mem = sH.mem from rfl, hHdrMem, hInfoEq]
+    simp [Mem.upd]
+  have hNoUpd : ∀ j, j ≠ infoBd → s1.mem j = m j := by
+    intro j hj
+    rw [show s1.mem = sH.mem from rfl, hHdrMem]
+    simp [Mem.upd, hj]
+  have hm1_data : s1.mem dataB = some data := by
+    rw [hNoUpd dataB (Ne.symm hExtra.info_data)]; exact hCollect.2
+  have hm1_out : s1.mem outp = some (List.replicate h.outputSize 0) := by
+    rw [hNoUpd outp (Ne.symm hExtra.info_out)]; exact hmOut
+  have hm1_p : s1.mem dpp = some pblk := by
+    rw [hNoUpd dpp (Ne.symm hExtra.info_p)]; exact hmP
+  have hm1_s : s1.mem dsp = some sblk := by
+    rw [hNoUpd dsp (Ne.symm hExtra.info_s)]; exact hmS
+  have hm1_stk : s1.mem stp = some stkblk := by
+    rw [hNoUpd stp (Ne.symm hExtra.info_stk)]; exact hmStk
+  have hm1_image : s1.mem imageBd = some (List.replicate 32 0) := by
+    rw [hNoUpd imageBd (Ne.symm hExtra.info_image)]; exact hImageZero
+  -- decode call
+  have hDecArgs : EvArgs Gen.prog s1
+      [(.var 0), (.var 4), (.var 5), (.var 2), (.var 6), (.var 7), (.var 8), (.var 9), (.var 10)]
+      [.ptr bd 0, .ptr dataB 0, .int u64 data.length, .ptr infoBd 0, .ptr outp 0,
+       .int u64 outCap, .ptr dpp 0, .ptr dsp 0, .ptr stp 0] :=
+    EvArgs.cons (EvE.var h0_1) (EvArgs.cons (EvE.var h4_1) (EvArgs.cons (EvE.var h5_1)
+      (EvArgs.cons (EvE.var h2_1) (EvArgs.cons (EvE.var h6_1)
+        (EvArgs.cons (EvE.var h7_1) (EvArgs.cons (EvE.var h8_1)
+          (EvArgs.cons (EvE.var h9_1) (EvArgs.cons (EvE.var h10_1) EvArgs.nil))))))))
+  have hDecErrRes := ni_gif_decode_into_err_exs (m := s1.mem) (h := h)
+    (d := d) (data := data) (pblk := pblk) (sblk := sblk) (stkblk := stkblk)
+    (db := bd) (dataB := dataB) (infoBd := infoBd) (outp := outp)
+    (dpp := dpp) (dsp := dsp) (stp := stp) (outCap := outCap) (ro := s1.ro)
+    hm1_bd hm1_data hm1_info hm1_out hm1_p hm1_s hm1_stk hpm0 hsm0 hstk0 hBases
+    hbounds hw houtSize hinter hhas hcol64 hcolpal hdataSafe
+    (by simpa [s1, s0, gifLoadState] using hro) e hdec
+  have hDecParams : Gen.ni_gif_decode_into.params = [0, 1, 2, 3, 4, 5, 6, 7, 8] := rfl
+  rcases hDecErrRes with ⟨sD, hDecBody⟩ | ⟨sD, hDecBody⟩
+  · have hDecBody' : ExS Gen.prog
+        ⟨frameLocals Gen.ni_gif_decode_into.params
+          [.ptr bd 0, .ptr dataB 0, .int u64 data.length, .ptr infoBd 0, .ptr outp 0,
+           .int u64 outCap, .ptr dpp 0, .ptr dsp 0, .ptr stp 0], s1.mem, s1.ro⟩
+        Gen.ni_gif_decode_into.body (.ret (some (.int i32 e))) sD := by
+      simpa [hDecParams] using hDecBody
+    have hDecCall : ExS Gen.prog s1
+        (.call (some 12) 28 [(.var 0), (.var 4), (.var 5), (.var 2), (.var 6),
+          (.var 7), (.var 8), (.var 9), (.var 10)]) .normal
+        { s1 with mem := sD.mem, locals := s1.locals.upd 12 (.int i32 e) } :=
+      ExS.call_dst hDecArgs (show Gen.prog 28 = some Gen.ni_gif_decode_into from rfl)
+        (show Gen.ni_gif_decode_into.params.length = 9 from rfl) hDecBody'
+    let s2 : State := { s1 with mem := sD.mem, locals := s1.locals.upd 12 (.int i32 e) }
+    have h12_2 : s2.locals 12 = some (.int i32 e) := by
+      rw [show s2.locals = s1.locals.upd 12 (.int i32 e) from rfl, Locals.upd_same]
+    have hE2 : EvE Gen.prog s2
+        (.bin .ne (some i32) (.var 12) (.const (.int i32 0))) (boolVal true) := by
+      have ee : EvE Gen.prog s2
+          (.bin .ne (some i32) (.var 12) (.const (.int i32 0)))
+          (boolVal (decide (IntTy.toInt i32 e ≠ IntTy.toInt i32 0))) :=
+        EvE.bin (EvE.var h12_2) (EvE.const _) (bin_i32_ne e 0)
+      rw [show (decide (IntTy.toInt i32 e ≠ IntTy.toInt i32 0)) = true from by
+        rw [toInt_i32_small he31]
+        simp [IntTy.toInt, he0]] at ee
+      exact ee
+    have hIteDec : ExS Gen.prog s2
+        (.ite (.bin .ne (some i32) (.var 12) (.const (.int i32 0)))
+          (.ret (some (.var 12))) .skip) (.ret (some (.int i32 e))) s2 :=
+      ExS.ite hE2 (truthy_boolVal true) (ExS.ret (EvE.var h12_2))
+    have hFull : ExS Gen.prog s0 gifLoadStmt
+        (.ret (some (.int i32 e))) s2 :=
+      ExS.seq hHdrCall (ExS.seq hIteHdr (ExS.seq hDecCall (ExS.seq_ret hIteDec)))
+    refine Or.inl ⟨s2, ?_, ?_⟩
+    · simpa [s0] using hFull
+    · show s1.ro = false
+      show s0.ro = false
+      exact hro
+  · have hDecBody' : ExS Gen.prog
+        ⟨frameLocals Gen.ni_gif_decode_into.params
+          [.ptr bd 0, .ptr dataB 0, .int u64 data.length, .ptr infoBd 0, .ptr outp 0,
+           .int u64 outCap, .ptr dpp 0, .ptr dsp 0, .ptr stp 0], s1.mem, s1.ro⟩
+        Gen.ni_gif_decode_into.body (.ret (some (.int i32 14))) sD := by
+      simpa [hDecParams] using hDecBody
+    have hDecCall : ExS Gen.prog s1
+        (.call (some 12) 28 [(.var 0), (.var 4), (.var 5), (.var 2), (.var 6),
+          (.var 7), (.var 8), (.var 9), (.var 10)]) .normal
+        { s1 with mem := sD.mem, locals := s1.locals.upd 12 (.int i32 14) } :=
+      ExS.call_dst hDecArgs (show Gen.prog 28 = some Gen.ni_gif_decode_into from rfl)
+        (show Gen.ni_gif_decode_into.params.length = 9 from rfl) hDecBody'
+    let s2 : State := { s1 with mem := sD.mem, locals := s1.locals.upd 12 (.int i32 14) }
+    have h12_2 : s2.locals 12 = some (.int i32 14) := by
+      rw [show s2.locals = s1.locals.upd 12 (.int i32 14) from rfl, Locals.upd_same]
+    have hE2 : EvE Gen.prog s2
+        (.bin .ne (some i32) (.var 12) (.const (.int i32 0))) (boolVal true) := by
+      have ee : EvE Gen.prog s2
+          (.bin .ne (some i32) (.var 12) (.const (.int i32 0)))
+          (boolVal (decide (IntTy.toInt i32 14 ≠ IntTy.toInt i32 0))) :=
+        EvE.bin (EvE.var h12_2) (EvE.const _) (bin_i32_ne 14 0)
+      rw [show (decide (IntTy.toInt i32 14 ≠ IntTy.toInt i32 0)) = true from by
+        rw [toInt_i32_small (by omega)]
+        simp [IntTy.toInt]] at ee
+      exact ee
+    have hIteDec : ExS Gen.prog s2
+        (.ite (.bin .ne (some i32) (.var 12) (.const (.int i32 0)))
+          (.ret (some (.var 12))) .skip) (.ret (some (.int i32 14))) s2 :=
+      ExS.ite hE2 (truthy_boolVal true) (ExS.ret (EvE.var h12_2))
+    have hFull : ExS Gen.prog s0 gifLoadStmt
+        (.ret (some (.int i32 14))) s2 :=
+      ExS.seq hHdrCall (ExS.seq hIteHdr (ExS.seq hDecCall (ExS.seq_ret hIteDec)))
+    refine Or.inr ⟨s2, ?_, ?_⟩
+    · simpa [s0] using hFull
+    · show s1.ro = false
+      show s0.ro = false
+      exact hro
+
 /-! ### Header-error short-circuit -/
 
 theorem ni_gif_load_short_exs

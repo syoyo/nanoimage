@@ -241,9 +241,10 @@ def _gif_minimal(w, h, codes, colors, *, interlaced=False,
 
 
 def gif_deterministic_cases():
-    """Fixed GIF decode cases covering success, interlace, transparency and
-    LZW error gates 12 (truncated stream), 13 (early end), 14 (bad code) and
-    17 (output overflow)."""
+    """Fixed GIF decode cases covering success, interlace, transparency
+    (hit and miss), code-size growth, a mid-stream clear, a long dictionary
+    chain, an invalid minimum code size, and LZW error gates 12 (truncated
+    stream), 13 (early end), 14 (bad code) and 17 (output overflow)."""
     cols2 = [(10, 20, 30), (200, 100, 50)]
     cols4 = [(10, 20, 30), (200, 100, 50), (60, 70, 80), (240, 230, 220)]
     cases = {
@@ -259,8 +260,15 @@ def gif_deterministic_cases():
         "early": _gif_minimal(2, 2, [5], cols2),
         "invalid": _gif_minimal(2, 2, [6], cols2),
         "overflow": _gif_minimal(1, 3, [4, 0, 1, 6], cols2),
+        "transparent_miss": _gif_minimal(1, 1, [1], cols2, transparent=0),
+        "clear": _gif_minimal(2, 2, [0, 1, 4, 2, 3], cols4),
+        "invalid_mcs": _gif_minimal(1, 1, [0], cols2, mcs=1),
+        "long_chain": _gif_minimal(8, 8, [0] + list(range(1, 66)),
+                                   [(i, 0, 0) for i in range(256)], mcs=8),
     }
-    return ["gif_decode " + d.hex() for d in cases.values()]
+    lines = ["gif_decode " + d.hex() for d in cases.values()]
+    lines.append("gif_decode_cap 0 " + cases["1x1"].hex())
+    return lines
 
 
 def _pchunk(t, data):

@@ -16,10 +16,10 @@ Continue the formal verification of the nanoimage loading path in
   `formal/tools/top_theorems.txt`; update `formal/VERIFICATION.md` and
   `resume.md`.
 
-## Current state (manifest 84 theorems)
+## Current state (manifest 86 theorems)
 
 Verified state: `make verify` green (unit tests, Lean build + `c2lean.py
---check`, cdiff **8112 cases, 0 mismatches**, audit **84 top theorems**),
+--check`, cdiff **8117 cases, 0 mismatches**, audit **86 top theorems**),
 axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
 
 - **M2 (JPEG header success) — complete.** `SuccessFull.jpegHeaderOkExs_of_spec`
@@ -50,13 +50,15 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
   - `NiGifDecodeDefs.lean`, `NiGifDecodeLoops.lean`, `NiGifDecodeTop.lean`
     prove `ni_gif_decode_into_exs` for loops 0–4.
   - `NiGifLoad.lean` proves `ni_gif_load_exs` (header → collector oracle →
-    decode → `ni_image` metadata) and header-error `ni_gif_load_short_exs`.
+    decode → `ni_image` metadata), decode-error `ni_gif_decode_into_err_exs`,
+    load decode-error `ni_gif_load_decode_err_exs`, and header-error
+    `ni_gif_load_short_exs`.
     Collection stays the `GifCollectOkExs` oracle boundary. Decode error
     returns (12/13/14/17/18/21) are checked by cdiff; no separate error
     refinement theorem is proved.
 - **M8 (BMP palette-index failure) — complete.**
 - **M9 (audit/diff/docs) — complete.** Deterministic GIF (9) and JPEG (3)
-  cases added to `cdiff.py`; manifest/Audit synchronized at 84 tops; docs
+  cases added to `cdiff.py`; manifest/Audit synchronized at 86 tops; docs
   updated.
 
 ## Scope boundaries
@@ -74,7 +76,7 @@ axioms ⊆ `{propext, Classical.choice, Quot.sound}`.
 cd ~/work/nanoimage
 make test
 make lean-check                                   # lake build + c2lean --check
-make lean-diff                                    # cdiff 8112/0
+make lean-diff                                    # cdiff 8117/0
 make lean-audit                                   # Audit.lean + gate.py
 make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan

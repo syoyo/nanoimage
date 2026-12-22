@@ -1742,6 +1742,233 @@ theorem ni_gif_decode_into_loop1_exs
 
 /-! ## Loop 3: stack-pop pixel emitter -/
 
+private theorem gifLoop3_overflow_exs
+    (stp emLen N : Nat) (idx : UInt8) (rest : List UInt8)
+    (stkblk : List UInt8) (s : State)
+    (hfull : N ≤ emLen)
+    (hmT : s.mem stp = some stkblk)
+    (hstack : GifStackMem stkblk (idx :: rest))
+    (h8 : s.locals 8 = some (.ptr stp 0))
+    (h9 : s.locals 9 = some (.int ⟨64, false⟩ emLen))
+    (h11 : s.locals 11 = some (.int ⟨64, false⟩ N))
+    (h32 : s.locals 32 = some (.int ⟨64, false⟩ (rest.length + 1))) :
+    ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+      (.ret (some (.int ⟨32, true⟩ 17))) s' := by
+  have hpop := gifStackMem_pop stkblk idx rest hstack
+  obtain ⟨hstackRest, hidxbyte⟩ := hpop
+  have hidx256 : idx.toNat < 256 := UInt8.toNat_lt idx
+  have hLstk : stkblk.length = 4096 := by simpa [gifStackSize] using hstackRest.1
+  have hRL1 : rest.length + 1 ≤ 4096 := by
+    have := hstack.2.1
+    simp at this
+    omega
+  have hc0 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))
+      (.int ⟨64, false⟩ 0) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega))
+  have hcondTrue : EvE Gen.prog s
+      (.bin .gt (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (boolVal true) := by
+    apply EvE.bin (EvE.var h32) hc0
+    rw [bin_u64_gt]
+    simp
+  have hc1_64 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+      (.int ⟨64, false⟩ 1) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega))
+  have hsub32 : EvE Gen.prog s
+      (.bin .sub (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))
+      (.int ⟨64, false⟩ rest.length) := by
+    apply EvE.bin (EvE.var h32) hc1_64
+    have h := bin_u64_sub (rest.length + 1) 1 (by omega)
+    simpa using h
+  let sA : State := { s with locals := s.locals.upd 32 (.int ⟨64, false⟩ rest.length) }
+  have hset32 : ExS Gen.prog s
+      (.set 32 (.bin .sub (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))) .normal sA :=
+    ExS.set hsub32
+  have h32A : sA.locals 32 = some (.int ⟨64, false⟩ rest.length) := by
+    simpa [sA] using (Locals.upd_same s.locals 32 (.int ⟨64, false⟩ rest.length))
+  have h8A : sA.locals 8 = some (.ptr stp 0) := h8
+  have haddrStk : EvE Gen.prog sA (.index (.var 8) (.var 32) 1)
+      (.ptr stp (0 + rest.length * 1)) := by
+    refine EvE.index (EvE.var h8A) (EvE.var h32A) ?_
+    change ptrAddN sA.mem (.ptr stp 0) (rest.length * 1) =
+      .ok (.ptr stp (0 + rest.length * 1))
+    exact ptrAddN_ok hmT (by omega)
+  have hloadStk : EvE Gen.prog sA
+      (.load (.int ⟨8, false⟩) (.index (.var 8) (.var 32) 1))
+      (.int ⟨8, false⟩ idx.toNat) := by
+    refine EvE.load haddrStk ?_
+    have hbyte : byteAt stkblk (0 + rest.length * 1) = idx.toNat := by
+      simpa [Nat.zero_add, Nat.mul_one] using hidxbyte
+    exact gif_load_u8 sA.mem stp (0 + rest.length * 1) idx.toNat stkblk hmT
+      (by have := hLstk; omega) hbyte
+  let sB : State := { sA with locals := sA.locals.upd 38 (.int ⟨8, false⟩ idx.toNat) }
+  have hset38 : ExS Gen.prog sA
+      (.set 38 (.load (.int ⟨8, false⟩) (.index (.var 8) (.var 32) 1)))
+      .normal sB :=
+    ExS.set hloadStk
+  have h9B : sB.locals 9 = some (.int ⟨64, false⟩ emLen) := by
+    simpa [sB, sA, Locals.upd] using h9
+  have h11B : sB.locals 11 = some (.int ⟨64, false⟩ N) := by
+    simpa [sB, sA, Locals.upd] using h11
+  have hchkOut : EvE Gen.prog sB
+      (.bin .ge (some ⟨64, false⟩) (.var 9) (.var 11)) (boolVal true) := by
+    apply EvE.bin (EvE.var h9B) (EvE.var h11B)
+    rw [bin_u64_ge]
+    simp [show decide (emLen ≥ N) = true from decide_eq_true hfull]
+  have hiteOut : ExS Gen.prog sB
+      (.ite (.bin .ge (some ⟨64, false⟩) (.var 9) (.var 11))
+        (.ret (some (.const (.int ⟨32, true⟩ 17)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 17))) sB :=
+    ExS.ite hchkOut (truthy_boolVal true)
+      (ExS.ret (EvE.const (p := Gen.prog) (s := sB) (.int ⟨32, true⟩ 17)))
+  have hbody : ExS Gen.prog s gifDecodeLoop3Body
+      (.ret (some (.int ⟨32, true⟩ 17))) sB := by
+    dsimp only [gifDecodeLoop3Body, Gen.ni_gif_decode_into_loop3]
+    refine ExS.ite hcondTrue (truthy_boolVal true) ?_
+    refine ExS.seq hset32 ?_
+    refine ExS.seq hset38 ?_
+    exact ExS.seq_ret hiteOut
+  refine ⟨sB, ?_⟩
+  rw [gifDecodeLoop3_eq]
+  exact ExS.loop_ret hbody
+
+private theorem gifLoop3_palette_exs
+    (h : GifInfo) (stp : Nat) (idx : UInt8) (rest : List UInt8)
+    (em : List Nat) (stkblk : List UInt8) (s : State)
+    (hw : 0 < h.width)
+    (hk : em.length < h.width * h.height)
+    (hbad : h.colorEntries ≤ idx.toNat)
+    (hmT : s.mem stp = some stkblk)
+    (hstack : GifStackMem stkblk (idx :: rest))
+    (h8 : s.locals 8 = some (.ptr stp 0))
+    (h9 : s.locals 9 = some (.int ⟨64, false⟩ em.length))
+    (h11 : s.locals 11 = some (.int ⟨64, false⟩ (h.width * h.height)))
+    (h13 : s.locals 13 = some (.int ⟨64, false⟩ h.colorEntries))
+    (h15 : s.locals 15 = some (.int ⟨32, false⟩ h.height))
+    (h17 : s.locals 17 = some (.int ⟨32, false⟩
+      (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y))
+    (h32 : s.locals 32 = some (.int ⟨64, false⟩ (rest.length + 1))) :
+    ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+      (.ret (some (.int ⟨32, true⟩ 14))) s' := by
+  have hpop := gifStackMem_pop stkblk idx rest hstack
+  obtain ⟨hstackRest, hidxbyte⟩ := hpop
+  have hidx256 : idx.toNat < 256 := UInt8.toNat_lt idx
+  have hLstk : stkblk.length = 4096 := by simpa [gifStackSize] using hstackRest.1
+  have hRL1 : rest.length + 1 ≤ 4096 := by
+    have := hstack.2.1
+    simp at this
+    omega
+  have hc0 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))
+      (.int ⟨64, false⟩ 0) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 0 (by omega))
+  have hcondTrue : EvE Gen.prog s
+      (.bin .gt (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))) (boolVal true) := by
+    apply EvE.bin (EvE.var h32) hc0
+    rw [bin_u64_gt]
+    simp
+  have hc1_64 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1)))
+      (.int ⟨64, false⟩ 1) :=
+    EvE.cast (EvE.const _) (u32_u64_cast 1 (by omega))
+  have hsub32 : EvE Gen.prog s
+      (.bin .sub (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))
+      (.int ⟨64, false⟩ rest.length) := by
+    apply EvE.bin (EvE.var h32) hc1_64
+    have h := bin_u64_sub (rest.length + 1) 1 (by omega)
+    simpa using h
+  let sA : State := { s with locals := s.locals.upd 32 (.int ⟨64, false⟩ rest.length) }
+  have hset32 : ExS Gen.prog s
+      (.set 32 (.bin .sub (some ⟨64, false⟩) (.var 32)
+        (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 1))))) .normal sA :=
+    ExS.set hsub32
+  have h32A : sA.locals 32 = some (.int ⟨64, false⟩ rest.length) := by
+    simpa [sA] using (Locals.upd_same s.locals 32 (.int ⟨64, false⟩ rest.length))
+  have h8A : sA.locals 8 = some (.ptr stp 0) := h8
+  have haddrStk : EvE Gen.prog sA (.index (.var 8) (.var 32) 1)
+      (.ptr stp (0 + rest.length * 1)) := by
+    refine EvE.index (EvE.var h8A) (EvE.var h32A) ?_
+    change ptrAddN sA.mem (.ptr stp 0) (rest.length * 1) =
+      .ok (.ptr stp (0 + rest.length * 1))
+    exact ptrAddN_ok hmT (by omega)
+  have hloadStk : EvE Gen.prog sA
+      (.load (.int ⟨8, false⟩) (.index (.var 8) (.var 32) 1))
+      (.int ⟨8, false⟩ idx.toNat) := by
+    refine EvE.load haddrStk ?_
+    have hbyte : byteAt stkblk (0 + rest.length * 1) = idx.toNat := by
+      simpa [Nat.zero_add, Nat.mul_one] using hidxbyte
+    exact gif_load_u8 sA.mem stp (0 + rest.length * 1) idx.toNat stkblk hmT
+      (by have := hLstk; omega) hbyte
+  let sB : State := { sA with locals := sA.locals.upd 38 (.int ⟨8, false⟩ idx.toNat) }
+  have hset38 : ExS Gen.prog sA
+      (.set 38 (.load (.int ⟨8, false⟩) (.index (.var 8) (.var 32) 1)))
+      .normal sB :=
+    ExS.set hloadStk
+  have h9B : sB.locals 9 = some (.int ⟨64, false⟩ em.length) := by
+    simpa [sB, sA, Locals.upd] using h9
+  have h11B : sB.locals 11 = some (.int ⟨64, false⟩ (h.width * h.height)) := by
+    simpa [sB, sA, Locals.upd] using h11
+  have hchkOut : EvE Gen.prog sB
+      (.bin .ge (some ⟨64, false⟩) (.var 9) (.var 11)) (boolVal false) := by
+    apply EvE.bin (EvE.var h9B) (EvE.var h11B)
+    rw [bin_u64_ge]
+    simp [show decide (em.length ≥ h.width * h.height) = false from
+      decide_eq_false (by omega)]
+  have hiteOut : ExS Gen.prog sB
+      (.ite (.bin .ge (some ⟨64, false⟩) (.var 9) (.var 11))
+        (.ret (some (.const (.int ⟨32, true⟩ 17)))) .skip) .normal sB :=
+    ExS.ite hchkOut (truthy_boolVal false) ExS.skip
+  have h15B : sB.locals 15 = some (.int ⟨32, false⟩ h.height) := by
+    simpa [sB, sA, Locals.upd] using h15
+  have h17B : sB.locals 17 = some (.int ⟨32, false⟩
+      (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y) := by
+    simpa [sB, sA, Locals.upd] using h17
+  have hcy : (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y < h.height :=
+    (gifCursorRunS_bounds h hw em.length hk).2
+  have hchkY : EvE Gen.prog sB
+      (.bin .ge (some ⟨32, false⟩) (.var 17) (.var 15)) (boolVal false) := by
+    apply EvE.bin (EvE.var h17B) (EvE.var h15B)
+    rw [gif_bin_u32_ge]
+    simp [show decide ((gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y ≥ h.height) = false from
+      decide_eq_false (by omega)]
+  have hiteY : ExS Gen.prog sB
+      (.ite (.bin .ge (some ⟨32, false⟩) (.var 17) (.var 15))
+        (.ret (some (.const (.int ⟨32, true⟩ 17)))) .skip) .normal sB :=
+    ExS.ite hchkY (truthy_boolVal false) ExS.skip
+  have h38B : sB.locals 38 = some (.int ⟨8, false⟩ idx.toNat) := by
+    simpa [sB] using (Locals.upd_same sA.locals 38 (.int ⟨8, false⟩ idx.toNat))
+  have h13B : sB.locals 13 = some (.int ⟨64, false⟩ h.colorEntries) := by
+    simpa [sB, sA, Locals.upd] using h13
+  have hcast38_64 : EvE Gen.prog sB (.cast ⟨64, false⟩ (.var 38))
+      (.int ⟨64, false⟩ idx.toNat) :=
+    EvE.cast (EvE.var h38B) (gif_cast_u8_u64 idx.toNat hidx256)
+  have hchkIdx : EvE Gen.prog sB
+      (.bin .ge (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 38)) (.var 13))
+      (boolVal true) := by
+    apply EvE.bin hcast38_64 (EvE.var h13B)
+    rw [bin_u64_ge]
+    simp [show decide (idx.toNat ≥ h.colorEntries) = true from decide_eq_true hbad]
+  have hiteIdx : ExS Gen.prog sB
+      (.ite (.bin .ge (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 38)) (.var 13))
+        (.ret (some (.const (.int ⟨32, true⟩ 14)))) .skip)
+      (.ret (some (.int ⟨32, true⟩ 14))) sB :=
+    ExS.ite hchkIdx (truthy_boolVal true)
+      (ExS.ret (EvE.const (p := Gen.prog) (s := sB) (.int ⟨32, true⟩ 14)))
+  have hbody : ExS Gen.prog s gifDecodeLoop3Body
+      (.ret (some (.int ⟨32, true⟩ 14))) sB := by
+    dsimp only [gifDecodeLoop3Body, Gen.ni_gif_decode_into_loop3]
+    refine ExS.ite hcondTrue (truthy_boolVal true) ?_
+    refine ExS.seq hset32 ?_
+    refine ExS.seq hset38 ?_
+    refine ExS.seq hiteOut ?_
+    refine ExS.seq hiteY ?_
+    exact ExS.seq_ret hiteIdx
+  refine ⟨sB, ?_⟩
+  rw [gifDecodeLoop3_eq]
+  exact ExS.loop_ret hbody
+
 theorem ni_gif_decode_into_loop3_exs
     (h : GifInfo) (d : List UInt8) (db outp stp : Nat)
     (hw : 0 < h.width)
@@ -1752,54 +1979,62 @@ theorem ni_gif_decode_into_loop3_exs
     (hwidth : h.width < 65536) (hheight : h.height < 65536)
     (hcol64 : h.colorOffset + h.colorEntries * 3 < 18446744073709551616)
     (hcolpal : h.colorOffset + h.colorEntries * 3 ≤ d.length)
-    (hne_do : db ≠ outp) (hne_so : stp ≠ outp) :
-    ∀ (full : List UInt8) (em : List Nat) (outb stkblk : List UInt8) (s : State),
-      outb = gifPixels d h em →
-      em.length + full.length ≤ h.width * h.height →
-      (∀ idx ∈ full, idx.toNat < h.colorEntries) →
-      s.mem db = some d →
-      s.mem outp = some outb →
-      s.mem stp = some stkblk →
-      GifStackMem stkblk full →
-      s.ro = false →
-      s.locals 0 = some (.ptr db 0) →
-      s.locals 4 = some (.ptr outp 0) →
-      s.locals 8 = some (.ptr stp 0) →
-      s.locals 9 = some (.int ⟨64, false⟩ em.length) →
-      s.locals 11 = some (.int ⟨64, false⟩ (h.width * h.height)) →
-      s.locals 12 = some (.int ⟨64, false⟩ h.colorOffset) →
-      s.locals 13 = some (.int ⟨64, false⟩ h.colorEntries) →
-      s.locals 14 = some (.int ⟨32, false⟩ h.width) →
-      s.locals 15 = some (.int ⟨32, false⟩ h.height) →
-      s.locals 16 = some (.int ⟨32, false⟩
-        (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.x) →
-      s.locals 17 = some (.int ⟨32, false⟩
-        (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y) →
-      s.locals 18 = some (.int ⟨32, false⟩
-        (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.pass) →
-      s.locals 20 = some (.int ⟨8, false⟩ h.transparentIndex) →
-      s.locals 21 = some (.int ⟨32, true⟩ h.hasTransparent) →
-      s.locals 22 = some (.int ⟨32, true⟩ h.interlaced) →
-      s.locals 32 = some (.int ⟨64, false⟩ full.length) →
-      ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3 .normal s' ∧
-        s'.locals 9 = some (.int ⟨64, false⟩ (em.length + full.length)) ∧
-        s'.locals 16 = some (.int ⟨32, false⟩
-          (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.x) ∧
-        s'.locals 17 = some (.int ⟨32, false⟩
-          (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.y) ∧
-        s'.locals 18 = some (.int ⟨32, false⟩
-          (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.pass) ∧
-        s'.locals 32 = some (.int ⟨64, false⟩ 0) ∧
-        s'.mem outp = some (gifPixels d h (em ++ full.map (fun b => b.toNat))) ∧
-        s'.mem db = some d ∧ s'.mem stp = some stkblk ∧
-        s'.ro = s.ro ∧
-        (∀ b, b ≠ outp → s'.mem b = s.mem b) ∧
-        (∀ j, j ≠ 9 → j ≠ 16 → j ≠ 17 → j ≠ 18 → j ≠ 32 → j ≠ 38 → j ≠ 39 →
-          j ≠ 40 → s'.locals j = s.locals j) := by
-  intro full
-  induction full with
+    (hne_do : db ≠ outp) (hne_so : stp ≠ outp)
+    (full : List UInt8) (em : List Nat) (outb stkblk : List UInt8) (s : State)
+    (houtb : outb = gifPixels d h em)
+    (hem : em.length ≤ h.width * h.height)
+    (hmD : s.mem db = some d)
+    (hmO : s.mem outp = some outb)
+    (hmT : s.mem stp = some stkblk)
+    (hstack : GifStackMem stkblk full)
+    (hro : s.ro = false)
+    (h0 : s.locals 0 = some (.ptr db 0))
+    (h4 : s.locals 4 = some (.ptr outp 0))
+    (h8 : s.locals 8 = some (.ptr stp 0))
+    (h9 : s.locals 9 = some (.int ⟨64, false⟩ em.length))
+    (h11 : s.locals 11 = some (.int ⟨64, false⟩ (h.width * h.height)))
+    (h12 : s.locals 12 = some (.int ⟨64, false⟩ h.colorOffset))
+    (h13 : s.locals 13 = some (.int ⟨64, false⟩ h.colorEntries))
+    (h14 : s.locals 14 = some (.int ⟨32, false⟩ h.width))
+    (h15 : s.locals 15 = some (.int ⟨32, false⟩ h.height))
+    (h16 : s.locals 16 = some (.int ⟨32, false⟩
+      (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.x))
+    (h17 : s.locals 17 = some (.int ⟨32, false⟩
+      (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.y))
+    (h18 : s.locals 18 = some (.int ⟨32, false⟩
+      (gifCursorRunS h em.length ⟨0, 0, 0⟩).2.pass))
+    (h20 : s.locals 20 = some (.int ⟨8, false⟩ h.transparentIndex))
+    (h21 : s.locals 21 = some (.int ⟨32, true⟩ h.hasTransparent))
+    (h22 : s.locals 22 = some (.int ⟨32, true⟩ h.interlaced))
+    (h32 : s.locals 32 = some (.int ⟨64, false⟩ full.length)) :
+      ((em.length + full.length ≤ h.width * h.height →
+          (∀ idx ∈ full, idx.toNat < h.colorEntries) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3 .normal s' ∧
+            s'.locals 9 = some (.int ⟨64, false⟩ (em.length + full.length)) ∧
+            s'.locals 16 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.x) ∧
+            s'.locals 17 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.y) ∧
+            s'.locals 18 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + full.length) ⟨0, 0, 0⟩).2.pass) ∧
+            s'.locals 32 = some (.int ⟨64, false⟩ 0) ∧
+            s'.mem outp = some (gifPixels d h (em ++ full.map (fun b => b.toNat))) ∧
+            s'.mem db = some d ∧ s'.mem stp = some stkblk ∧
+            s'.ro = s.ro ∧
+            (∀ b, b ≠ outp → s'.mem b = s.mem b) ∧
+            (∀ j, j ≠ 9 → j ≠ 16 → j ≠ 17 → j ≠ 18 → j ≠ 32 → j ≠ 38 → j ≠ 39 →
+              j ≠ 40 → s'.locals j = s.locals j)) ∧
+       ((∃ idx ∈ full.take (h.width * h.height - em.length),
+            h.colorEntries ≤ idx.toNat) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ 14))) s') ∧
+       ((h.width * h.height - em.length < full.length ∧
+            (∀ idx ∈ full.take (h.width * h.height - em.length),
+              idx.toNat < h.colorEntries)) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ 17))) s')) := by
+  induction full generalizing em outb stkblk s with
   | nil =>
-      intro em outb stkblk s houtb hcap hfullok hmD hmO hmT hstack hro h0 h4 h8 h9 h11 h12 h13 h14 h15 h16 h17 h18 h20 h21 h22 h32
       have h32z : s.locals 32 = some (.int ⟨64, false⟩ 0) := by simpa using h32
       have hc0 : EvE Gen.prog s (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0)))
           (.int ⟨64, false⟩ 0) :=
@@ -1815,24 +2050,54 @@ theorem ni_gif_decode_into_loop3_exs
         exact ExS.ite hcondFalse (truthy_boolVal false) ExS.brk
       have houtbs : s.mem outp = some (gifPixels d h em) := by
         rw [← houtb]; exact hmO
-      refine ⟨s, ?_, by simpa using h9, ?_, ?_, ?_, h32z, ?_, hmD, hmT, rfl, ?_, ?_⟩
-      · rw [gifDecodeLoop3_eq]
-        exact ExS.loop_brk hbody
-      · simpa using h16
-      · simpa using h17
-      · simpa using h18
-      · simpa using houtbs
-      · intro b _; rfl
-      · intro j _ _ _ _ _ _ _ _; rfl
+      refine ⟨?_, ?_, ?_⟩
+      · intro hcap hfullok
+        refine ⟨s, ?_, by simpa using h9, ?_, ?_, ?_, h32z, ?_, hmD, hmT, rfl, ?_, ?_⟩
+        · rw [gifDecodeLoop3_eq]
+          exact ExS.loop_brk hbody
+        · simpa using h16
+        · simpa using h17
+        · simpa using h18
+        · simpa using houtbs
+        · intro b _; rfl
+        · intro j _ _ _ _ _ _ _ _; rfl
+      · intro hbad
+        rcases hbad with ⟨idx, hidx, _⟩
+        simp at hidx
+      · intro h17
+        simp at h17
   | cons idx rest ih =>
-      intro em outb stkblk s houtb hcap hfullok hmD hmO hmT hstack hro h0 h4 h8 h9 h11 h12 h13 h14 h15 h16 h17 h18 h20 h21 h22 h32
-      have hcap' : em.length + (rest.length + 1) ≤ h.width * h.height := by
-        simpa using hcap
-      have hk : em.length < h.width * h.height := by omega
-      have hfullok_idx : idx.toNat < h.colorEntries := hfullok idx (by simp)
-      have hrestok : ∀ b ∈ rest, b.toNat < h.colorEntries := by
-        intro b hb
-        exact hfullok b (by simp [hb])
+  by_cases hmain : em.length < h.width * h.height ∧ idx.toNat < h.colorEntries
+  case neg =>
+    by_cases hlt : em.length < h.width * h.height
+    · have hidxbad : ¬ idx.toNat < h.colorEntries := fun hok => hmain ⟨hlt, hok⟩
+      refine ⟨?_, ?_, ?_⟩
+      · intro hcap hfullok
+        exact absurd (hfullok idx (by simp)) hidxbad
+      · intro _
+        exact gifLoop3_palette_exs h stp idx rest em stkblk s hw hlt
+          (by omega) hmT hstack h8 h9 h11 h13 h15 h17 h32
+      · intro ⟨_, hvalid⟩
+        have hmem : idx ∈ (idx :: rest).take (h.width * h.height - em.length) := by
+          obtain ⟨kk, hkk⟩ : ∃ kk, h.width * h.height - em.length = kk + 1 :=
+            ⟨h.width * h.height - em.length - 1, by omega⟩
+          rw [hkk, List.take_succ_cons]
+          simp
+        exact absurd (hvalid idx hmem) hidxbad
+    · have hemN : em.length = h.width * h.height := by omega
+      refine ⟨?_, ?_, ?_⟩
+      · intro hcap hfullok
+        simp at hcap
+        omega
+      · intro hbad
+        rcases hbad with ⟨b, hb, _⟩
+        simp [hemN] at hb
+      · intro _
+        exact gifLoop3_overflow_exs stp em.length (h.width * h.height) idx rest
+          stkblk s (by omega) hmT hstack h8 h9 h11 h32
+  case pos =>
+      have hk : em.length < h.width * h.height := hmain.1
+      have hfullok_idx : idx.toNat < h.colorEntries := hmain.2
       have hidx256 : idx.toNat < 256 := UInt8.toNat_lt idx
       have hpop := gifStackMem_pop stkblk idx rest hstack
       obtain ⟨hstackRest, hidxbyte⟩ := hpop
@@ -2134,18 +2399,18 @@ theorem ni_gif_decode_into_loop3_exs
       have h9c64 : EvE Gen.prog sD (.cast ⟨64, false⟩ (.var 9))
           (.int ⟨64, false⟩ em.length) :=
         EvE.cast (EvE.var h9D)
-          (gif_cast_u64_u64 em.length (by have := hcap'; have := hNlt; omega))
+          (gif_cast_u64_u64 em.length (by have := hNlt; omega))
       have h9add : EvE Gen.prog sD
           (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 9))
             (.const (.int ⟨64, false⟩ 1))) (.int ⟨64, false⟩ (em.length + 1)) :=
         EvE.bin h9c64 (EvE.const _)
-          (bin_u64_add em.length 1 (by have := hcap'; have := hNlt; omega))
+          (bin_u64_add em.length 1 (by have := hNlt; omega))
       have h9cast : EvE Gen.prog sD
           (.cast ⟨64, false⟩
             (.bin .add (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 9))
               (.const (.int ⟨64, false⟩ 1)))) (.int ⟨64, false⟩ (em.length + 1)) :=
         EvE.cast h9add
-          (gif_cast_u64_u64 (em.length + 1) (by have := hcap'; have := hNlt; omega))
+          (gif_cast_u64_u64 (em.length + 1) (by have := hNlt; omega))
       let sE : State := { sD with locals := sD.locals.upd 9 (.int ⟨64, false⟩ (em.length + 1)) }
       have hset9 : ExS Gen.prog sD
           (.set 9 (.cast ⟨64, false⟩
@@ -2559,9 +2824,6 @@ theorem ni_gif_decode_into_loop3_exs
         refine ExS.seq hset16 ?_
         exact hcurEx
       -- recursive call on the remaining stack
-      have hcapNext : (em ++ [idx.toNat]).length + rest.length ≤ h.width * h.height := by
-        simp [List.length_append]
-        omega
       have hmDF : sF.mem db = some d := by simpa [sF] using hmDD
       have hmOF : sF.mem outp = some newOutb := by simpa [sF] using hmOutD
       have hmTF : sF.mem stp = some stkblk := by simpa [sF] using hmTD
@@ -2624,87 +2886,174 @@ theorem ni_gif_decode_into_loop3_exs
       have h18Cur' : sCur.locals 18 = some (.int ⟨32, false⟩
           (gifCursorRunS h (em ++ [idx.toNat]).length ⟨0, 0, 0⟩).2.pass) := by
         simpa [List.length_append] using h18Cur
-      obtain ⟨s', hloopRest, h9f, h16f, h17f, h18f, h32f, hmOf, hmDf, hmTf, hrof, hmemf, hfrf⟩ :=
-        ih (em ++ [idx.toNat]) newOutb stkblk sCur rfl hcapNext hrestok
-          hmDCur hmOCur hmTCur hstackRest hroCur'
-          h0Cur h4Cur h8Cur h9Cur h11Cur h12Cur h13Cur h14Cur h15Cur
-          h16Cur' h17Cur' h18Cur' h20Cur h21Cur h22Cur h32Cur
-      have hloopRest' : ExS Gen.prog sCur
-          (.loop gifDecodeLoop3Body gifDecodeLoop3Step) .normal s' := by
-        rw [← gifDecodeLoop3_eq]
-        exact hloopRest
-      have hfinalLoop : ExS Gen.prog s Gen.ni_gif_decode_into_loop3 .normal s' := by
-        rw [gifDecodeLoop3_eq]
-        exact ExS.loop_next hbody (Or.inl rfl) ExS.skip hloopRest'
-      have houtFinal :
-          s'.mem outp = some (gifPixels d h (em ++ (idx :: rest).map (fun b => b.toNat))) := by
-        have heq : (em ++ [idx.toNat]) ++ rest.map (fun b => b.toNat) =
-            em ++ (idx :: rest).map (fun b => b.toNat) := by simp [List.append_assoc]
-        rw [← heq]
-        exact hmOf
-      have hlenN : (em ++ [idx.toNat]).length + rest.length =
-          em.length + (idx :: rest).length := by simp [List.length_append]; omega
-      have h9Final :
-          s'.locals 9 = some (.int ⟨64, false⟩ (em.length + (idx :: rest).length)) := by
-        rw [hlenN] at h9f
-        exact h9f
-      have h16Final :
-          s'.locals 16 = some (.int ⟨32, false⟩
-            (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.x) := by
-        rw [hlenN] at h16f
-        exact h16f
-      have h17Final :
-          s'.locals 17 = some (.int ⟨32, false⟩
-            (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.y) := by
-        rw [hlenN] at h17f
-        exact h17f
-      have h18Final :
-          s'.locals 18 = some (.int ⟨32, false⟩
-            (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.pass) := by
-        rw [hlenN] at h18f
-        exact h18f
-      have hrof' : s'.ro = s.ro := hrof.trans (hroCur'.trans hro.symm)
-      have hframeD : ∀ b, b ≠ outp → sD.mem b = s.mem b := by
-        intro b hb
-        rw [hmemD4]
-        simp [sC, sB, sA, Mem.upd, hb]
-      have hframeF : ∀ b, b ≠ outp → sF.mem b = s.mem b := by
-        intro b hb
-        simpa [sF, sE] using hframeD b hb
-      have hframeCur : ∀ b, b ≠ outp → sCur.mem b = s.mem b := by
-        intro b hb
-        rw [hmCur]
-        exact hframeF b hb
-      have hframe' : ∀ b, b ≠ outp → s'.mem b = s.mem b := by
-        intro b hb
-        rw [hmemf b hb]
-        exact hframeCur b hb
-      refine ⟨s', hfinalLoop, h9Final, h16Final, h17Final, h18Final, h32f,
-        houtFinal, hmDf, hmTf, hrof', hframe', ?_⟩
-      intro j hj9 hj16 hj17 hj18 hj32 hj38 hj39 hj40
-      -- j is untouched by the whole body and by the recursive call
-      have hf := hfrf j hj9 hj16 hj17 hj18 hj32 hj38 hj39 hj40
-      have hcurFrame : sCur.locals j = sF.locals j :=
-        hfrCur j hj16 hj17 hj18 hj40
-      have hbodyFrame : sF.locals j = s.locals j := by
-        have hset16ne : sF.locals j = sE.locals j := by
-          simpa [sF, Locals.upd, hj16] using
-            (Locals.upd_ne sE.locals (.int ⟨32, false⟩ (c.x + 1)) (i := 16) (j := j) hj16)
-        have hset9ne : sE.locals j = sD.locals j := by
-          simpa [sE, Locals.upd, hj9] using
-            (Locals.upd_ne sD.locals (.int ⟨64, false⟩ (em.length + 1)) (i := 9) (j := j) hj9)
-        have hloc : sD.locals j = sC.locals j := by
-          rw [hlocD4]
-        have hset39ne : sC.locals j = sB.locals j := by
-          simpa [sC, Locals.upd, hj39] using
-            (Locals.upd_ne sB.locals (.int ⟨64, false⟩ o) (i := 39) (j := j) hj39)
-        have hset38ne : sB.locals j = sA.locals j := by
-          simpa [sB, Locals.upd, hj38] using
-            (Locals.upd_ne sA.locals (.int ⟨8, false⟩ idx.toNat) (i := 38) (j := j) hj38)
-        have hset32ne : sA.locals j = s.locals j := by
-          simpa [sA, Locals.upd, hj32] using
-            (Locals.upd_ne s.locals (.int ⟨64, false⟩ rest.length) (i := 32) (j := j) hj32)
-        exact hset16ne.trans (hset9ne.trans (hloc.trans (hset39ne.trans (hset38ne.trans hset32ne))))
-      exact hf.trans (hcurFrame.trans hbodyFrame)
+      have hres := ih (em ++ [idx.toNat]) newOutb stkblk sCur rfl
+        (by simp [List.length_append]; omega)
+        hmDCur hmOCur hmTCur hstackRest hroCur'
+        h0Cur h4Cur h8Cur h9Cur h11Cur h12Cur h13Cur h14Cur h15Cur
+        h16Cur' h17Cur' h18Cur' h20Cur h21Cur h22Cur h32Cur
+      have hWrapErr : ∀ (e : Nat),
+          (∃ s2, ExS Gen.prog sCur Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ e))) s2) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ e))) s' := by
+        intro e hloop
+        rcases hloop with ⟨s2, hloopRest⟩
+        have hl : ExS Gen.prog sCur
+            (.loop gifDecodeLoop3Body gifDecodeLoop3Step)
+            (.ret (some (.int ⟨32, true⟩ e))) s2 := by
+          rw [← gifDecodeLoop3_eq]
+          exact hloopRest
+        exact ⟨s2, by rw [gifDecodeLoop3_eq]; exact ExS.loop_next hbody (Or.inl rfl) ExS.skip hl⟩
+      have hSuccess : em.length + (idx :: rest).length ≤ h.width * h.height →
+          (∀ b ∈ idx :: rest, b.toNat < h.colorEntries) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3 .normal s' ∧
+            s'.locals 9 = some (.int ⟨64, false⟩ (em.length + (idx :: rest).length)) ∧
+            s'.locals 16 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.x) ∧
+            s'.locals 17 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.y) ∧
+            s'.locals 18 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.pass) ∧
+            s'.locals 32 = some (.int ⟨64, false⟩ 0) ∧
+            s'.mem outp = some (gifPixels d h (em ++ (idx :: rest).map (fun b => b.toNat))) ∧
+            s'.mem db = some d ∧ s'.mem stp = some stkblk ∧
+            s'.ro = s.ro ∧
+            (∀ b, b ≠ outp → s'.mem b = s.mem b) ∧
+            (∀ j, j ≠ 9 → j ≠ 16 → j ≠ 17 → j ≠ 18 → j ≠ 32 → j ≠ 38 → j ≠ 39 →
+              j ≠ 40 → s'.locals j = s.locals j) := by
+        intro hcap hfullok
+        have hcapNext : (em ++ [idx.toNat]).length + rest.length ≤ h.width * h.height := by
+          simp [List.length_append] at hcap ⊢
+          omega
+        have hrestok : ∀ b ∈ rest, b.toNat < h.colorEntries := by
+          intro b hb
+          exact hfullok b (by simp [hb])
+        obtain ⟨s', hloopRest, h9f, h16f, h17f, h18f, h32f, hmOf, hmDf, hmTf, hrof, hmemf, hfrf⟩ :=
+          hres.1 hcapNext hrestok
+        have hloopRest' : ExS Gen.prog sCur
+            (.loop gifDecodeLoop3Body gifDecodeLoop3Step) .normal s' := by
+          rw [← gifDecodeLoop3_eq]
+          exact hloopRest
+        have hfinalLoop : ExS Gen.prog s Gen.ni_gif_decode_into_loop3 .normal s' := by
+          rw [gifDecodeLoop3_eq]
+          exact ExS.loop_next hbody (Or.inl rfl) ExS.skip hloopRest'
+        have houtFinal :
+            s'.mem outp = some (gifPixels d h (em ++ (idx :: rest).map (fun b => b.toNat))) := by
+          have heq : (em ++ [idx.toNat]) ++ rest.map (fun b => b.toNat) =
+              em ++ (idx :: rest).map (fun b => b.toNat) := by simp [List.append_assoc]
+          rw [← heq]
+          exact hmOf
+        have hlenN : (em ++ [idx.toNat]).length + rest.length =
+            em.length + (idx :: rest).length := by simp [List.length_append]; omega
+        have h9Final :
+            s'.locals 9 = some (.int ⟨64, false⟩ (em.length + (idx :: rest).length)) := by
+          rw [hlenN] at h9f
+          exact h9f
+        have h16Final :
+            s'.locals 16 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.x) := by
+          rw [hlenN] at h16f
+          exact h16f
+        have h17Final :
+            s'.locals 17 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.y) := by
+          rw [hlenN] at h17f
+          exact h17f
+        have h18Final :
+            s'.locals 18 = some (.int ⟨32, false⟩
+              (gifCursorRunS h (em.length + (idx :: rest).length) ⟨0, 0, 0⟩).2.pass) := by
+          rw [hlenN] at h18f
+          exact h18f
+        have hrof' : s'.ro = s.ro := hrof.trans (hroCur'.trans hro.symm)
+        have hframeD : ∀ b, b ≠ outp → sD.mem b = s.mem b := by
+          intro b hb
+          rw [hmemD4]
+          simp [sC, sB, sA, Mem.upd, hb]
+        have hframeF : ∀ b, b ≠ outp → sF.mem b = s.mem b := by
+          intro b hb
+          simpa [sF, sE] using hframeD b hb
+        have hframeCur : ∀ b, b ≠ outp → sCur.mem b = s.mem b := by
+          intro b hb
+          rw [hmCur]
+          exact hframeF b hb
+        have hframe' : ∀ b, b ≠ outp → s'.mem b = s.mem b := by
+          intro b hb
+          rw [hmemf b hb]
+          exact hframeCur b hb
+        refine ⟨s', hfinalLoop, h9Final, h16Final, h17Final, h18Final, h32f,
+          houtFinal, hmDf, hmTf, hrof', hframe', ?_⟩
+        intro j hj9 hj16 hj17 hj18 hj32 hj38 hj39 hj40
+        have hf := hfrf j hj9 hj16 hj17 hj18 hj32 hj38 hj39 hj40
+        have hcurFrame : sCur.locals j = sF.locals j :=
+          hfrCur j hj16 hj17 hj18 hj40
+        have hbodyFrame : sF.locals j = s.locals j := by
+          have hset16ne : sF.locals j = sE.locals j := by
+            simpa [sF, Locals.upd, hj16] using
+              (Locals.upd_ne sE.locals (.int ⟨32, false⟩ (c.x + 1)) (i := 16) (j := j) hj16)
+          have hset9ne : sE.locals j = sD.locals j := by
+            simpa [sE, Locals.upd, hj9] using
+              (Locals.upd_ne sD.locals (.int ⟨64, false⟩ (em.length + 1)) (i := 9) (j := j) hj9)
+          have hloc : sD.locals j = sC.locals j := by
+            rw [hlocD4]
+          have hset39ne : sC.locals j = sB.locals j := by
+            simpa [sC, Locals.upd, hj39] using
+              (Locals.upd_ne sB.locals (.int ⟨64, false⟩ o) (i := 39) (j := j) hj39)
+          have hset38ne : sB.locals j = sA.locals j := by
+            simpa [sB, Locals.upd, hj38] using
+              (Locals.upd_ne sA.locals (.int ⟨8, false⟩ idx.toNat) (i := 38) (j := j) hj38)
+          have hset32ne : sA.locals j = s.locals j := by
+            simpa [sA, Locals.upd, hj32] using
+              (Locals.upd_ne s.locals (.int ⟨64, false⟩ rest.length) (i := 32) (j := j) hj32)
+          exact hset16ne.trans (hset9ne.trans (hloc.trans (hset39ne.trans (hset38ne.trans hset32ne))))
+        exact hf.trans (hcurFrame.trans hbodyFrame)
+      have hErr14 : (∃ b ∈ (idx :: rest).take (h.width * h.height - em.length),
+            h.colorEntries ≤ b.toNat) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ 14))) s' := by
+        intro hbad
+        obtain ⟨kk, hkk⟩ : ∃ kk, h.width * h.height - em.length = kk + 1 :=
+          ⟨h.width * h.height - em.length - 1, by omega⟩
+        rcases hbad with ⟨b, hb, hbge⟩
+        rw [hkk, List.take_succ_cons] at hb
+        have hbne : b ≠ idx := by
+          intro hbi
+          rw [hbi] at hbge
+          omega
+        have hbrest : b ∈ rest.take kk := by
+          rcases (List.mem_cons.mp hb) with heq | hrest
+          · exact absurd heq hbne
+          · exact hrest
+        have hkt : h.width * h.height - (em ++ [idx.toNat]).length = kk := by
+          simp [List.length_append]
+          omega
+        exact hWrapErr 14 (hres.2.1 ⟨b, by rw [hkt]; exact hbrest, hbge⟩)
+      have hErr17 : (h.width * h.height - em.length < (idx :: rest).length ∧
+            (∀ b ∈ (idx :: rest).take (h.width * h.height - em.length),
+              b.toNat < h.colorEntries)) →
+          ∃ s', ExS Gen.prog s Gen.ni_gif_decode_into_loop3
+            (.ret (some (.int ⟨32, true⟩ 17))) s' := by
+        rintro ⟨hlen, hvalid⟩
+        obtain ⟨kk, hkk⟩ : ∃ kk, h.width * h.height - em.length = kk + 1 :=
+          ⟨h.width * h.height - em.length - 1, by omega⟩
+        have hrestlen : h.width * h.height - (em ++ [idx.toNat]).length < rest.length := by
+          have hlen' : h.width * h.height - em.length < rest.length + 1 := by
+            simpa using hlen
+          have hkt : h.width * h.height - (em ++ [idx.toNat]).length =
+              h.width * h.height - em.length - 1 := by
+            simp [List.length_append]
+            omega
+          omega
+        have hrestvalid : ∀ b ∈ rest.take (h.width * h.height - (em ++ [idx.toNat]).length),
+            b.toNat < h.colorEntries := by
+          intro b hb
+          apply hvalid b
+          rw [hkk, List.take_succ_cons]
+          exact List.mem_cons.mpr (Or.inr (by
+            have hkt : h.width * h.height - (em ++ [idx.toNat]).length = kk := by
+              simp [List.length_append]
+              omega
+            rwa [hkt] at hb))
+        exact hWrapErr 17 (hres.2.2 ⟨hrestlen, hrestvalid⟩)
+      exact ⟨hSuccess, hErr14, hErr17⟩
 
 end NANO.C.Proofs
