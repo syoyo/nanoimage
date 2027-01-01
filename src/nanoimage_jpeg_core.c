@@ -4,11 +4,11 @@
  * a 2^12 cos table; the intermediate is caller scratch (no local arrays). The
  * float ni_idct_block in the shell is replaced by this. */
 
-static int64_t ni_jpeg_c(int f) {
+int64_t ni_jpeg_c(int f) {
   return (f == 0) ? 2896 : 4096;
 }
 
-static int64_t ni_jpeg_cos(int f, int p) {
+int64_t ni_jpeg_cos(int f, int p) {
   switch (f * 8 + p) {
     case 0:
       return 4096;
@@ -143,7 +143,7 @@ static int64_t ni_jpeg_cos(int f, int p) {
   }
 }
 
-static int64_t ni_jpeg_idct_acc_i16(const int16_t *in, int u, int y) {
+static int64_t ni_jpeg_idct_acc_i16(const int16_t *NI_COUNT(64) in, int u, int y) {
   int v;
   int64_t s = 0;
   for (v = 0; v < 8; v++) {
@@ -152,7 +152,7 @@ static int64_t ni_jpeg_idct_acc_i16(const int16_t *in, int u, int y) {
   return s;
 }
 
-static int64_t ni_jpeg_idct_acc_i64(const int64_t *tmp, int y, int x) {
+static int64_t ni_jpeg_idct_acc_i64(const int64_t *NI_COUNT(64) tmp, int y, int x) {
   int u;
   int64_t s = 0;
   for (u = 0; u < 8; u++) {
@@ -166,7 +166,7 @@ static uint8_t ni_jpeg_idct_finish(int64_t s) {
   return ni_clamp_u8((int)(smp + 128));
 }
 
-static void ni_jpeg_idct_pass1(const int16_t *in, int64_t *tmp) {
+static void ni_jpeg_idct_pass1(const int16_t *NI_COUNT(64) in, int64_t *NI_COUNT(64) tmp) {
   int u;
   int y;
   for (u = 0; u < 8; u++) {
@@ -177,7 +177,7 @@ static void ni_jpeg_idct_pass1(const int16_t *in, int64_t *tmp) {
   }
 }
 
-static void ni_jpeg_idct_pass2(const int64_t *tmp, uint8_t *out) {
+static void ni_jpeg_idct_pass2(const int64_t *NI_COUNT(64) tmp, uint8_t *NI_COUNT(64) out) {
   int y;
   int x;
   for (y = 0; y < 8; y++) {
@@ -188,7 +188,8 @@ static void ni_jpeg_idct_pass2(const int64_t *tmp, uint8_t *out) {
   }
 }
 
-void ni_jpeg_idct_block(const int16_t *in, uint8_t *out, int64_t *tmp) {
+void ni_jpeg_idct_block(const int16_t *NI_COUNT(64) in, uint8_t *NI_COUNT(64) out,
+                        int64_t *NI_COUNT(64) tmp) {
   ni_jpeg_idct_pass1(in, tmp);
   ni_jpeg_idct_pass2(tmp, out);
 }
@@ -208,7 +209,7 @@ int ni_jpeg_extend(uint32_t v, unsigned bits) {
 
 /* JPEG marker parsers.  Split out of `ni_jpeg_header` so each segment has its
  * own small translated function (the proof then composes small refinements). */
-static int ni_jpeg_header_dqt(const uint8_t *bytes, ni_jpeg_info *info,
+static int ni_jpeg_header_dqt(const uint8_t *NI_COUNT(off + sdl) bytes, ni_jpeg_info *info,
                               size_t off, size_t sdl) {
   size_t p = 0u;
   while (p < sdl) {
@@ -238,7 +239,7 @@ static int ni_jpeg_header_dqt(const uint8_t *bytes, ni_jpeg_info *info,
   return NI_JPEG_OK;
 }
 
-static int ni_jpeg_header_sof(const uint8_t *bytes, ni_jpeg_info *info,
+static int ni_jpeg_header_sof(const uint8_t *NI_COUNT(off + sdl) bytes, ni_jpeg_info *info,
                               size_t off, size_t sdl) {
   uint8_t i;
   uint8_t mh = 1u;
@@ -283,7 +284,7 @@ static int ni_jpeg_header_sof(const uint8_t *bytes, ni_jpeg_info *info,
   return NI_JPEG_OK;
 }
 
-static int ni_jpeg_header_dht(const uint8_t *bytes, ni_jpeg_info *info,
+static int ni_jpeg_header_dht(const uint8_t *NI_COUNT(off + sdl) bytes, ni_jpeg_info *info,
                               size_t off, size_t sdl) {
   size_t p = 0u;
   while (p < sdl) {
@@ -342,7 +343,7 @@ static int ni_jpeg_header_dht(const uint8_t *bytes, ni_jpeg_info *info,
   return NI_JPEG_OK;
 }
 
-static int ni_jpeg_header_sos(const uint8_t *bytes, size_t size,
+static int ni_jpeg_header_sos(const uint8_t *NI_COUNT(size) bytes, size_t size,
                               ni_jpeg_info *info, size_t off) {
   uint16_t seg_len;
   uint8_t nscan;
@@ -406,7 +407,8 @@ static int ni_jpeg_header_sos(const uint8_t *bytes, size_t size,
 }
 
 /* Walk markers up to the SOS header, filling the info struct. */
-static int ni_jpeg_header_walk(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
+static int ni_jpeg_header_walk(const uint8_t *NI_COUNT(size) bytes, size_t size,
+                               ni_jpeg_info *info) {
   size_t off;
   off = 2u;
   while ((off + 1u) < size) {
@@ -474,7 +476,8 @@ static int ni_jpeg_header_walk(const uint8_t *bytes, size_t size, ni_jpeg_info *
 /* Parse JPEG markers up to the SOS header, filling ni_jpeg_info (DQT/SOF0/DHT/
  * DRI/reject non-baseline), and record scan_offset = entropy data start. The
  * entropy decode (Huffman/IDCT/MCU) is a separate core function. */
-int ni_jpeg_header(const uint8_t *bytes, size_t size, ni_jpeg_info *info) {
+int ni_jpeg_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                   ni_jpeg_info *NI_NULLABLE info) {
   if ((bytes == NULL) || (info == NULL)) {
     return NI_JPEG_ERR_SOI;
   }
@@ -699,9 +702,13 @@ int ni_jpeg_zigzag(int k) {
   }
 }
 
-int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *info,
-                        uint8_t *out, size_t out_cap, int16_t *block,
-                        uint8_t *decoded, int64_t *idct_tmp, ni_jpeg_bit_reader *br) {
+int ni_jpeg_decode_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                        const ni_jpeg_info *NI_NULLABLE info,
+                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                        int16_t *NI_NULLABLE NI_COUNT_OR_NULL(768) block,
+                        uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(768) decoded,
+                        int64_t *NI_NULLABLE NI_COUNT_OR_NULL(64) idct_tmp,
+                        ni_jpeg_bit_reader *br) {
   uint32_t width;
   uint32_t height;
   uint8_t channels;
@@ -727,7 +734,7 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
   int ok;
 
   if ((bytes == NULL) || (info == NULL) || (out == NULL) || (block == NULL) ||
-      (decoded == NULL) || (idct_tmp == NULL) || (br == NULL)) {
+      (decoded == NULL) || (idct_tmp == NULL)) {
     return 11;
   }
   width = info->width;
@@ -752,7 +759,7 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
   mcu_h = max_v * 8u;
   mcu_x = ((size_t)width + mcu_w - 1u) / mcu_w;
   mcu_y = ((size_t)height + mcu_h - 1u) / mcu_h;
-  br->data = &bytes[info->scan_offset];
+  br->data = &br->data[info->scan_offset];
   br->size = size - info->scan_offset;
   br->byte_pos = 0u;
   br->bitbuf = 0u;
@@ -796,6 +803,11 @@ int ni_jpeg_decode_into(const uint8_t *bytes, size_t size, const ni_jpeg_info *i
             }
           }
           pdc = (c == 0u) ? pd0 : ((c == 1u) ? pd1 : pd2);
+          /* The next DC delta is at most 2047 in magnitude. Keeping each
+           * predictor in range also bounds the product with an 8-bit quantizer. */
+          if ((pdc < -32768) || (pdc > 32767)) {
+            return NI_JPEG_ERR_DC_CATEGORY;
+          }
           block[base] = (int16_t)(pdc * (int)info->quant[qtbl][0]);
           k = 1u;
           while (k < 64u) {

@@ -179,13 +179,13 @@ theorem loop0_iter (m : Mem) (d obl : List UInt8)
       have hIf : ExS Gen.prog s
           (.ite (.bin .lt (some ⟨32, false⟩) (.var 6) (.load (.int ⟨32, false⟩) (.field (.var 2) 24)))
             (.seq (.set 18 (.bin .add (some ⟨64, false⟩) (.var 16) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))
-              (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)])
+              (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))])
                 (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.var 17))) .skip)))
             .brk)
           .brk s :=
         ExS.ite hCond truthy_false ExS.brk
       have hLoop : ExS Gen.prog s Gen.ni_bmp_decode_into_loop0 .normal s := by
-        show ExS Gen.prog s (.loop (.ite (.bin .lt (some ⟨32, false⟩) (.var 6) (.load (.int ⟨32, false⟩) (.field (.var 2) 24))) (.seq (.set 18 (.bin .add (some ⟨64, false⟩) (.var 16) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))) (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)]) (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.var 17))) .skip))) .brk) (.set 6 (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 6)) (.const (.int ⟨32, false⟩ 1)))))) .normal s
+        show ExS Gen.prog s (.loop (.ite (.bin .lt (some ⟨32, false⟩) (.var 6) (.load (.int ⟨32, false⟩) (.field (.var 2) 24))) (.seq (.set 18 (.bin .add (some ⟨64, false⟩) (.var 16) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3)))))) (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]) (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.var 17))) .skip))) .brk) (.set 6 (.cast ⟨32, false⟩ (.bin .add (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 6)) (.const (.int ⟨32, false⟩ 1)))))) .normal s
         exact ExS.loop_brk hIf
       refine ⟨s, hLoop, ?_, ?_, ?_, ?_, ?_, ?_⟩
       have e1 : (y * h.width + h.width) * 3 = y * h.width * 3 + h.width * 3 := Nat.add_mul (y * h.width) h.width 3
@@ -285,10 +285,10 @@ theorem loop0_iter (m : Mem) (d obl : List UInt8)
       have h13_1 : s1.locals 13 = some (.int ⟨64, false⟩ h.paletteEntries) := locals_upd_extract 18 (.int ⟨64, false⟩ (y * h.width * 3 + x * 3)) 13 (by decide : ¬ (13 : Nat) = 18) hl13
       have hw13 : EvE Gen.prog s1 (.var 13) (.int ⟨64, false⟩ h.paletteEntries) :=
         EvE.var h13_1
-      have hCallArgs : EvArgs Gen.prog s1 [.var 0, .var 3, .var 15, .cast ⟨64, false⟩ (.var 6), .var 18, .var 12, .var 13]
-          [.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride), .int ⟨64, false⟩ x, .int ⟨64, false⟩ (y * h.width * 3 + x * 3), .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries] :=
+      have hCallArgs : EvArgs Gen.prog s1 [.var 0, .var 3, .var 15, .cast ⟨64, false⟩ (.var 6), .var 18, .var 12, .var 13, (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]
+          [.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride), .int ⟨64, false⟩ x, .int ⟨64, false⟩ (y * h.width * 3 + x * 3), .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x + 1)] :=
         EvArgs.cons hw0 (EvArgs.cons hw3 (EvArgs.cons hw15 (EvArgs.cons hw6 (EvArgs.cons hw18 (EvArgs.cons hw12
-          (EvArgs.cons hw13 EvArgs.nil))))))
+          (EvArgs.cons hw13 (EvArgs.cons (EvE.bin (EvE.bin (EvE.var h15_1) (EvE.cast (EvE.var h6_1) (u32_u64_cast x (by omega))) (bin_u64_add _ _ (by omega))) (EvE.const _) (bin_u64_add _ _ (by omega))) EvArgs.nil)))))))
       obtain ⟨sP, exP, hMemP, hMemPbd, hMemP2⟩ :=
         ni_bmp_decode_indexed_pixel_ok_exs s1.mem d
           (bmpRowsBytes d h y ++ rowOut d h y x ++ obl.drop ((y * h.width + x) * 3))
@@ -312,11 +312,11 @@ theorem loop0_iter (m : Mem) (d obl : List UInt8)
           s.ro
           hros
       have hCall : ExS Gen.prog s1
-          (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)]) .normal
+          (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]) .normal
           { s1 with locals := s1.locals.upd 17 (.int ⟨32, true⟩ 0), mem := sP.mem, ro := s1.ro } :=
         ExS.call_dst hCallArgs
           (show Gen.prog 19 = some Gen.ni_bmp_decode_indexed_pixel from rfl)
-          (show Gen.ni_bmp_decode_indexed_pixel.params.length = 7 from rfl)
+          (show Gen.ni_bmp_decode_indexed_pixel.params.length = 8 from rfl)
           exP
       let s2 : State := { s1 with locals := s1.locals.upd 17 (.int ⟨32, true⟩ 0), mem := sP.mem, ro := s1.ro }
       -- the code-0 branch skips
@@ -453,7 +453,7 @@ theorem loop0_iter (m : Mem) (d obl : List UInt8)
       have hBody : ExS Gen.prog s
           (.ite (.bin .lt (some ⟨32, false⟩) (.var 6) (.load (.int ⟨32, false⟩) (.field (.var 2) 24)))
             (.seq (.set 18 (.bin .add (some ⟨64, false⟩) (.var 16) (.bin .mul (some ⟨64, false⟩) (.cast ⟨64, false⟩ (.var 6)) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 3))))))
-              (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)])
+              (.seq (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))])
                 (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0))) (.ret (some (.var 17))) .skip)))
             .brk)
           .normal s2 :=

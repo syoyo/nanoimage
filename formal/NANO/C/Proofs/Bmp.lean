@@ -25,7 +25,7 @@ open NANO NANO.C
 /-! ## `ni_bmp_sig_ok` -/
 
 theorem ni_bmp_sig_ok_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
-    (size : Nat) (hs : size ≤ d.length) (hd2 : 2 ≤ d.length) (ro : Bool) :
+    (size : Nat) (hs : size ≤ d.length) (ro : Bool) :
     ∃ s', ExS Gen.prog ⟨frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], m, ro⟩ Gen.ni_bmp_sig_ok.body
       (.ret (some (.int i32 (if sigOk size d then 1 else 0)))) s' := by
   have hl0 : frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size] 0 = some (.ptr bd 0) := rfl
@@ -35,35 +35,36 @@ theorem ni_bmp_sig_ok_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = som
     have hconst : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 54))) (.int ⟨64, false⟩ 54) :=
       EvE.cast (EvE.const (v := (.int ⟨32, false⟩ 54))) rfl
     exact EvE.bin (EvE.var hl1) hconst rfl
-  have hLoad0 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 0)) 1)))
-      (.int i32 (byteAt d 0)) :=
-    ev_byte_const (s := { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro }) (bd := bd) (k := 0) hm hl0 (by omega) (by omega)
-  have hLoad1 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 1)) 1)))
-      (.int i32 (byteAt d 1)) :=
-    ev_byte_const (s := { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro }) (bd := bd) (k := 1) hm hl0 (by omega) (by omega)
-  have hEQ0 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.bin .eq (some ⟨32, true⟩)
-        (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 0)) 1)))
-        (.const (.int i32 66))) (boolVal (decide (byteAt d 0 = 66))) := by
-    have hconst : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.const (.int i32 66)) (.int i32 66) := EvE.const _
-    exact EvE.bin hLoad0 hconst (bin_i32_eq_bytes (byteAt d 0) 66 (byteAt_lt d 0) (by simp))
-  have hEQ1 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.bin .eq (some ⟨32, true⟩)
-        (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 1)) 1)))
-        (.const (.int i32 77))) (boolVal (decide (byteAt d 1 = 77))) := by
-    have hconst : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.const (.int i32 77)) (.int i32 77) := EvE.const _
-    exact EvE.bin hLoad1 hconst (bin_i32_eq_bytes (byteAt d 1) 77 (byteAt_lt d 1) (by simp))
-
   -- The body is `.ret (some (.land (.land GE EQ0) EQ1))`. `.land` short-circuits.
   let s0 : State := ⟨frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], m, ro⟩
   let GE : Expr := (.bin .ge (some ⟨64, false⟩) (.var 1) (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 54))))
   let EQ0 : Expr := (.bin .eq (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 0)) 1))) (.const (.int ⟨32, true⟩ 66)))
   let EQ1 : Expr := (.bin .eq (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.index (.var 0) (.const (.int ⟨32, true⟩ 1)) 1))) (.const (.int ⟨32, true⟩ 77)))
   have eGE : EvE Gen.prog s0 GE (boolVal (decide (54 ≤ size))) := hGE
-  have eEQ0 : EvE Gen.prog s0 EQ0 (boolVal (decide (byteAt d 0 = 66))) := hEQ0
-  have eEQ1 : EvE Gen.prog s0 EQ1 (boolVal (decide (byteAt d 1 = 77))) := hEQ1
   have truthy_true : truthy (boolVal true) = .ok true := truthy_boolVal true
   have truthy_false : truthy (boolVal false) = .ok false := truthy_boolVal false
   by_cases hGE54 : 54 ≤ size
-  · by_cases h00 : byteAt d 0 = 66
+  · have hd2 : 2 ≤ d.length := by omega
+    have hLoad0 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 0)) 1)))
+        (.int i32 (byteAt d 0)) :=
+      ev_byte_const (s := { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro }) (bd := bd) (k := 0) hm hl0 (by omega) (by omega)
+    have hLoad1 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 1)) 1)))
+        (.int i32 (byteAt d 1)) :=
+      ev_byte_const (s := { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro }) (bd := bd) (k := 1) hm hl0 (by omega) (by omega)
+    have hEQ0 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.bin .eq (some ⟨32, true⟩)
+          (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 0)) 1)))
+          (.const (.int i32 66))) (boolVal (decide (byteAt d 0 = 66))) := by
+      have hconst : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.const (.int i32 66)) (.int i32 66) := EvE.const _
+      exact EvE.bin hLoad0 hconst (bin_i32_eq_bytes (byteAt d 0) 66 (byteAt_lt d 0) (by simp))
+    have hEQ1 : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.bin .eq (some ⟨32, true⟩)
+          (.cast i32 (.load (.int u8) (.index (.var 0) (.const (.int i32 1)) 1)))
+          (.const (.int i32 77))) (boolVal (decide (byteAt d 1 = 77))) := by
+      have hconst : EvE Gen.prog { locals := frameLocals [0, 1] [Val.ptr bd 0, Val.int u64 size], mem := m, ro := ro } (.const (.int i32 77)) (.int i32 77) := EvE.const _
+      exact EvE.bin hLoad1 hconst (bin_i32_eq_bytes (byteAt d 1) 77 (byteAt_lt d 1) (by simp))
+
+    have eEQ0 : EvE Gen.prog s0 EQ0 (boolVal (decide (byteAt d 0 = 66))) := hEQ0
+    have eEQ1 : EvE Gen.prog s0 EQ1 (boolVal (decide (byteAt d 1 = 77))) := hEQ1
+    by_cases h00 : byteAt d 0 = 66
     · by_cases h01 : byteAt d 1 = 77
       -- accept: all three decisions are true
       have eGE1 : EvE Gen.prog s0 GE (boolVal true) := by

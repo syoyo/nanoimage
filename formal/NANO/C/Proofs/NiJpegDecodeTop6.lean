@@ -97,7 +97,7 @@ def flatPrologueStmt : Stmt := ( .set 22 ( .const ( .int ⟨32, true⟩ 0 ) ) )
 def flatPrologueTail : List Stmt :=
   [ ( .set 23 ( .const ( .int ⟨32, true⟩ 0 ) ) ),
    ( .set 24 ( .const ( .int ⟨32, true⟩ 0 ) ) ),
-   ( .ite ( .lor ( .lor ( .lor ( .lor ( .lor ( .lor ( .bin .eq none ( .var 0 ) ( .const .null ) ) ( .bin .eq none ( .var 2 ) ( .const .null ) ) ) ( .bin .eq none ( .var 3 ) ( .const .null ) ) ) ( .bin .eq none ( .var 5 ) ( .const .null ) ) ) ( .bin .eq none ( .var 6 ) ( .const .null ) ) ) ( .bin .eq none ( .var 7 ) ( .const .null ) ) ) ( .bin .eq none ( .var 8 ) ( .const .null ) ) ) ( .ret ( some ( .const ( .int ⟨32, true⟩ 11 ) ) ) ) .skip ),
+   ( .ite ( .lor ( .lor ( .lor ( .lor ( .lor ( .bin .eq none ( .var 0 ) ( .const .null ) ) ( .bin .eq none ( .var 2 ) ( .const .null ) ) ) ( .bin .eq none ( .var 3 ) ( .const .null ) ) ) ( .bin .eq none ( .var 5 ) ( .const .null ) ) ) ( .bin .eq none ( .var 6 ) ( .const .null ) ) ) ( .bin .eq none ( .var 7 ) ( .const .null ) ) ) ( .ret ( some ( .const ( .int ⟨32, true⟩ 11 ) ) ) ) .skip ),
    ( .set 9 ( .load ( .int ⟨32, false⟩ ) ( .field ( .var 2 ) 8 ) ) ),
    ( .set 10 ( .load ( .int ⟨32, false⟩ ) ( .field ( .var 2 ) 12 ) ) ),
    ( .set 11 ( .load ( .int ⟨8, false⟩ ) ( .field ( .var 2 ) 18 ) ) ),
@@ -112,7 +112,7 @@ def flatPrologueTail : List Stmt :=
    ( .set 16 ( .bin .mul ( some ⟨64, false⟩ ) ( .var 14 ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 8 ) ) ) ) ),
    ( .set 17 ( .bin .div ( some ⟨64, false⟩ ) ( .bin .sub ( some ⟨64, false⟩ ) ( .bin .add ( some ⟨64, false⟩ ) ( .cast ⟨64, false⟩ ( .var 9 ) ) ( .var 15 ) ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 1 ) ) ) ) ( .var 15 ) ) ),
    ( .set 18 ( .bin .div ( some ⟨64, false⟩ ) ( .bin .sub ( some ⟨64, false⟩ ) ( .bin .add ( some ⟨64, false⟩ ) ( .cast ⟨64, false⟩ ( .var 10 ) ) ( .var 16 ) ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 1 ) ) ) ) ( .var 16 ) ) ),
-   ( .store Ty.ptr ( .field ( .var 8 ) 0 ) ( .index ( .var 0 ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) 1 ) ),
+   ( .store Ty.ptr ( .field ( .var 8 ) 0 ) ( .index ( .load Ty.ptr ( .field ( .var 8 ) 0 ) ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) 1 ) ),
    ( .store ( .int ⟨64, false⟩ ) ( .field ( .var 8 ) 8 ) ( .bin .sub ( some ⟨64, false⟩ ) ( .var 1 ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) ) ),
    ( .store ( .int ⟨64, false⟩ ) ( .field ( .var 8 ) 16 ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 0 ) ) ) ),
    ( .store ( .int ⟨32, false⟩ ) ( .field ( .var 8 ) 24 ) ( .const ( .int ⟨32, false⟩ 0 ) ) ),
@@ -171,7 +171,7 @@ theorem loop8_cond_of_invariant
     `loop8_inc_exs`. -/
 theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
-    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (infoBlk tail : List UInt8) (esize0 bp0 bb0 bc0 saw0 : Nat)
     (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
     (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
     (hinfo : m ip = some infoBlk) (hlenInfo : 3323 ≤ infoBlk.length)
@@ -195,7 +195,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (hcap : st.width * st.channels * st.height ≤ outCap)
     (hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0))
     (hbytes : m bd = some tail) (hsoBytes : st.scanOffset ≤ tail.length)
-    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbr : m brp = some (jbrBlock bd esize0 bp0 bb0 bc0 saw0 tail))
     (hbrneIp : brp ≠ ip) (hbrneB : brp ≠ bd) (hbd32 : bd < 4294967296)
     (hsz64 : sz < 18446744073709551616) (hcap64 : outCap < 18446744073709551616)
     -- No-wrap bound on the loop-8 counter limit.
@@ -214,11 +214,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
       m.upd brp (jbrBlock' bd st.scanOffset (sz - st.scanOffset) 0 0 0 0 tail) =
       memAt 0)
     -- Well-formedness: local 18 keeps the MCU-row count at every loop-8 visit.
-    (hLoc18State : ∀ (s' : State) (kk : Nat),
-      kk ≤ (st.height + st.maxV * 8 - 1) / (st.maxV * 8) →
-      s'.locals 20 = some (.int ⟨64, false⟩ kk) →
-      s'.locals 18 = some (.int ⟨64, false⟩
-        ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
+    (hLoc18At : ∀ kk, localsAt kk 18 = some (.int ⟨64, false⟩
+      ((st.height + st.maxV * 8 - 1) / (st.maxV * 8))))
     -- Exact inner loop stack: one MCU-column loop 7 run, starting after
     -- local 19 has been reset to zero, lands at the next row's invariant with
     -- local 20 still holding the old row index.  This per-row witness is the
@@ -243,7 +240,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
   let mcuY : Nat := (st.height + st.maxV * 8 - 1) / (st.maxV * 8)
   let s0 : State := jpegEntryState bd sz ip op bp dp tp brp outCap m ro
   have hPrologue := ni_jpeg_decode_into_prologue_nobx_left_exs m ro hro bd sz ip op
-    bp dp tp brp outCap st infoBlk tail bd0 esize0 bp0 bb0 bc0 saw0
+    bp dp tp brp outCap st infoBlk tail esize0 bp0 bb0 bc0 saw0
     hbd hip hop hbp hdp htp hbrp hinfo hlenInfo hso hw hh hch hres hhr hmh hmv
     hso64 hso32 hsoLe hw32 hh32 hch8 hres16 hmh8 hmv8 hmhPos hmvPos hstride0
     hheight64 hcap hrestart hbytes hsoBytes hbr hbrneIp hbrneB hbd32 hsz64 hcap64
@@ -267,11 +264,13 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     exact ExS.set (EvE.cast (EvE.const _) hCast0_64)
   -- The loop-8 condition: local 20 is `kk`, local 18 is the row count.
   have hcond8 : ∀ (s' : State) (kk : Nat), kk ≤ mcuY →
+      DecodeLoopPost (localsAt kk) (memAt kk) ro s' →
       s'.locals 20 = some (.int ⟨64, false⟩ kk) →
       EvE Gen.prog s' (loopCondOf loop8Body) (boolVal (decide (kk < mcuY))) := by
-    intro s' kk hkkle hl20
+    intro s' kk hkkle hs' hl20
     have hl18 : s'.locals 18 = some (.int ⟨64, false⟩ mcuY) := by
-      simpa [mcuY] using hLoc18State s' kk (by simpa [mcuY] using hkkle) hl20
+      rw [hs'.localsEq]
+      simpa [mcuY] using hLoc18At kk
     exact loop8_cond_of_invariant s' kk mcuY hl20 hl18
   -- One loop-8 step: reset local 19, run loop 7 exactly, then increment 20.
   have hstep8 : ∀ (s' : State) (kk : Nat),
@@ -327,8 +326,8 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     · intro kk s' hs'
       rw [hs'.localsEq]
       exact hLocAt kk
-    · intro s' kk hkkle hlkk
-      exact hcond8 s' kk (by simpa [mcuY] using hkkle) hlkk
+    · intro s' kk hkkle hs' hlkk
+      exact hcond8 s' kk (by simpa [mcuY] using hkkle) hs' hlkk
     · intro s' kk hklt hs'
       exact hstep8 s' kk (by simpa [mcuY] using hklt) hs'
   obtain ⟨sFinal, hLoop8Ex, hPost⟩ := hLoop8

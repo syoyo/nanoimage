@@ -1,0 +1,54 @@
+name: Decoder verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: nothings/stb
+          ref: 31c1ad37456438565541f4919958214b6e762fb4
+          sparse-checkout: tests/pngsuite
+          path: stb
+      - run: make CC=${{ matrix.cc }} test pngsuite PNGSUITE_DIR=stb/tests/pngsuite
+      - run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - run: make CC=${{ matrix.cc }} width-test
+      - if: matrix.cc == 'gcc'
+        run: make freestanding
+
+  safe-c:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Safe C 0.5.32
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL https://github.com/safe-c-project/safe-c/releases/download/safe-c-v0.5.32/safe-c-linux-x86_64.tar.gz -o safe.tar.gz
+          echo '84099e5d9c83bf6b674fc1f85389134b9a2193083616210cdbd33601dd8b69d7  safe.tar.gz' | sha256sum --check
+          mkdir safe
+          tar -xzf safe.tar.gz -C safe
+          compiler=$(find "$PWD/safe" -type f -name safecc -print -quit)
+          test -x "$compiler"
+          echo "SAFECC=$compiler" >> "$GITHUB_ENV"
+      - run: make safe-check safe-proven test-safe
+
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean and fetch locked dependencies
+        working-directory: formal
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y elan zlib1g-dev
+          elan toolchain install "$(cat lean-toolchain)"
+          lake exe cache get
+      - run: make verify

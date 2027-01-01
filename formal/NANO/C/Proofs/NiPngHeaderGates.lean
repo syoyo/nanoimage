@@ -58,15 +58,20 @@ theorem png_ihdr_clen_gate {s : State} {clen saw : Nat} (hsaw : saw = 0 ∨ saw 
   png_lor_evE (png_flag_evE hsaw l4) (png_u32_ne_lit_evE hclen l28)
 
 /-- Code 5: `width == 0 || height == 0`. -/
+def pngDimsExpr : Expr :=
+  (.lor (.lor (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0))) (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0)))) (.bin .gt (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 2147483647)))) (.bin .gt (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 2147483647))))
+
 theorem png_ihdr_dims_gate {s : State} {w h : Nat}
     (l10 : s.locals 10 = some (.int ⟨32, false⟩ w))
     (l11 : s.locals 11 = some (.int ⟨32, false⟩ h))
     (hw : w < 4294967296) (hh : h < 4294967296) :
     EvE Gen.prog s
-      (.lor (.bin .eq (some ⟨32, false⟩) (.var 10) (.const (.int ⟨32, false⟩ 0)))
-            (.bin .eq (some ⟨32, false⟩) (.var 11) (.const (.int ⟨32, false⟩ 0))))
-      (boolVal (w = 0 || h = 0)) :=
-  png_lor_evE (png_u32_eq_lit_evE hw l10) (png_u32_eq_lit_evE hh l11)
+      pngDimsExpr
+      (boolVal (decide (w = 0 ∨ h = 0 ∨ w > 2147483647 ∨ h > 2147483647))) := by
+  have hz := png_lor_evE (png_u32_eq_lit_evE (k := 0) hw l10) (png_u32_eq_lit_evE (k := 0) hh l11)
+  have hw' := EvE.bin (EvE.var (p := Gen.prog) (s := s) l10) (EvE.const (.int ⟨32, false⟩ 2147483647)) (bin_u32_gt w 2147483647)
+  have hh' := EvE.bin (EvE.var (p := Gen.prog) (s := s) l11) (EvE.const (.int ⟨32, false⟩ 2147483647)) (bin_u32_gt h 2147483647)
+  simpa only [pngDimsExpr, Bool.decide_or, Bool.or_assoc] using png_lor_evE (png_lor_evE hz hw') hh'
 
 /-- Code 6: `bytes[18] != 0 || bytes[19] != 0` (compression/filter method). -/
 theorem png_ihdr_method_gate {s : State} {bd off : Nat} {d : List UInt8}

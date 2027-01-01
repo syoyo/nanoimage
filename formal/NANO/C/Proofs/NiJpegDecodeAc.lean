@@ -84,8 +84,8 @@ def acEntropyFinal (s sH sB : State) (sym run sz k1 val ext : Nat) : State :=
 
 def niJpegDecodeAcEntropy : Stmt := niJpegDecodePrologueAux acIterStmts
 
-theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
-    (tbl acTbl sym run sz k k1 val ext base : Nat)
+theorem ni_jpeg_decode_ac_entropy_exs_gen (s : State) (brPtr infoPtr : Nat)
+    (tbl acTbl sym run sz k k1 val ext base v0 : Nat)
     (tail : List UInt8) (bd esize bp bb bc saw : Nat)
     (hl2 : s.locals 2 = some (.ptr infoPtr 0))
     (hl8 : s.locals 8 = some (.ptr brPtr 0))
@@ -107,7 +107,7 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
     (hbrH : ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr brPtr 0, .ptr infoPtr 0, .int ⟨32, true⟩ tbl], s.mem, s.ro⟩
       Gen.ni_jpeg_decode_huffman.body (.ret (some (.int ⟨32, true⟩ 1))) sH ∧
-      sH.mem brPtr = some (jbrBlockV bd esize bp bb bc saw 0 sym tail))
+      sH.mem brPtr = some (jbrBlockV bd esize bp bb bc saw v0 sym tail))
     (hrun : sym / 16 = run) (hsz : sym % 16 = sz)
     (hShr : evalBin .shr (some ⟨32, true⟩) (.int ⟨32, true⟩ sym) (.int ⟨32, false⟩ 4) =
       .ok (.int ⟨32, true⟩ run))
@@ -122,8 +122,7 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
       Gen.ni_jpeg_br_get_bits.body (.ret (some (.int ⟨32, true⟩ 1))) sB ∧
       sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
     (hval : val < 4294967296) (hsz32 : sz < 4294967296)
-    (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sz) = ext)
-    (hext32 : ext < 2147483648) :
+    (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sz) = ext) :
     ExS Gen.prog s niJpegDecodeAcEntropy .normal
       (acEntropyFinal s sH sB sym run sz k1 val ext) ∧
       (acEntropyFinal s sH sB sym run sz k1 val ext).locals 26 =
@@ -148,7 +147,7 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
       .normal s1 := hHuffEx.1
   have hl8_1 : s1.locals 8 = some (.ptr brPtr 0) := (hHuffEx.2 8 (by decide)).trans hl8
   have hl31_1 : s1.locals 31 = some (.int ⟨32, true⟩ 1) := by simp [s1, huffCallFinal]
-  have hbr1 : s1.mem brPtr = some (jbrBlockV bd esize bp bb bc saw 0 sym tail) := hbrH.2
+  have hbr1 : s1.mem brPtr = some (jbrBlockV bd esize bp bb bc saw v0 sym tail) := hbrH.2
   have hOk1 : EvE Gen.prog s1
       (.bin .eq (some ⟨32, true⟩) (.var 31) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
     refine EvE.bin (EvE.var hl31_1) (EvE.const _) ?_
@@ -162,8 +161,8 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
   have hLoadSym : EvE Gen.prog s1 (.load (.int ⟨8, false⟩) (.field (.var 8) 40))
       (.int ⟨8, false⟩ sym) :=
     EvE.load hF40 (jpeg_load_u8_at s1.mem brPtr 40 sym
-      (jbrBlockV bd esize bp bb bc saw 0 sym tail) hbr1 (by simp [jbrBlockV] <;> omega)
-      (jbrBlockV_slice_sym bd esize bp bb bc saw 0 sym tail) (by omega))
+      (jbrBlockV bd esize bp bb bc saw v0 sym tail) hbr1 (by simp [jbrBlockV] <;> omega)
+      (jbrBlockV_slice_sym bd esize bp bb bc saw v0 sym tail) (by omega))
   let s2 : State := { s1 with locals := s1.locals.upd 28 (.int ⟨8, false⟩ sym) }
   have hSet28 : ExS Gen.prog s1 (.set 28 (.load (.int ⟨8, false⟩) (.field (.var 8) 40))) .normal s2 :=
     ExS.set hLoadSym
@@ -336,5 +335,60 @@ theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
   · simp [s8, s7, s6, getBitsFinal, s5, s4, s3, s2, s1, huffCallFinal]
   · simp [s8, s7, s6, getBitsFinal, s5, s4, s3, s2, s1, huffCallFinal]
   · exact hbrB.2
+
+/-- Original bounded/nonnegative interface, retaining the historical
+    `val = 0` post-Huffman assumption. -/
+theorem ni_jpeg_decode_ac_entropy_exs (s : State) (brPtr infoPtr : Nat)
+    (tbl acTbl sym run sz k k1 val ext base : Nat)
+    (tail : List UInt8) (bd esize bp bb bc saw : Nat)
+    (hl2 : s.locals 2 = some (.ptr infoPtr 0))
+    (hl8 : s.locals 8 = some (.ptr brPtr 0))
+    (hl21 : s.locals 21 = some (.int ⟨8, false⟩ 0))
+    (hl26 : s.locals 26 = some (.int ⟨32, false⟩ k))
+    (hl33 : s.locals 33 = some (.int ⟨32, true⟩ 0))
+    (hl37 : s.locals 37 = some (.int ⟨64, false⟩ base))
+    (hro : s.ro = false)
+    (hsel : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩) (.index (.field (.var 2) 3319) (.var 21) 1))
+      (.int ⟨8, false⟩ acTbl))
+    (hacTbl32 : acTbl < 4294967296)
+    (hselAdd : evalBin .add (some ⟨32, false⟩) (.int ⟨32, false⟩ 4) (.int ⟨32, false⟩ acTbl) =
+      .ok (.int ⟨32, false⟩ (4 + acTbl)))
+    (hselCast : evalCast ⟨32, true⟩ (.int ⟨32, false⟩ (4 + acTbl)) =
+      .ok (.int ⟨32, true⟩ tbl))
+    (hsymGe1 : 1 ≤ sym) (hsymLt240 : sym < 240) (hsym32 : sym < 4294967296)
+    (sH : State)
+    (hbrH : ExS Gen.prog
+      ⟨frameLocals [0, 1, 2] [.ptr brPtr 0, .ptr infoPtr 0, .int ⟨32, true⟩ tbl], s.mem, s.ro⟩
+      Gen.ni_jpeg_decode_huffman.body (.ret (some (.int ⟨32, true⟩ 1))) sH ∧
+      sH.mem brPtr = some (jbrBlockV bd esize bp bb bc saw 0 sym tail))
+    (hrun : sym / 16 = run) (hsz : sym % 16 = sz)
+    (hShr : evalBin .shr (some ⟨32, true⟩) (.int ⟨32, true⟩ sym) (.int ⟨32, false⟩ 4) =
+      .ok (.int ⟨32, true⟩ run))
+    (hCastRun : evalCast ⟨8, false⟩ (.int ⟨32, true⟩ run) = .ok (.int ⟨8, false⟩ run))
+    (hBand : evalBin .band (some ⟨32, false⟩) (.int ⟨32, false⟩ sym) (.int ⟨32, false⟩ 15) =
+      .ok (.int ⟨32, false⟩ sz))
+    (hCastSz : evalCast ⟨8, false⟩ (.int ⟨32, false⟩ sz) = .ok (.int ⟨8, false⟩ sz))
+    (hk1 : k1 = k + run) (hk1lt : k1 < 64) (hszpos : 0 < sz) (hszle : sz ≤ 10)
+    (sB : State)
+    (hbrB : ExS Gen.prog
+      ⟨frameLocals [0, 1] [.ptr brPtr 0, .int ⟨32, false⟩ sz], sH.mem, s.ro⟩
+      Gen.ni_jpeg_br_get_bits.body (.ret (some (.int ⟨32, true⟩ 1))) sB ∧
+      sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
+    (hval : val < 4294967296) (hsz32 : sz < 4294967296)
+    (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sz) = ext)
+    (hext32 : ext < 2147483648) :
+    ExS Gen.prog s niJpegDecodeAcEntropy .normal
+      (acEntropyFinal s sH sB sym run sz k1 val ext) ∧
+      (acEntropyFinal s sH sB sym run sz k1 val ext).locals 26 =
+        some (.int ⟨32, false⟩ k1) ∧
+      (acEntropyFinal s sH sB sym run sz k1 val ext).locals 30 =
+        some (.int ⟨32, true⟩ ext) ∧
+      (acEntropyFinal s sH sB sym run sz k1 val ext).mem brPtr =
+        some (jbrBlockV bd esize bp bb bc saw val sym tail) :=
+  ni_jpeg_decode_ac_entropy_exs_gen s brPtr infoPtr tbl acTbl sym run sz k k1 val ext base 0
+    tail bd esize bp bb bc saw hl2 hl8 hl21 hl26 hl33 hl37 hro hsel hacTbl32 hselAdd hselCast
+    hsymGe1 hsymLt240 hsym32 sH hbrH hrun hsz hShr hCastRun hBand hCastSz hk1 hk1lt hszpos
+    hszle sB hbrB hval hsz32 hextend
 
 end NANO.C.Proofs

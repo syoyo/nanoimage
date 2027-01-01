@@ -122,6 +122,27 @@ private theorem getD_set_bool_ne (l : List Bool) (i j : Nat) (h : j ≠ i) :
   · rw [List.getElem?_eq_none (by rw [List.length_set]; omega)]
     rw [List.getElem?_eq_none (by omega)]
 
+private theorem getD_set_self {α : Type} (l : List α) (i : Nat) (v d : α)
+    (hi : i < l.length) :
+    (l.set i v).getD i d = v := by
+  rw [List.getD_eq_getElem?_getD]
+  have hlen : i < (l.set i v).length := by rw [List.length_set]; exact hi
+  rw [List.getElem?_eq_getElem hlen]
+  rw [List.getElem_set hlen]
+  simp
+
+private theorem dhtFold_getD_set_ne {α : Type} (l : List α) (i j : Nat) (v d : α) (h : j ≠ i) :
+    (l.set i v).getD j d = l.getD j d := by
+  rw [List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD]
+  by_cases hj : j < l.length
+  · rw [List.getElem?_eq_getElem (by rw [List.length_set]; exact hj)]
+    rw [List.getElem?_eq_getElem hj]
+    rw [List.getElem_set (by rw [List.length_set]; exact hj)]
+    have hij : i ≠ j := fun h' => h h'.symm
+    simp [hij]
+  · rw [List.getElem?_eq_none (by rw [List.length_set]; omega)]
+    rw [List.getElem?_eq_none (by omega)]
+
 /-! ### Fold over segments -/
 
 theorem dhtSpecGo_segs_info (d : List UInt8) (off sdl p : Nat) (st : JpegSt)
@@ -176,9 +197,67 @@ theorem dhtSpecGo_segs_info (d : List UInt8) (off sdl p : Nat) (st : JpegSt)
               have hset : st'.haveHuff = st.haveHuff.set seg.idx true := rfl
               rw [hset] at hget
               rwa [getD_set_bool_ne _ _ _ hti] at hget
+          have hbitsEq' : seg.bits = bitsF := by
+            rw [hok.hbitsEq]
+            dsimp [bitsF, dhtSegBits]
+            congr 1
+            funext i
+            rw [dhtFold_byteAt_drop]
+            congr 1
+            omega
+          have hvalsEq' :
+              (List.range seg.count).map (fun i => byteAt (d.drop off) (seg.p + 17 + i)) = valsF := by
+            dsimp [valsF]
+            congr 1
+            funext i
+            rw [dhtFold_byteAt_drop]
+            congr 1
+            omega
+          have hsumBits' : seg.bits.foldl (fun a b => a + b) 0 = seg.count := by
+            rw [hbitsEq']
+            exact hcntF
+          have hbitsIdx' : st'.huffBits.getD seg.idx [] = seg.bits := by
+            have hget : st'.huffBits.getD seg.idx [] = bitsF := by
+              dsimp [st']
+              exact getD_set_self st.huffBits seg.idx bitsF [] (by have := hinfo.huffBitsLen8; omega)
+            rw [hget, ← hbitsEq']
+          have hvalsIdx' : st'.huffVals.getD seg.idx [] =
+              (List.range seg.count).map (fun i => byteAt (d.drop off) (seg.p + 17 + i)) := by
+            have hget : st'.huffVals.getD seg.idx [] = valsF := by
+              dsimp [st']
+              exact getD_set_self st.huffVals seg.idx valsF [] (by have := hinfo.huffValsLen8; omega)
+            rw [hget, hvalsEq']
+          have hhaveIdx' : st'.haveHuff.getD seg.idx false = true := by
+            dsimp [st']
+            exact getD_set_self st.haveHuff seg.idx true false (by have := hinfo.haveHuffLen8; omega)
+          have hbitsNe' : ∀ t, t < 8 → t ≠ seg.idx →
+              st'.huffBits.getD t [] = st.huffBits.getD t [] := by
+            intro t ht hti
+            dsimp [st']
+            exact dhtFold_getD_set_ne st.huffBits seg.idx t bitsF [] hti
+          have hvalsNe' : ∀ t, t < 8 → t ≠ seg.idx →
+              st'.huffVals.getD t [] = st.huffVals.getD t [] := by
+            intro t ht hti
+            dsimp [st']
+            exact dhtFold_getD_set_ne st.huffVals seg.idx t valsF [] hti
+          have hhaveNe' : ∀ t, t < 8 → t ≠ seg.idx →
+              st'.haveHuff.getD t false = st.haveHuff.getD t false := by
+            intro t ht hti
+            dsimp [st']
+            exact getD_set_bool_ne st.haveHuff seg.idx t hti
+          have hhaveLen8' : 8 ≤ st'.haveHuff.length := by
+            dsimp [st']; rw [List.length_set]; exact hinfo.haveHuffLen8
+          have hbitsLen8' : 8 ≤ st'.huffBits.length := by
+            dsimp [st']; rw [List.length_set]; exact hinfo.huffBitsLen8
+          have hvalsLen8' : 8 ≤ st'.huffVals.length := by
+            dsimp [st']; rw [List.length_set]; exact hinfo.huffValsLen8
           have hsegInfo : InfoMatches (dhtSpecSeg blk (d.drop off) seg) st' :=
             dht_seg_preserves_info blk (d.drop off) seg st st' hinfo hidx hok.hcnt256
-              rfl rfl rfl rfl rfl rfl rfl rfl hhuff
+              rfl rfl rfl rfl rfl rfl rfl rfl rfl hhuff
+              rfl rfl rfl rfl rfl rfl rfl rfl
+              hok.hbitsEq hsumBits' hok.hcnt_ne0 hok.hbuild
+              hbitsIdx' hvalsIdx' hhaveIdx' hbitsNe' hvalsNe' hhaveNe'
+              hhaveLen8' hbitsLen8' hvalsLen8' rfl
           obtain ⟨stF, blkF, hgo, hblkEq, hinfoF⟩ :=
             ih (seg.p + 17 + seg.count) st' (dhtSpecSeg blk (d.drop off) seg)
               hrest n hn' hsegInfo

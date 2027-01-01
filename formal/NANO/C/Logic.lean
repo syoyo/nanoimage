@@ -20,6 +20,26 @@ def EvArgs (p : Prog) (s : State) (es : List Expr) (vs : List Val) : Prop :=
 def ExS (p : Prog) (s : State) (st : Stmt) (o : Outcome) (s' : State) : Prop :=
   ∃ K, ∀ n, K ≤ n → execStmt p n s st = .ok (o, s')
 
+/-- Executable evaluation is deterministic: the guaranteed values at
+    sufficiently large fuel agree. -/
+theorem EvE.unique {p s e v1 v2} (h1 : EvE p s e v1) (h2 : EvE p s e v2) : v1 = v2 := by
+  obtain ⟨K1, h1⟩ := h1
+  obtain ⟨K2, h2⟩ := h2
+  have h := (h1 (max K1 K2) (Nat.le_max_left _ _)).symm.trans
+    (h2 (max K1 K2) (Nat.le_max_right _ _))
+  injection h
+
+/-- Executable execution is deterministic: the guaranteed outcome and final
+    state at sufficiently large fuel agree. -/
+theorem ExS.unique {p s st o1 o2 s1 s2}
+    (h1 : ExS p s st o1 s1) (h2 : ExS p s st o2 s2) : o1 = o2 ∧ s1 = s2 := by
+  obtain ⟨K1, h1⟩ := h1
+  obtain ⟨K2, h2⟩ := h2
+  have h := (h1 (max K1 K2) (Nat.le_max_left _ _)).symm.trans
+    (h2 (max K1 K2) (Nat.le_max_right _ _))
+  injection h with h'
+  exact ⟨congrArg Prod.fst h', congrArg Prod.snd h'⟩
+
 section
 variable {p : Prog} {s : State}
 

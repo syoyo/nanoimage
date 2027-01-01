@@ -1,8 +1,17 @@
 #include "nanoimage_core.h"
 
+uint32_t ni_read_packed_bits(const uint8_t *NI_COUNT(((pixel_index * bit_depth) >> 3) + 1) row,
+                             size_t pixel_index, uint8_t bit_depth) {
+  const size_t bit_index = pixel_index * (size_t)bit_depth;
+  const size_t byte_index = bit_index >> 3u;
+  const uint8_t shift = (uint8_t)(8u - bit_depth - (bit_index & 7u));
+  const uint8_t mask = (uint8_t)((1u << bit_depth) - 1u);
+  return (uint32_t)((row[byte_index] >> shift) & mask);
+}
+
 /* PNG CRC-32 (bitwise, polynomial 0xedb88320), matching the shell's ni_crc32.
  * Kept allocation-free and function-pointer-free for the verified core. */
-uint32_t ni_png_crc32(const uint8_t *data, size_t n) {
+uint32_t ni_png_crc32(const uint8_t *NI_COUNT(n) data, size_t n) {
   uint32_t crc = 0xffffffffu;
   size_t i;
   for (i = 0u; i < n; i++) {
@@ -28,7 +37,8 @@ static uint32_t ni_png_pass_size(uint32_t dim, uint32_t start, uint32_t step) {
  * type/depth matrix, and geometry incl. Adam7 raw size. Mirrors the shell's
  * ni_load_png_from_memory header stage, but stores offsets into the input
  * instead of allocating palette/tRNS copies. */
-int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
+int ni_png_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_t size,
+                  ni_png_info *NI_NULLABLE info) {
   size_t off;
   int saw_ihdr = 0;
   int saw_plte = 0;
@@ -64,8 +74,17 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
     return NI_PNG_ERR_SIGNATURE;
   }
   off = 8u;
+#if SIZE_MAX <= UINT32_MAX
+  while (size - off >= 12u) {
+#else
   while (off + 12u <= size) {
+#endif
     uint32_t clen = ni_read_u32be(&bytes[off]);
+#if SIZE_MAX <= UINT32_MAX
+    if (clen > size - off - 12u) {
+      return NI_PNG_ERR_TRUNCATED;
+    }
+#endif
     size_t total = 8u + (size_t)clen + 4u;
     if (off + total > size) {
       return NI_PNG_ERR_TRUNCATED;
@@ -83,7 +102,8 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
       height = ni_read_u32be(&bytes[off + 12u]);
       bit_depth = bytes[off + 16u];
       color_type = bytes[off + 17u];
-      if ((width == 0u) || (height == 0u)) {
+      if ((width == 0u) || (height == 0u) ||
+          (width > 2147483647u) || (height > 2147483647u)) {
         return NI_PNG_ERR_DIMENSIONS;
       }
       if ((bytes[off + 18u] != 0u) || (bytes[off + 19u] != 0u)) {
@@ -184,6 +204,12 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
     return 25;
   }
 
+  /* Bound row bit arithmetic first, then all seven filtered Adam7 passes.
+   * Each pass uses at most height rows of at most 8 * width + 1 bytes. */
+  if (!ni_bmp_mul_fits((size_t)width, 64u) ||
+      !ni_bmp_mul_fits(7u * (8u * (size_t)width + 8u), (size_t)height)) {
+    return NI_PNG_ERR_OUTPUT_OVERFLOW;
+  }
   bpp = base_ch * bit_depth;
   bpf = (bpp + 7u) >> 3u;
   if (bpf == 0u) {
@@ -247,8 +273,9 @@ int ni_png_header(const uint8_t *bytes, size_t size, ni_png_info *info) {
 
 /* Reconstruct one filtered row in place in `raw` at `row_off` (data starts
  * there; `prev_off` is the previous reconstructed row, used when has_prev). */
-int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_prev,
-                        size_t rowbytes, size_t bpp, uint8_t filter) {
+int ni_png_unfilter_row(uint8_t *NI_COUNT(row_off + rowbytes) raw, size_t row_off,
+                        size_t prev_off, int has_prev, size_t rowbytes, size_t bpp,
+                        uint8_t filter) {
   size_t i;
   if (filter > 4u) {
     return 0;
@@ -283,8 +310,12 @@ int ni_png_unfilter_row(uint8_t *raw, size_t row_off, size_t prev_off, int has_p
 /* Decode the (already-inflated) raw stream into `out`, unfiltering `raw` in
  * place. Mirrors the C decode loop (Adam7 passes, per-type sample placement,
  * palette + tRNS alpha, CgBI shuffles). `inflate` remains in the shell. */
-int ni_png_decode_raw_into(const uint8_t *bytes, uint8_t *raw, size_t raw_len,
-                           const ni_png_info *info, uint8_t *out, size_t out_cap) {
+int ni_png_decode_raw_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_size) bytes,
+                           uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(raw_len) raw, size_t raw_len,
+                           const ni_png_info *NI_NULLABLE info,
+                           uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(out_cap) out, size_t out_cap,
+                           size_t bytes_size) {
+  (void)bytes_size;
   uint32_t width;
   uint32_t height;
   uint32_t ct;

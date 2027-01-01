@@ -46,7 +46,7 @@ theorem ni_jpeg_decode_into_body_eq :
 /-- Top-level success: prologue + rest of body returns 0. -/
 theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
-    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (infoBlk tail : List UInt8) (esize0 bp0 bb0 bc0 saw0 : Nat)
     (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
     (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
     (hinfo : m ip = some infoBlk) (hlenInfo : 3323 ≤ infoBlk.length)
@@ -70,7 +70,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (hcap : st.width * st.channels * st.height ≤ outCap)
     (hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0))
     (hbytes : m bd = some tail) (hsoBytes : st.scanOffset ≤ tail.length)
-    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbr : m brp = some (jbrBlock bd esize0 bp0 bb0 bc0 saw0 tail))
     (hbrneIp : brp ≠ ip) (hbrneB : brp ≠ bd) (hbd32 : bd < 4294967296)
     (hsz64 : sz < 18446744073709551616) (hcap64 : outCap < 18446744073709551616)
     (hprefixEq : decodePrefix = niJpegDecodePrologueNoBxLeft)
@@ -90,7 +90,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
       Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
       s'.ro = ro := by
   have hPrologue := ni_jpeg_decode_into_prologue_nobx_left_exs m ro hro bd sz ip op bp dp tp brp outCap
-    st infoBlk tail bd0 esize0 bp0 bb0 bc0 saw0 hbd hip hop hbp hdp htp hbrp hinfo hlenInfo
+    st infoBlk tail esize0 bp0 bb0 bc0 saw0 hbd hip hop hbp hdp htp hbrp hinfo hlenInfo
     hso hw hh hch hres hhr hmh hmv hso64 hso32 hsoLe hw32 hh32 hch8 hres16 hmh8 hmv8
     hmhPos hmvPos hstride0 hheight64 hcap hrestart hbytes hsoBytes hbr hbrneIp hbrneB
     hbd32 hsz64 hcap64

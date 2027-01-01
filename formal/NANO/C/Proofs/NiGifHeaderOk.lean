@@ -57,7 +57,8 @@ theorem ni_gif_header_loop1_exs :
       gifFindImage n d size gctOff gctEntries tIdx hasT off = .ok g →
       ∃ s' blk, ExS Gen.prog s Gen.ni_gif_header_loop1
           (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-        s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false
+        s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock g
   | 0, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hspec => by
       simp [gifFindImage] at hspec
   | n + 1, bd, info, size, gctOff, gctEntries, tIdx, hasT, off,
@@ -89,7 +90,7 @@ theorem ni_gif_header_loop1_exs :
                   have hhasT1 : (if byteAt d (off + 3) &&& 1 ≠ 0 then 1 else 0) = 0 ∨
                       (if byteAt d (off + 3) &&& 1 ≠ 0 then 1 else 0) = 1 := by
                     split <;> simp
-                  obtain ⟨s', blk, hrec, hblk, hlen, hbd, hro'⟩ :=
+                  obtain ⟨s', blk, hrec, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
                     ni_gif_header_loop1_exs n bd info size gctOff gctEntries
                       (byteAt d (off + 6)) (if byteAt d (off + 3) &&& 1 ≠ 0 then 1 else 0)
                       (off + 8) d infoBlk s1 g
@@ -97,7 +98,7 @@ theorem ni_gif_header_loop1_exs :
                       hinfoLen hne hd hsize (by rw [hf0]; exact hl0) (by rw [hf1]; exact hl1)
                       (by rw [hf2]; exact hl2) h3_1 (by rw [hf4]; exact hl4) (by rw [hf5]; exact hl5)
                       h6_1 h7_1 hhasT1 (byteAt_lt d (off + 6)) hro1 hgOff hgEnt (by simpa using hspec)
-                  exact ⟨s', blk, ExS.loop_next hite (Or.inr rfl) ExS.skip hrec, hblk, hlen, hbd, hro'⟩
+                  exact ⟨s', blk, ExS.loop_next hite (Or.inr rfl) ExS.skip hrec, hblk, hlen, hbd, hro', by rw [frameEq,hmem1],blockEq⟩
                 · simp [gifFindImage, hlt, h21, hlt2, hf9] at hspec
                   by_cases h8 : off + 8 ≤ size
                   · by_cases h4 : byteAt d (off + 2) = 4
@@ -119,17 +120,17 @@ theorem ni_gif_header_loop1_exs :
                           (seqPush gifLoopHead (seqPush gifLoopBranch (.ret (some (.const (.int ⟨32, true⟩ 19))))))
                           .brk) .cont s1 :=
                       ExS.ite hcond (truthy_boolVal true) hbodyGen
-                    obtain ⟨s', blk, hrec, hblk, hlen, hbd, hro'⟩ :=
+                    obtain ⟨s', blk, hrec, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
                       ni_gif_header_loop1_exs n bd info size gctOff gctEntries tIdx hasT o
                         d infoBlk s1 g
                         (by rw [hmem1]; exact hmemBd) (by rw [hmem1]; exact hmemInfo)
                         hinfoLen hne hd hsize (by rw [hf0]; exact hl0) (by rw [hf1]; exact hl1)
                         (by rw [hf2]; exact hl2) h3_1 (by rw [hf4]; exact hl4) (by rw [hf5]; exact hl5)
                         (by rw [hf6]; exact hl6) (by rw [hf7]; exact hl7) hhasT htIdx hro1 hgOff hgEnt hspec
-                    exact ⟨s', blk, ExS.loop_next hite (Or.inr rfl) ExS.skip hrec, hblk, hlen, hbd, hro'⟩
+                    exact ⟨s', blk, ExS.loop_next hite (Or.inr rfl) ExS.skip hrec, hblk, hlen, hbd, hro', by rw [frameEq,hmem1],blockEq⟩
             · simp [gifFindImage, hlt, h21, hlt2] at hspec
           · by_cases h2c : byteAt d off = 0x2c
-            · obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro'⟩ :=
+            · obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
                 ni_gif_loop_desc_spec_exs n bd info size gctOff gctEntries tIdx hasT off d infoBlk s g
                   hmemBd hmemInfo hinfoLen hne hd hsize hl0 hl1 hl2 hl3 hl4 hl5 hl6 hl7
                   hhasT htIdx hro hgOff hgEnt hlt h2c hspec
@@ -139,91 +140,43 @@ theorem ni_gif_header_loop1_exs :
                     (seqPush gifLoopHead (seqPush gifLoopBranch (.ret (some (.const (.int ⟨32, true⟩ 19))))))
                     .brk) (.ret (some (.int ⟨32, true⟩ 0))) s' :=
                 ExS.ite hcond (truthy_boolVal true) hbodyGen
-              exact ⟨s', blk, ExS.loop_ret hite, hblk, hlen, hbd, hro'⟩
+              exact ⟨s', blk, ExS.loop_ret hite, hblk, hlen, hbd, hro', by rw [frameEq],blockEq⟩
             · simp [gifFindImage, hlt, h3b, h21, h2c] at hspec
       · simp [gifFindImage, hlt] at hspec
 
-/-- Full `ni_gif_header` success-path refinement against `NANO.gifHeader`. -/
-theorem ni_gif_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
-    (g : GifInfo)
-    (hm : m bd = some d) (hinfo : m ob = some infoBlk) (hinfoLen : infoBlk.length = 40)
-    (hne : bd ≠ ob) (hsize : size ≤ d.length) (hlen : d.length < 2 ^ 64)
-    (hspec : gifHeader size d = .ok g) :
-    ∃ s' blk, ExS Gen.prog
-      ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int ⟨64, false⟩ size, .ptr ob 0], m, false⟩
-      Gen.ni_gif_header.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem ob = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
-  have hpre : ¬ (size < 13 ∨ gifSigOK d = false) := by
-    intro hbad
-    rcases hbad with hlt13 | hsig
-    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, hlt13] at hspec
-    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, hsig] at hspec
-  have hsize13 : 13 ≤ size := by omega
-  have hsig : gifSigOK d = true := by
-    cases h : gifSigOK d
-    · exact False.elim (hpre (Or.inr h))
-    · rfl
-  simp only [gifSigOK, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hsig
-  have hb0 : byteAt d 0 = 71 := hsig.1
-  have hb1 : byteAt d 1 = 73 := hsig.2.1
-  have hb2 : byteAt d 2 = 70 := hsig.2.2.1
-  have hb3 : byteAt d 3 = 56 := hsig.2.2.2.1
-  have hb4 : byteAt d 4 = 55 ∨ byteAt d 4 = 57 := hsig.2.2.2.2.1
-  have hb5 : byteAt d 5 = 97 := hsig.2.2.2.2.2
-  have hw0 : rd16le d 6 ≠ 0 := by
-    intro h
-    simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
-      show ¬ size < 13 from by omega,
-      show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5], h] at hspec
-  have hh0 : rd16le d 8 ≠ 0 := by
-    intro h
-    simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
-      show ¬ size < 13 from by omega,
-      show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5], h] at hspec
+theorem ni_gif_header_prefix (m : Mem) (bd ob size : Nat) (d : List UInt8)
+    (hm : m bd = some d) (hsize : size ≤ d.length) (hlen : d.length < 2 ^ 64)
+    (hsize13 : 13 ≤ size)
+    (hb0 : byteAt d 0 = 71)
+    (hb1 : byteAt d 1 = 73)
+    (hb2 : byteAt d 2 = 70)
+    (hb3 : byteAt d 3 = 56)
+    (hb4 : byteAt d 4 = 55 ∨ byteAt d 4 = 57)
+    (hb5 : byteAt d 5 = 97)
+    (hw0 : rd16le d 6 ≠ 0)
+    (hh0 : rd16le d 8 ≠ 0)
+    (hgctBound : gifTableEntries (byteAt d 10) ≠ 0 →
+      13 + gifTableEntries (byteAt d 10) * 3 ≤ size) :
   let gctEntries := gifTableEntries (byteAt d 10)
   let gctSize := gctEntries * 3
-  have hgctBound : gctEntries ≠ 0 → 13 + gctSize ≤ size := by
-    intro hnz
-    by_cases hgt : 13 + gctSize ≤ size
-    · exact hgt
-    · have hgt' : 13 + gctSize > size := by omega
-      simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
-        show ¬ size < 13 from by omega,
-        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
-        hw0, hh0, hnz, gctEntries, gctSize, hgt'] at hspec
-  have hfind : gifFindImage size d size
-      (if gctEntries = 0 then 0 else 13) gctEntries 0 0
-      (if gctEntries = 0 then 13 else 13 + gctSize) = .ok g := by
-    have hmul : gctEntries ≠ 0 → sizeMulOK gctEntries 3 = true := by
-      intro hnz
-      have hle256 : gctEntries ≤ 256 := by
-        dsimp [gctEntries, gifTableEntries]
-        by_cases hm128 : byteAt d 10 &&& 128 ≠ 0
-        · simp [hm128]
-          have hk : (byteAt d 10 &&& 7) + 1 ≤ 8 := by
-            have := Nat.and_le_right (n := byteAt d 10) (m := 7); omega
-          have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
-          simpa using this
-        · simp [hm128]
-      simp only [sizeMulOK, beq_iff_eq, Bool.or_eq_true, decide_eq_true_eq]
-      right
-      exact (Nat.le_div_iff_mul_le (by omega)).mpr (by
-        have : sizeMax = 18446744073709551615 := rfl
-        omega)
-    by_cases hnz : gctEntries = 0
-    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
-        show ¬ size < 13 from by omega,
-        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
-        hw0, hh0, hnz, gctEntries, gctSize] at hspec
-      simpa [hnz] using hspec
-    · have hmok := hmul hnz
-      have hgb := hgctBound hnz
-      simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
-        show ¬ size < 13 from by omega,
-        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
-        hw0, hh0, hnz, hmok, show ¬ 13 + gctEntries * 3 > size from by omega,
-        gctEntries, gctSize] at hspec
-      simpa [hnz, gctSize] using hspec
+  ∃ s9 : State,
+      s9.mem = m ∧ s9.ro = false ∧
+      s9.locals 0 = some (.ptr bd 0) ∧
+      s9.locals 1 = some (.int ⟨64, false⟩ size) ∧
+      s9.locals 2 = some (.ptr ob 0) ∧
+      s9.locals 3 = some (.int ⟨64, false⟩ (if gctEntries = 0 then 13 else 13 + gctSize)) ∧
+      s9.locals 4 = some (.int ⟨64, false⟩ (if gctEntries = 0 then 0 else 13)) ∧
+      s9.locals 5 = some (.int ⟨64, false⟩ gctEntries) ∧
+      s9.locals 6 = some (.int ⟨8, false⟩ 0) ∧
+      s9.locals 7 = some (.int ⟨32, true⟩ 0) ∧
+      (if gctEntries = 0 then 0 else 13) < 18446744073709551616 ∧
+      gctEntries < 18446744073709551616 ∧
+      ∀ r t, ExS Gen.prog s9 (.seq Gen.ni_gif_header_loop1 (.ret (some (.const (.int ⟨32,true⟩ 20))))) r t →
+      ExS Gen.prog
+      ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int ⟨64, false⟩ size, .ptr ob 0], m, false⟩
+      Gen.ni_gif_header.body r t := by
+  let gctEntries := gifTableEntries (byteAt d 10)
+  let gctSize := gctEntries * 3
   let s0 : State :=
     ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int ⟨64, false⟩ size, .ptr ob 0], m, false⟩
   have hc0 : s0.locals 0 = some (.ptr bd 0) := rfl
@@ -591,8 +544,6 @@ theorem ni_gif_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
               (locals_upd_extract 12 (.int ⟨64, false⟩ gctSize) 7 (by decide)
                 (locals_upd_extract 11 (.int ⟨64, false⟩ gctEntries) 7 (by decide) h7_8))))
   obtain ⟨s9, hGct, hmem9, hro9, hl0_9, hl1_9, hl2_9, hl3_9, hl4_9, hl5_9, hl6_9, hl7_9⟩ := hGctStep
-  have hmemBd9 : s9.mem bd = some d := by rw [hmem9]; exact hm
-  have hmemOb9 : s9.mem ob = some infoBlk := by rw [hmem9]; exact hinfo
   have hgOff64 : (if gctEntries = 0 then 0 else 13) < 18446744073709551616 := by
     split <;> omega
   have hgEnt64 : gctEntries < 18446744073709551616 := by
@@ -604,15 +555,8 @@ theorem ni_gif_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
       have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
       omega
     · simp [hm128]
-  obtain ⟨s', blk, hLoop, hblk, hlen, hbd, hro'⟩ :=
-    ni_gif_header_loop1_exs size bd ob size
-      (if gctEntries = 0 then 0 else 13) gctEntries 0 0
-      (if gctEntries = 0 then 13 else 13 + gctSize)
-      d infoBlk s9 g
-      hmemBd9 hmemOb9 hinfoLen hne hlen hsize
-      hl0_9 hl1_9 hl2_9 hl3_9 hl4_9 hl5_9 hl6_9 hl7_9
-      (Or.inl rfl) (by decide) hro9 hgOff64 hgEnt64 hfind
-  refine ⟨s', blk, ?_, hblk, hlen, hbd, hro'⟩
+  refine ⟨s9,hmem9,hro9,hl0_9,hl1_9,hl2_9,hl3_9,hl4_9,hl5_9,hl6_9,hl7_9,hgOff64,hgEnt64,?_⟩
+  intro r t rest
   exact ExS.seq hSet3 <|
     ExS.seq hSet4 <|
     ExS.seq hSet5 <|
@@ -628,6 +572,103 @@ theorem ni_gif_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt
     ExS.seq hSet10 <|
     ExS.seq hSkipDims <|
     ExS.seq hGct <|
-    ExS.seq_ret hLoop
+    rest
+
+/-- Full `ni_gif_header` success-path refinement against `NANO.gifHeader`. -/
+theorem ni_gif_header_ok_exs (m : Mem) (bd ob size : Nat) (d infoBlk : List UInt8)
+    (g : GifInfo)
+    (hm : m bd = some d) (hinfo : m ob = some infoBlk) (hinfoLen : infoBlk.length = 40)
+    (hne : bd ≠ ob) (hsize : size ≤ d.length) (hlen : d.length < 2 ^ 64)
+    (hspec : gifHeader size d = .ok g) :
+    ∃ s' blk, ExS Gen.prog
+      ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int ⟨64, false⟩ size, .ptr ob 0], m, false⟩
+      Gen.ni_gif_header.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem ob = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = m.upd ob blk ∧ blk = gifInfoBlock g := by
+  have hpre : ¬ (size < 13 ∨ gifSigOK d = false) := by
+    intro hbad
+    rcases hbad with hlt13 | hsig
+    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, hlt13] at hspec
+    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw, hsig] at hspec
+  have hsize13 : 13 ≤ size := by omega
+  have hsig : gifSigOK d = true := by
+    cases h : gifSigOK d
+    · exact False.elim (hpre (Or.inr h))
+    · rfl
+  simp only [gifSigOK, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hsig
+  have hb0 : byteAt d 0 = 71 := hsig.1
+  have hb1 : byteAt d 1 = 73 := hsig.2.1
+  have hb2 : byteAt d 2 = 70 := hsig.2.2.1
+  have hb3 : byteAt d 3 = 56 := hsig.2.2.2.1
+  have hb4 : byteAt d 4 = 55 ∨ byteAt d 4 = 57 := hsig.2.2.2.2.1
+  have hb5 : byteAt d 5 = 97 := hsig.2.2.2.2.2
+  have hw0 : rd16le d 6 ≠ 0 := by
+    intro h
+    simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      show ¬ size < 13 from by omega,
+      show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5], h] at hspec
+  have hh0 : rd16le d 8 ≠ 0 := by
+    intro h
+    simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+      show ¬ size < 13 from by omega,
+      show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5], h] at hspec
+  let gctEntries := gifTableEntries (byteAt d 10)
+  let gctSize := gctEntries * 3
+  have hgctBound : gctEntries ≠ 0 → 13 + gctSize ≤ size := by
+    intro hnz
+    by_cases hgt : 13 + gctSize ≤ size
+    · exact hgt
+    · have hgt' : 13 + gctSize > size := by omega
+      simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+        show ¬ size < 13 from by omega,
+        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
+        hw0, hh0, hnz, gctEntries, gctSize, hgt'] at hspec
+  have hfind : gifFindImage size d size
+      (if gctEntries = 0 then 0 else 13) gctEntries 0 0
+      (if gctEntries = 0 then 13 else 13 + gctSize) = .ok g := by
+    have hmul : gctEntries ≠ 0 → sizeMulOK gctEntries 3 = true := by
+      intro hnz
+      have hle256 : gctEntries ≤ 256 := by
+        dsimp [gctEntries, gifTableEntries]
+        by_cases hm128 : byteAt d 10 &&& 128 ≠ 0
+        · simp [hm128]
+          have hk : (byteAt d 10 &&& 7) + 1 ≤ 8 := by
+            have := Nat.and_le_right (n := byteAt d 10) (m := 7); omega
+          have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hk
+          simpa using this
+        · simp [hm128]
+      simp only [sizeMulOK, beq_iff_eq, Bool.or_eq_true, decide_eq_true_eq]
+      right
+      exact (Nat.le_div_iff_mul_le (by omega)).mpr (by
+        have : sizeMax = 18446744073709551615 := rfl
+        omega)
+    by_cases hnz : gctEntries = 0
+    · simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+        show ¬ size < 13 from by omega,
+        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
+        hw0, hh0, hnz, gctEntries, gctSize] at hspec
+      simpa [hnz] using hspec
+    · have hmok := hmul hnz
+      have hgb := hgctBound hnz
+      simp [gifHeader, bind, Except.bind, throw, throwThe, MonadExceptOf.throw,
+        show ¬ size < 13 from by omega,
+        show gifSigOK d = true from by simp [gifSigOK, hb0, hb1, hb2, hb3, hb4, hb5],
+        hw0, hh0, hnz, hmok, show ¬ 13 + gctEntries * 3 > size from by omega,
+        gctEntries, gctSize] at hspec
+      simpa [hnz, gctSize] using hspec
+  obtain ⟨s9,hmem9,hro9,hl0_9,hl1_9,hl2_9,hl3_9,hl4_9,hl5_9,hl6_9,hl7_9,hgOff64,hgEnt64,cont⟩ := ni_gif_header_prefix m bd ob size d hm hsize hlen
+    hsize13 hb0 hb1 hb2 hb3 hb4 hb5 hw0 hh0 hgctBound
+  have hmemBd9 : s9.mem bd = some d := by rw [hmem9]; exact hm
+  have hmemOb9 : s9.mem ob = some infoBlk := by rw [hmem9]; exact hinfo
+  obtain ⟨s', blk, hLoop, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
+    ni_gif_header_loop1_exs size bd ob size
+      (if gctEntries = 0 then 0 else 13) gctEntries 0 0
+      (if gctEntries = 0 then 13 else 13 + gctSize)
+      d infoBlk s9 g
+      hmemBd9 hmemOb9 hinfoLen hne hlen hsize
+      hl0_9 hl1_9 hl2_9 hl3_9 hl4_9 hl5_9 hl6_9 hl7_9
+      (Or.inl rfl) (by decide) hro9 hgOff64 hgEnt64 hfind
+  refine ⟨s', blk, ?_, hblk, hlen, hbd, hro', by rw [frameEq,hmem9],blockEq⟩
+  exact cont _ _ (ExS.seq_ret hLoop)
 
 end NANO.C.Proofs

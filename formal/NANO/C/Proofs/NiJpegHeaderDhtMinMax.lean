@@ -882,7 +882,7 @@ structure DhtMinInv (m : Mem) (bd ip off p idx : Nat) (d : List UInt8)
   hmnlen : mn.length = 17
   hmxlen : mx.length = 17
   hptrlen : ptr.length = 17
-  hcode16 : code ≤ 65535
+  hcode16 : i ≤ 16 → code ≤ 65535
   hk8 : k ≤ 256
   hbuild : dhtBuildNat bits f i code k mn mx ptr = (mnF, mxF, ptrF)
 
@@ -933,7 +933,7 @@ theorem dht_min_loop_exs (m : Mem) (bd ip off p pBits idx : Nat) (d : List UInt8
   | succ f ih =>
       have hi16' : i ≤ 16 := by omega
       have hbb_lt : (bits.getD (i - 1) 0) < 256 := hbitsLt (i - 1) (by omega)
-      have hbnd := hbound code k (bits.getD (i - 1) 0) inv.hcode16 inv.hk8 hbb_lt
+      have hbnd := hbound code k (bits.getD (i - 1) 0) (inv.hcode16 hi16') inv.hk8 hbb_lt
       have hb1 : code + (bits.getD (i - 1) 0) ≤ 65535 := hbnd.1
       have hb2 : (code + (bits.getD (i - 1) 0)) * 2 ≤ 65535 := hbnd.2.1
       have hb3 : code * 2 ≤ 65535 := hbnd.2.2.1
@@ -1016,7 +1016,7 @@ theorem dht_min_loop_exs (m : Mem) (bd ip off p pBits idx : Nat) (d : List UInt8
           hmnlen := by by_cases h0 : bits[i - 1]?.getD 0 = 0 <;> simp [mn', dhtStepArrays, h0, inv.hmnlen]
           hmxlen := by by_cases h0 : bits[i - 1]?.getD 0 = 0 <;> simp [mx', dhtStepArrays, h0, inv.hmxlen]
           hptrlen := by by_cases h0 : bits[i - 1]?.getD 0 = 0 <;> simp [ptr', dhtStepArrays, h0, inv.hptrlen]
-          hcode16 := hcode16'
+          hcode16 := fun _ => hcode16'
           hk8 := hk8'
           hbuild := hbuild' }
       obtain ⟨sf, codeF, kF, hsf, hlf9, hlf11, hlf12, hfin, hmemF⟩ :=

@@ -29,6 +29,8 @@ import NANO.C.Proofs.NiBmpLoop
 import NANO.C.Proofs.NiBmpLoop4
 import NANO.C.Proofs.NiBmpLoop5
 import NANO.C.Proofs.NiBmpDecodeInto
+import NANO.C.Proofs.NiBmpDecodeFail
+import NANO.C.Proofs.NiBmpDecodeFail2
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -822,11 +824,50 @@ theorem bmpHeaderInfoOf_pos8 (d : List UInt8) (hlen : d.length < 2 ^ 64)
 
 /-! ### The composed load: header then decode -/
 
-/-- The verified load path — `ni_bmp_header` (fid 15), then, when it accepts,
-    `ni_bmp_decode_into` (fid 16): the core of `ni_load_bmp_from_memory`.
-    The info object is block 3, the output buffer block `bo`. Under the five
-    stage verdicts the header accepts; the composite returns 0 and the output
-    block holds the flattened `bmpPixels` bytes. -/
+private theorem firstFailure (P : Nat → Prop) (n : Nat) :
+    (∀ i, i < n → P i) ∨ ∃ i, i < n ∧ ¬ P i ∧ ∀ j, j < i → P j := by
+  induction n with
+  | zero => exact Or.inl (by intro i h; omega)
+  | succ n ih =>
+    rcases ih with ok | ⟨i, hi, bad, prev⟩
+    · by_cases last : P n
+      · exact Or.inl (fun i hi => by
+          by_cases eq : i = n
+          · subst i; exact last
+          · exact ok i (by omega))
+      · exact Or.inr ⟨n, by omega, last, ok⟩
+    · exact Or.inr ⟨i, by omega, bad, prev⟩
+
+theorem bmp_direct_pixel_ok (d : List UInt8) (h : BmpInfo) (y x : Nat)
+    (direct : h.bitCount ≠ 8) : ∃ bs, bmpPixel d h y x = .ok bs := by
+  rw [bmpPixel_direct d h y x direct]
+  split <;> exact ⟨_, rfl⟩
+
+theorem bmp_pixel_verdict (d : List UInt8) (h : BmpInfo) :
+    (∀ y x, y < h.height → x < h.width → ∃ bs, bmpPixel d h y x = .ok bs) ∨
+    ∃ y x, h.bitCount = 8 ∧ y < h.height ∧ x < h.width ∧
+      (∀ r i, r < y → i < h.width → ∃ bs, bmpPixel d h r i = .ok bs) ∧
+      (∀ i, i < x → ∃ bs, bmpPixel d h y i = .ok bs) ∧
+      bmpPixel d h y x = .error 11 := by
+  by_cases indexed : h.bitCount = 8
+  · let ok := fun y x => ∃ bs, bmpPixel d h y x = .ok bs
+    rcases firstFailure (fun y => ∀ x, x < h.width → ok y x) h.height with rows | ⟨y,hy,bad,prev⟩
+    · exact Or.inl (fun y x r i => rows y r x i)
+    rcases firstFailure (ok y) h.width with good | ⟨x,hx,fail,prevPixels⟩
+    · exact False.elim (bad good)
+    refine Or.inr ⟨y,x,indexed,hy,hx,fun r i hr hi => prev r hr i hi,prevPixels,?_⟩
+    apply (bmpPixel_8bit_error d h y x indexed).2
+    exact Nat.le_of_not_gt (fun lt => fail ⟨_, bmpPixel_palette d h y x indexed lt⟩)
+  · exact Or.inl (fun y x _ _ => bmp_direct_pixel_ok d h y x indexed)
+
+/-- Decoder status after the header, including the capacity guard before palette reads. -/
+def bmpDecodeStatus (d : List UInt8) (h : BmpInfo) (cap : Nat) : Nat :=
+  if cap < h.outSize then 12 else
+    match bmpPixels d h with
+    | .error e => e
+    | .ok _ => 0
+
+/-- All decoder verdicts under the parsed header stage facts. -/
 theorem ni_bmp_load_exs (m : Mem) (d : List UInt8) (bd : Nat) (hm : m bd = some d)
     (hd : 54 ≤ d.length) (hlen : d.length < 2 ^ 64)
     (obl : List UInt8) (hob : m 3 = some obl) (h48 : obl.length = 48)
@@ -837,30 +878,22 @@ theorem ni_bmp_load_exs (m : Mem) (d : List UInt8) (bd : Nat) (hm : m bd = some 
     (hG0 : bmpGeometryCode d = 0)
     (hAcr : bmpOutputArithCode (rd32le d 18) ((NANO.toInt32 (rd32le d 22)).natAbs) (rd16le d 28)
       (if rd16le d 28 = 32 then 4 else 3) (rd32le d 10) d.length = 0)
-    (hPcr : bmpOutputPaletteCode (rd16le d 28) (rd32le d 46) (rd32le d 14) (rd32le d 10) = 0)
-    (hokPix : ∀ y x, y < (bmpHeaderInfoOf d).height → x < (bmpHeaderInfoOf d).width →
-      ∃ bs, bmpPixel d (bmpHeaderInfoOf d) y x = .ok bs)
-    (hcap : (bmpHeaderInfoOf d).outSize ≤ out.length) :
+    (hPcr : bmpOutputPaletteCode (rd16le d 28) (rd32le d 46) (rd32le d 14) (rd32le d 10) = 0) :
     ∃ s', ExS Gen.prog
-        ⟨frameLocals [0, 1, 2, 3, 4, 17]
-          [.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0, .ptr bo 0, .int ⟨64, false⟩ out.length,
-           .int ⟨32, true⟩ 0], m, ro⟩
-        (.seq (.call (some 17) 15 [(.var 0), (.var 1), (.var 2)])
-          (.seq (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0)))
-                  (.ret (some (.var 17))) .skip)
-            (.seq (.call none 16 [(.var 0), (.var 1), (.var 2), (.var 3), (.var 4)])
-              (.ret (some (.const (.int ⟨32, true⟩ 0)))))))
-        (.ret (some (.int ⟨32, true⟩ (bmpHeaderCode d.length d)))) s' ∧
-      s'.mem bo = some (bmpRowsBytes d (bmpHeaderInfoOf d) (bmpHeaderInfoOf d).height ++
-        out.drop ((bmpHeaderInfoOf d).height * bmpRowSize (bmpHeaderInfoOf d))) ∧
+        ⟨frameLocals Gen.ni_bmp_load_core.params
+          [.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0, .ptr bo 0, .int ⟨64, false⟩ out.length], m, ro⟩
+        Gen.ni_bmp_load_core.body
+        (.ret (some (.int i32 (bmpDecodeStatus d (bmpHeaderInfoOf d) out.length)))) s' ∧
+      (bmpDecodeStatus d (bmpHeaderInfoOf d) out.length = 0 →
+        s'.mem bo = some (bmpRowsBytes d (bmpHeaderInfoOf d) (bmpHeaderInfoOf d).height ++
+          out.drop ((bmpHeaderInfoOf d).height * bmpRowSize (bmpHeaderInfoOf d)))) ∧
       bmpHeader d.length d = .ok (bmpHeaderInfoOf d) := by
   have hSpec : bmpHeader d.length d = .ok (bmpHeaderInfoOf d) :=
     bmpHeader_ok_of_stages d.length d hSig hLay hG0 hAcr hPcr
   have hCode0 : bmpHeaderCode d.length d = 0 := by unfold bmpHeaderCode; rw [hSpec]
   let s : State :=
-    ⟨frameLocals [0, 1, 2, 3, 4, 17]
-      ([.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0, .ptr bo 0, .int ⟨64, false⟩ out.length,
-        .int ⟨32, true⟩ 0] : List Val), m, ro⟩
+    ⟨frameLocals Gen.ni_bmp_load_core.params
+      ([.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0, .ptr bo 0, .int ⟨64, false⟩ out.length] : List Val), m, ro⟩
   have truthy_false : truthy (boolVal false) = .ok false := truthy_boolVal false
   have h0 : s.locals 0 = some (.ptr bd 0) := rfl
   have h1 : s.locals 1 = some (.int ⟨64, false⟩ d.length) := rfl
@@ -869,40 +902,40 @@ theorem ni_bmp_load_exs (m : Mem) (d : List UInt8) (bd : Nat) (hm : m bd = some 
   have h4 : s.locals 4 = some (.int ⟨64, false⟩ out.length) := rfl
   -- the header call
   obtain ⟨sH, hHdrBody, hHdrExp⟩ :=
-    ni_bmp_header_exs m bd d hm d.length (Nat.le_refl _) hd hlen obl hob h48 ro hro
+    ni_bmp_header_exs m bd d hm d.length (Nat.le_refl _) hlen obl hob h48 ro hro
   have hHdrArgs : EvArgs Gen.prog s [(.var 0), (.var 1), (.var 2)]
       [.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0] :=
     EvArgs.cons (EvE.var h0) (EvArgs.cons (EvE.var h1) (EvArgs.cons (EvE.var h2) EvArgs.nil))
-  have hHdrCall : ExS Gen.prog s (.call (some 17) 15 [(.var 0), (.var 1), (.var 2)]) .normal
-      { s with mem := sH.mem, locals := s.locals.upd 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) } :=
+  have hHdrCall : ExS Gen.prog s (.call (some 5) 15 [(.var 0), (.var 1), (.var 2)]) .normal
+      { s with mem := sH.mem, locals := s.locals.upd 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) } :=
     ExS.call_dst hHdrArgs (show Gen.prog 15 = some Gen.ni_bmp_header from rfl)
       (show Gen.ni_bmp_header.params.length = 3 from rfl) hHdrBody
   let s1 : State :=
-    { s with mem := sH.mem, locals := s.locals.upd 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) }
-  have h17_1 : s1.locals 17 = some (.int ⟨32, true⟩ 0) := by
-    rw [show s1.locals = s.locals.upd 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) from rfl,
+    { s with mem := sH.mem, locals := s.locals.upd 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) }
+  have h5_1 : s1.locals 5 = some (.int ⟨32, true⟩ 0) := by
+    rw [show s1.locals = s.locals.upd 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) from rfl,
       Locals.upd_same, hCode0]
   have h0_1 : s1.locals 0 = some (.ptr bd 0) :=
-    locals_upd_extract 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 0 (by decide : ¬ (0 : Nat) = 17) h0
+    locals_upd_extract 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 0 (by decide : ¬ (0 : Nat) = 5) h0
   have h1_1 : s1.locals 1 = some (.int ⟨64, false⟩ d.length) :=
-    locals_upd_extract 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 1 (by decide : ¬ (1 : Nat) = 17) h1
+    locals_upd_extract 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 1 (by decide : ¬ (1 : Nat) = 5) h1
   have h2_1 : s1.locals 2 = some (.ptr 3 0) :=
-    locals_upd_extract 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 2 (by decide : ¬ (2 : Nat) = 17) h2
+    locals_upd_extract 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 2 (by decide : ¬ (2 : Nat) = 5) h2
   have h3_1 : s1.locals 3 = some (.ptr bo 0) :=
-    locals_upd_extract 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 3 (by decide : ¬ (3 : Nat) = 17) h3
+    locals_upd_extract 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 3 (by decide : ¬ (3 : Nat) = 5) h3
   have h4_1 : s1.locals 4 = some (.int ⟨64, false⟩ out.length) :=
-    locals_upd_extract 17 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 4 (by decide : ¬ (4 : Nat) = 17) h4
+    locals_upd_extract 5 (.int ⟨32, true⟩ (bmpHeaderCode d.length d)) 4 (by decide : ¬ (4 : Nat) = 5) h4
   have hCond : EvE Gen.prog s1
-      (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
+      (.bin .ne (some ⟨32, true⟩) (.var 5) (.const (.int ⟨32, true⟩ 0))) (boolVal false) := by
     have e : EvE Gen.prog s1
-        (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0)))
+        (.bin .ne (some ⟨32, true⟩) (.var 5) (.const (.int ⟨32, true⟩ 0)))
         (boolVal (decide (IntTy.toInt ⟨32, true⟩ 0 ≠ IntTy.toInt ⟨32, true⟩ 0))) :=
-      EvE.bin (EvE.var h17_1) (EvE.const _) (bin_i32_ne _ _)
+      EvE.bin (EvE.var h5_1) (EvE.const _) (bin_i32_ne _ _)
     rw [show (decide (IntTy.toInt ⟨32, true⟩ 0 ≠ IntTy.toInt ⟨32, true⟩ 0)) = false from by decide] at e
     exact e
   have hIte : ExS Gen.prog s1
-      (.ite (.bin .ne (some ⟨32, true⟩) (.var 17) (.const (.int ⟨32, true⟩ 0)))
-        (.ret (some (.var 17))) .skip) .normal s1 :=
+      (.ite (.bin .ne (some ⟨32, true⟩) (.var 5) (.const (.int ⟨32, true⟩ 0)))
+        (.ret (some (.var 5))) .skip) .normal s1 :=
     ExS.ite hCond truthy_false ExS.skip
   -- the decode call
   obtain ⟨gout, hInfo3, hg_len⟩ := hHdrExp.1 hSig hLay hG0 hAcr hPcr
@@ -920,39 +953,77 @@ theorem ni_bmp_load_exs (m : Mem) (d : List UInt8) (bd : Nat) (hm : m bd = some 
       [.ptr bd 0, .int ⟨64, false⟩ d.length, .ptr 3 0, .ptr bo 0, .int ⟨64, false⟩ out.length] :=
     EvArgs.cons (EvE.var h0_1) (EvArgs.cons (EvE.var h1_1) (EvArgs.cons (EvE.var h2_1)
       (EvArgs.cons (EvE.var h3_1) (EvArgs.cons (EvE.var h4_1) EvArgs.nil))))
-  obtain ⟨sD, hDecBody, hDecMem⟩ :=
-    ni_bmp_decode_into_ok_exs s1.mem d out bd bo hmD hlen hobD hbdo h3o hb3
-      (bmpHeaderFinalBlock d gout) hinfoD (bmpHeaderFinalBlock_length d gout hg_len) (bmpHeaderInfoOf d)
-      (bmpHeaderFinalBlock_rows d gout hg_len) hrow64
-      (bmpHeaderFinalBlock_outSize d gout hg_len) rfl houtsz64
-      (bmpHeaderFinalBlock_paletteOffset d gout hg_len) hpal64
-      (bmpHeaderFinalBlock_width d gout hg_len) hwv
-      (bmpHeaderFinalBlock_height d gout hg_len) hhtwv
-      (bmpHeaderFinalBlock_pixelOffset d gout hg_len) hpicv
-      (bmpHeaderFinalBlock_paletteEntries d gout hg_len) hpentrv
-      (bmpHeaderFinalBlock_bitCount d gout hg_len) hbcv
-      hbcdisc
-      (bmpHeaderFinalBlock_channels d gout hg_len) hchc rfl
-      hrsd
-      (bmpHeaderFinalBlock_topDown d gout hg_len) htopd
-      hcap hcap64 hpx hpx64 hpalok
-      (bmpHeaderInfoOf_px8 d hlen hG0 hAcr hPcr)
-      (bmpHeaderInfoOf_pos8 d hlen hG0 hAcr hPcr hokPix)
-      (bmpHeaderInfoOf_idx8 d hG0 hokPix)
-      hokPix hwidth ro hro
+  let h := bmpHeaderInfoOf d
+  let code := bmpDecodeStatus d h out.length
+  have run : ∃ t, ExS Gen.prog
+      ⟨frameLocals [0, 1, 2, 3, 4]
+        [.ptr bd 0, .int u64 d.length, .ptr 3 0, .ptr bo 0, .int u64 out.length], s1.mem, ro⟩
+      Gen.ni_bmp_decode_into.body (.ret (some (.int i32 code))) t ∧
+      (code = 0 → t.mem bo = some (bmpRowsBytes d h h.height ++ out.drop (h.height * bmpRowSize h))) := by
+    by_cases short : out.length < h.outSize
+    · obtain ⟨t, ret⟩ := ni_bmp_decode_into_out_cap_exs s1.mem d out _ bd bo hmD hobD
+        hinfoD (bmpHeaderFinalBlock_length d gout hg_len) h
+        (bmpHeaderFinalBlock_outSize d gout hg_len) houtsz64 short ro hro
+      have eq : code = 12 := by simp only [code,bmpDecodeStatus,ite_eq_left short]
+      rw [eq]
+      exact ⟨t, ret, by intro h; contradiction⟩
+    have hcap := Nat.le_of_not_gt short
+    rcases bmp_pixel_verdict d h with hokPix | ⟨y,x,indexed,hy,hx,prev,prevPixels,fail⟩
+    · have eq : code = 0 := by
+        simp only [code,bmpDecodeStatus,ite_eq_right short,bmpPixels_eq_rowsBytes d h hokPix]
+      rw [eq]
+      obtain ⟨sD, hDecBody, hDecMem⟩ :=
+        ni_bmp_decode_into_ok_exs s1.mem d out bd bo hmD hlen hobD hbdo h3o hb3
+          (bmpHeaderFinalBlock d gout) hinfoD (bmpHeaderFinalBlock_length d gout hg_len) (bmpHeaderInfoOf d)
+          (bmpHeaderFinalBlock_rows d gout hg_len) hrow64
+          (bmpHeaderFinalBlock_outSize d gout hg_len) rfl houtsz64
+          (bmpHeaderFinalBlock_paletteOffset d gout hg_len) hpal64
+          (bmpHeaderFinalBlock_width d gout hg_len) hwv
+          (bmpHeaderFinalBlock_height d gout hg_len) hhtwv
+          (bmpHeaderFinalBlock_pixelOffset d gout hg_len) hpicv
+          (bmpHeaderFinalBlock_paletteEntries d gout hg_len) hpentrv
+          (bmpHeaderFinalBlock_bitCount d gout hg_len) hbcv
+          hbcdisc
+          (bmpHeaderFinalBlock_channels d gout hg_len) hchc rfl
+          hrsd
+          (bmpHeaderFinalBlock_topDown d gout hg_len) htopd
+          hcap hcap64 hpx hpx64 hpalok
+          (bmpHeaderInfoOf_px8 d hlen hG0 hAcr hPcr)
+          (bmpHeaderInfoOf_pos8 d hlen hG0 hAcr hPcr hokPix)
+          (bmpHeaderInfoOf_idx8 d hG0 hokPix)
+          hokPix hwidth ro hro
+      exact ⟨sD,hDecBody,fun _ => hDecMem⟩
+    · have eq : code = 11 := by
+        simp only [code,bmpDecodeStatus,ite_eq_right short,
+          bmpPixels_error_of_first d h y x 11 hy hx (fun r hr i hi => prev r i hr hi) prevPixels fail]
+      rw [eq]
+      obtain ⟨sD, hDecBody⟩ :=
+        ni_bmp_decode_into_palette_index_exs s1.mem d out bd bo hmD hlen hobD hbdo h3o hb3
+          (bmpHeaderFinalBlock d gout) hinfoD (bmpHeaderFinalBlock_length d gout hg_len) (bmpHeaderInfoOf d)
+          (bmpHeaderFinalBlock_rows d gout hg_len) hrow64
+          (bmpHeaderFinalBlock_outSize d gout hg_len) rfl houtsz64
+          (bmpHeaderFinalBlock_paletteOffset d gout hg_len) hpal64
+          (bmpHeaderFinalBlock_width d gout hg_len) hwv
+          (bmpHeaderFinalBlock_height d gout hg_len) hhtwv
+          (bmpHeaderFinalBlock_pixelOffset d gout hg_len) hpicv
+          (bmpHeaderFinalBlock_paletteEntries d gout hg_len) hpentrv
+          (bmpHeaderFinalBlock_bitCount d gout hg_len) hbcv
+          hbcdisc indexed
+          (bmpHeaderFinalBlock_channels d gout hg_len) hchc rfl
+          hrsd
+          (bmpHeaderFinalBlock_topDown d gout hg_len) htopd
+          hcap hcap64 hpx hpx64 hpalok
+          (bmpHeaderInfoOf_px8 d hlen hG0 hAcr hPcr)
+          y x hy hx prev prevPixels fail hwidth ro hro
+      exact ⟨sD,hDecBody,by intro he; contradiction⟩
+  obtain ⟨sD,hDecBody,hDecMem⟩ := run
+  let s2 : State := { s1 with mem := sD.mem, locals := s1.locals.upd 5 (.int i32 code) }
   have hDecCall : ExS Gen.prog s1
-      (.call none 16 [(.var 0), (.var 1), (.var 2), (.var 3), (.var 4)]) .normal
-      { s1 with mem := sD.mem } :=
-    ExS.call_ret hDArgs (show Gen.prog 16 = some Gen.ni_bmp_decode_into from rfl)
+      (.call (some 5) 16 [(.var 0), (.var 1), (.var 2), (.var 3), (.var 4)]) .normal s2 :=
+    ExS.call_dst hDArgs (show Gen.prog 16 = some Gen.ni_bmp_decode_into from rfl)
       (show Gen.ni_bmp_decode_into.params.length = 5 from rfl) hDecBody
-  let s2 : State := { s1 with mem := sD.mem }
-  have hRet : ExS Gen.prog s2 (.ret (some (.const (.int ⟨32, true⟩ 0))))
-      (.ret (some (.int ⟨32, true⟩ 0))) s2 :=
-    ExS.ret (EvE.const _)
-  refine ⟨s2, ?_, ?_, hSpec⟩
-  · rw [hCode0]
-    exact ExS.seq hHdrCall (ExS.seq hIte (ExS.seq hDecCall hRet))
-  · exact hDecMem
-
+  have hRet : ExS Gen.prog s2 (.ret (some (.var 5)))
+      (.ret (some (.int i32 code))) s2 := ExS.ret (EvE.var rfl)
+  exact ⟨s2, ExS.seq hHdrCall (ExS.seq hIte (ExS.seq hDecCall hRet)), hDecMem, hSpec⟩
 
 end NANO.C.Proofs

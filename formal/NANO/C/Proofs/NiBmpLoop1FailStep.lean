@@ -24,8 +24,7 @@ theorem ni_bmp_loop1_step_fail_exs (m : Mem) (d obl : List UInt8) (bd ob : Nat)
     (hlen : obl.length < 2 ^ 64)
     (y : Nat) (hy : y < h.height)
     (hsrc : ∀ yy i, yy < h.height → i < h.width → h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i < d.length)
-    (hpal : ∀ yy i, yy < h.height → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ yy i, yy < h.height → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) < h.paletteEntries)
+    (hpalEnd : h.paletteOffset + h.paletteEntries * 4 ≤ d.length)
     (hok_rows : ∀ yy i, yy < y → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (hwidth : 1 ≤ h.width)
     (x0 : Nat) (hx0 : x0 < h.width)
@@ -64,8 +63,6 @@ theorem ni_bmp_loop1_step_fail_exs (m : Mem) (d obl : List UInt8) (bd ob : Nat)
     ni_bmp_loop1_prologue_exs m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48 h hbc
       hw hwv hht hhtwv htop htopd hout hlen y hy
       (fun yy i _ hi => hsrc y i hy hi)
-      (fun yy i _ hi => hpal y i hy hi)
-      (fun yy i _ hi => hidx y i hy hi)
       hok_rows hwidth ro hro s
       hl0 hl2 hl3 hl5 hl7 hl8 hl9 hl10 hl11 hl12 hl13 hros smem hmem2 smem2
   have hmem4'' : s4.mem ob = some (bmpRowsBytes d h y ++ rowOut d h y 0 ++
@@ -101,12 +98,6 @@ theorem ni_bmp_loop1_step_fail_exs (m : Mem) (d obl : List UInt8) (bd ob : Nat)
   have hsrcP : ∀ i, 0 ≤ i → i < h.width →
       h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length :=
     fun i _ hi => hsrc y i hy hi
-  have hpalP : ∀ i, 0 ≤ i → i < h.width →
-      h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length :=
-    fun i _ hi => hpal y i hy hi
-  have hidxP : ∀ i, 0 ≤ i → i < h.width →
-      byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries :=
-    fun i _ hi => hidx y i hy hi
   have hx1 : x0 + 1 ≤ h.width := by omega
   have hmul : (x0 + 1) * 3 ≤ h.width * 3 := Nat.mul_le_mul_right 3 hx1
   have hsum : y * h.width * 3 + x0 * 3 + 3 = y * h.width * 3 + (x0 + 1) * 3 := by
@@ -125,7 +116,7 @@ theorem ni_bmp_loop1_step_fail_exs (m : Mem) (d obl : List UInt8) (bd ob : Nat)
     ni_bmp_loop0_iter_fail s4.mem d (bmpRowsBytes d h y ++ obl.drop (y * (h.width * 3)))
       bd ob hmem4bd hd hmem4' hd0 ho2 bd2 info hmem4_2 h48 h hbc hw hwv y houtP hlenP hy
       hok_rows x0 hx0 hpreRow hbad ro hro
-      (x0 - 0) 0 s4 (by omega) (by omega) hsrcP hpalP hidxP
+      (x0 - 0) 0 s4 (by omega) (by omega) hsrcP hpalEnd
       h0_4 h2_4 h3_4 h5_4 h6_4 h12_4 h13_4 h15_4 h16_4 hro4
       hmem4'' hmem4bd hmem4_2
   have hField : EvE Gen.prog s (.field (.var 2) 28) (.ptr 3 28) :=

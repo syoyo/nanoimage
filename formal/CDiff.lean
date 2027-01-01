@@ -21,11 +21,13 @@
     copy_bytes <n> <dst hex> <src hex>
     row_add <n> <dst hex> <src hex> <prev hex>
 -/
+import NANO.C.Proofs.NiZlib
 import NANO.Basic
 import NANO.Bmp
 import NANO.Tga
 import NANO.Gif
 import NANO.GifLzw
+import NANO.PngIdat
 import NANO.Png
 import NANO.Jpeg
 import NANO.C.Gen
@@ -163,9 +165,103 @@ def hexByte (b : UInt8) : String :=
 
 def toHex (bs : List UInt8) : String := String.join (bs.map hexByte)
 
+def bmpDecodeCase (hex : String) (short : Bool) : String :=
+    let d := parseHex hex
+    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate 48 0) else none
+    let r0 := callFunc Gen.prog bmpFuel Gen.fid_ni_bmp_header
+      [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
+    let c := match r0 with
+      | .ok (some (.int _ 0), m1) =>
+        match m1 1 with
+        | some info =>
+          let outSize := fieldAt info 8 8
+          let cap := if short then outSize - 1 else outSize
+          let mem1 : Mem := fun b => if b = 2 then some (List.replicate outSize 0) else m1 b
+          match callFunc Gen.prog bmpFuel Gen.fid_ni_bmp_load_core
+              [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 cap] mem1 with
+          | .ok (some (.int _ 0), m2) =>
+            match m2 2 with
+            | some out => s!"0 {toHex (out.take outSize)}"
+            | none => "ERR"
+          | .ok (some (.int _ code), _) => toString code
+          | .ok _ => "ERR"
+          | .ub => "UB"
+          | .timeout => "TIMEOUT"
+        | none => "ERR"
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match bmpHeader d.length d with
+      | .ok h => if short && h.outSize > 0 then "12" else
+        match bmpPixels d h with
+        | .ok px => s!"0 {toHex px}"
+        | .error e => toString e
+      | .error e => toString e
+    s!"{c} | {spec}"
+
 def runLine (line : String) : String :=
   let parts := line.trimAscii.toString.splitOn " "
   match (if parts.length = 1 then parts ++ [""] else parts) with
+  | ["info", kind, hex] =>
+    let d := parseHex hex
+    let (fid, n) := match kind with
+      | "bmp" => (Gen.fid_ni_bmp_info_core,48)
+      | "tga" => (Gen.fid_ni_tga_info_core,tgaInfoSize)
+      | "gif" => (Gen.fid_ni_gif_info_core,gifInfoSize)
+      | "jpeg" => (Gen.fid_ni_jpeg_info_core,jpegInfoSize)
+      | _ => (Gen.fid_ni_png_info_core,pngInfoSize)
+    let mem : Mem := fun b =>
+      if b = 0 then some d else if b = 1 then some (List.replicate n 0)
+      else if b = 2 then some (List.replicate 40 0) else none
+    let c := match callFunc Gen.prog tgaFuel fid
+        [.ptr 0 0,.int IntTy.u64 d.length,.ptr 1 0,.ptr 2 0,.int IntTy.u64 37] mem with
+      | .ok (some (.int _ 0), m) =>
+        let a := (m 2).getD []
+        s!"0 {fieldAt a 0 4} {fieldAt a 4 4} {fieldAt a 8 1} {fieldAt a 9 1} {fieldAt a 16 8} {fieldAt a 24 8} {fieldAt a 32 8}"
+      | .ok (some (.int _ e), _) => toString e
+      | _ => "ERR"
+    let fmt := fun (w h ch depth total : Nat) => s!"0 {w} {h} {ch} {depth} {total/h} {total} 37"
+    let spec := match kind with
+      | "bmp" => match bmpHeader d.length d with
+        | .ok h => fmt h.width h.height h.channels 8 h.outSize
+        | .error e => toString e
+      | "tga" => match tgaHeader d.length d with
+        | .ok h => fmt h.width h.height h.channels 8 h.outputSize
+        | .error e => toString e
+      | "gif" => match gifHeader d.length d with
+        | .ok h => fmt h.width h.height 4 8 h.outputSize
+        | .error e => toString e
+      | "jpeg" => match jpegHeader d.length d with
+        | .ok h => fmt h.width h.height h.channels 8 (h.width*h.height*h.channels)
+        | .error e => toString e
+      | _ => match pngHeader d.length d with
+        | .ok h => fmt h.width h.height h.outChannels (if h.colorType = 3 then 8 else h.bitDepth) h.outputSize
+        | .error e => toString e
+    s!"{c} | {spec}"
+  | ["inflate", mode, capString, hex] =>
+    let d := parseHex hex
+    let cap := capString.toNat?.getD 0
+    let mem : Mem := fun b => match b with
+      | 0 => some d
+      | 1 => some (List.replicate cap 0)
+      | 2 => some (List.replicate 8 0)
+      | 3 => some (List.replicate 1088 0)
+      | _ => none
+    let fid := if mode == "raw" then Gen.fid_ni_inflate_raw else Gen.fid_ni_inflate_zlib
+    let c := match callFunc Gen.prog tgaFuel fid
+        [.ptr 0 0,.int IntTy.u64 d.length,.ptr 1 0,.int IntTy.u64 cap,.ptr 2 0,.ptr 3 0] mem with
+      | .ok (some (.int _ 0), m) =>
+        let n := decodeLE ((m 2).getD [])
+        if n > cap then "INVALID_SIZE" else "0 " ++ showBytes (((m 1).getD []).take n)
+      | .ok (some (.int _ _), _) => "1"
+      | _ => "ERR"
+    let reference := if mode == "raw" then Proofs.NiZlib.niZlibInflateRaw d cap
+                     else Proofs.NiZlib.niZlibInflateStored d cap
+    let spec := match reference with
+      | .ok xs => if xs.length > cap then "1" else "0 " ++ showBytes xs
+      | .error _ => "1"
+    s!"{c} | {spec}"
   | ["u16le", hex] =>
     let d := parseHex hex
     let r := runGen Gen.fid_ni_read_u16le [.ptr 0 0] d
@@ -306,35 +402,25 @@ def runLine (line : String) : String :=
       | .ok h => s!"0 {h.rowStride} {h.outSize} {h.paletteOffset} {h.width} {h.height} {h.pixelOffset} {h.paletteEntries} {h.bitCount} {h.channels} {h.topDown}"
       | .error e => toString e
     s!"{c} | {spec}"
-  | ["bmp_decode", hex] =>
-    let d := parseHex hex
-    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate 48 0) else none
-    let r0 := callFunc Gen.prog bmpFuel Gen.fid_ni_bmp_header
-      [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
-    let c := match r0 with
-      | .ok (some (.int _ 0), m1) =>
-        match m1 1 with
-        | some info =>
-          let outSize := fieldAt info 8 8
-          let mem1 : Mem := fun b => if b = 2 then some (List.replicate outSize 0) else m1 b
-          match callFunc Gen.prog bmpFuel Gen.fid_ni_bmp_decode_into
-              [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 outSize] mem1 with
-          | .ok (some (.int _ 0), m2) =>
-            match m2 2 with
-            | some out => s!"0 {toHex (out.take outSize)}"
-            | none => "ERR"
-          | .ok (some (.int _ code), _) => toString code
-          | .ok _ => "ERR"
-          | .ub => "UB"
-          | .timeout => "TIMEOUT"
-        | none => "ERR"
+  | ["bmp_decode", hex] => bmpDecodeCase hex false
+  | ["bmp_short", hex] => bmpDecodeCase hex true
+  | ["jpeg_guard", mode] =>
+    let w := if mode == "overflow" then 4294967295 else if mode == "zero" then 0
+             else if mode == "short" then 2 else 1
+    let h := if mode == "overflow" then 4294967295 else 1
+    let ch := if mode == "overflow" then 3 else 1
+    let info := putLE (putLE (List.replicate jpegInfoSize 0) 8 4 w) 12 4 h
+    let info := putLE (putLE (putLE info 16 2 1) 18 1 ch) 3322 1 1
+    let mem : Mem := fun b => some (if b = 1 then info else [0])
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_decode_into
+        [.ptr 0 0, .int IntTy.u64 1, .ptr 1 0, .ptr 2 0, .int IntTy.u64 1,
+         .ptr 3 0, .ptr 4 0, .ptr 5 0, .ptr 6 0] mem with
       | .ok (some (.int _ code), _) => toString code
-      | .ok _ => "ERR"
-      | .ub => "UB"
-      | .timeout => "TIMEOUT"
-    let spec := match bmpDecode d with
-      | .ok px => s!"0 {toHex px}"
+      | _ => "ERR"
+    let st : JpegSt := { width := w, height := h, channels := ch, restart := 1, haveRestart := true }
+    let spec := match jpegDecodeInto st 1 [0] 1 with
       | .error e => toString e
+      | _ => "ERR"
     s!"{c} | {spec}"
   | ["jpeg_decode", hex] =>
     let d := parseHex hex
@@ -342,15 +428,15 @@ def runLine (line : String) : String :=
       if b = 0 then some d else if b = 1 then some (List.replicate jpegInfoSize 0)
       else if b = 2 then some (List.replicate 4096 0) else if b = 3 then some (List.replicate 1536 0)
       else if b = 4 then some (List.replicate 768 0) else if b = 5 then some (List.replicate 512 0)
-      else if b = 6 then some (List.replicate 48 0) else none
+      else if b = 6 then some (putLE (putLE (List.replicate 48 0) 0 8 1) 8 8 d.length) else none
     let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0 with
       | .ok (some (.int _ 0), m1) =>
         (match m1 1 with
          | some info =>
            let need := fieldAt info 8 4 * fieldAt info 18 1 * fieldAt info 12 4
-           (match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_decode_into
+           (match callFunc Gen.prog tgaFuel Gen.fid_ni_jpeg_load_core
               [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 4096,
-               .ptr 3 0, .ptr 4 0, .ptr 5 0, .ptr 6 0] m1 with
+               .ptr 3 0, .ptr 4 0, .ptr 5 0, .ptr 6 0] mem0 with
             | .ok (some (.int _ 0), m2) =>
               (match m2 2 with | some out => s!"0 {toHex (out.take need)}" | none => "ERR")
             | .ok (some (.int _ code), _) => toString code
@@ -423,7 +509,7 @@ def runLine (line : String) : String :=
       if b = 0 then some [0] else if b = 1 then some ib else if b = 2 then some raw
       else if b = 3 then some (List.replicate outsz 0) else none
     let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_png_decode_raw_into
-        [.ptr 0 0, .ptr 2 0, .int IntTy.u64 raw.length, .ptr 1 0, .ptr 3 0, .int IntTy.u64 outsz] mem0 with
+        [.ptr 0 0, .ptr 2 0, .int IntTy.u64 raw.length, .ptr 1 0, .ptr 3 0, .int IntTy.u64 outsz, .int IntTy.u64 1] mem0 with
       | .ok (some (.int _ 0), m) =>
         (match m 3 with | some out => s!"0 {toHex (out.take outsz)}" | none => "ERR")
       | .ok (some (.int _ code), _) => toString code
@@ -439,6 +525,77 @@ def runLine (line : String) : String :=
       | .ok px => s!"0 {toHex px}"
       | .error e => toString e
     s!"{c} | {spec}"
+  | ["png_load", hex] =>
+    let d := parseHex hex
+    let args : List Val := [.ptr 0 0, .int IntTy.u64 d.length]
+    let mem := mem3 d (List.replicate pngInfoSize 0) (List.replicate 512 0)
+    let m0 := Mem.upd mem 3 (List.replicate 8 0)
+    let fmt := fun (xs : List UInt8) => "0 " ++ showBytes xs
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_png_header (args ++ [.ptr 1 0]) m0 with
+      | .ok (some (.int _ 0), m) =>
+        match callFunc Gen.prog tgaFuel Gen.fid_ni_png_collect_idat
+            (args ++ [Val.ptr 2 0,Val.int IntTy.u64 32,Val.ptr 3 0]) m with
+        | .ok (some (.int _ 0), m') =>
+          let h := (m' 1).getD []
+          let raw := fieldAt h 16 8
+          let cap := fieldAt h 0 8
+          let tbl := (m' 2).getD []
+          let n := decodeLE ((m' 3).getD [])
+          if n > 32 || cap > 8192 || raw > 8192 then "BAD_SIZE" else
+          let data := (List.range n).flatMap fun i =>
+            (d.drop (fieldAt tbl (16*i) 8)).take (fieldAt tbl (16*i+8) 8)
+          let m1 := (((m'.upd 4 data).upd 5 (List.replicate raw 0)).upd 6
+            (List.replicate cap 0)).upd 7 (List.replicate 1088 0)
+          match callFunc Gen.prog tgaFuel Gen.fid_ni_png_load_core
+              (args ++ [Val.ptr 1 0,Val.ptr 4 0,Val.int IntTy.u64 data.length,Val.ptr 5 0,Val.int IntTy.u64 raw,
+                Val.ptr 6 0,Val.int IntTy.u64 cap,Val.ptr 7 0,Val.ptr 3 0]) (m1.upd 3 (List.replicate 8 0)) with
+          | .ok (some (.int _ 0), m2) => fmt ((m2 6).getD [])
+          | .ok (some (.int ty e), _) => toString (ty.toInt e)
+          | _ => "ERR_LOAD"
+        | .ok (some (.int _ e), _) => toString e
+        | _ => "ERR_COLLECT"
+      | .ok (some (.int _ e), _) => toString e
+      | _ => "ERR_HEADER"
+    let spec := match pngHeader d.length d with
+      | .error e => toString e
+      | .ok h =>
+        let (code, spans) := PngIdat.walk d true 32 d.length 8 []
+        if code != 0 then toString code else
+        let payload := (PngIdat.payloads d spans).flatten
+        let r := if h.cgbi == 0 then Proofs.NiZlib.niZlibInflateStored payload h.rawSize
+                 else Proofs.NiZlib.niZlibInflateRaw payload h.rawSize
+        match r with
+        | .error _ => "-5"
+        | .ok bytes =>
+          if bytes.length > h.rawSize then "-5" else if bytes.length != h.rawSize then "15" else
+          match pngDecodeRaw d h bytes with
+          | .error e => toString e
+          | .ok pixels => fmt pixels
+    s!"{c} | {spec}"
+  | ["png_idat", capacity, hex] =>
+    let d := parseHex hex
+    let cap := capacity.toNat!
+    let m := mem3 d (List.replicate (16*cap) 0) (List.replicate 8 0)
+    let args : List Val := [.ptr 0 0,.int IntTy.u64 d.length]
+    let fmt := fun (x : PngIdat.Span) =>
+      s!" {x.1}:{x.2}:{toHex ((d.drop x.1).take x.2)}"
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_png_idat_count
+        (args ++ [Val.ptr 2 0]) m, callFunc Gen.prog tgaFuel Gen.fid_ni_png_collect_idat
+        (args ++ [Val.ptr 1 0,Val.int IntTy.u64 cap,Val.ptr 2 0]) m with
+      | .ok (some (.int _ a), m1), .ok (some (.int _ b), m2) =>
+        let blk := (m2 1).getD []
+        let records := (List.range cap).map fun i =>
+          let n := fieldAt blk (16*i+8) 8
+          let off := fieldAt blk (16*i) 8
+          if off = 0 then (if n = 0 then "" else "BAD_LENGTH")
+          else if off+n > d.length then "BAD_SPAN"
+          else fmt (off,n)
+        s!"{a} {fieldAt ((m1 2).getD []) 0 8} {b} {fieldAt ((m2 2).getD []) 0 8}{String.join records}"
+      | _, _ => "ERR"
+    let (a,xs) := PngIdat.walk d false 0 d.length 8 []
+    let (b,ys) := PngIdat.walk d true cap d.length 8 []
+    let summary := fun (e n : Nat) => s!"{e} {if e = 0 then n else 0}"
+    s!"{c} | {summary a xs.length} {summary b ys.length}{String.join (ys.map fmt)}"
   | ["png_header", hex] =>
     let d := parseHex hex
     let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate pngInfoSize 0) else none
@@ -454,6 +611,32 @@ def runLine (line : String) : String :=
       | .timeout => "TIMEOUT"
     let spec := match pngHeader d.length d with
       | .ok h => s!"0 {h.outputSize} {h.rowBytes} {h.rawSize} {h.paletteOffset} {h.trnsOffset} {h.width} {h.height} {h.paletteEntries} {h.trnsEntries} {h.bitDepth} {h.colorType} {h.interlace} {h.cgbi} {h.outChannels} {h.outSampleBytes} {h.bytesPerPixel}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["gif_collect", offset, capacity, hex] =>
+    let d := parseHex hex
+    let off := offset.toNat!
+    let cap := capacity.toNat!
+    let fmt := fun (xs : List UInt8) => s!"0 {xs.length}" ++
+      (if xs.isEmpty then "" else " " ++ showBytes xs)
+    let args := [Val.ptr 0 0, .int IntTy.u64 d.length, .int IntTy.u64 off]
+    let mem := mem3 d (List.replicate cap 0) (List.replicate 8 0)
+    let c := match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_collect_size
+        (args ++ [.ptr 2 0]) mem with
+      | .ok (some (.int _ 0), m) =>
+        let n := fieldAt ((m 2).getD []) 0 8
+        match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_collect
+            (args ++ [Val.ptr 1 0, Val.int IntTy.u64 cap, Val.ptr 2 0]) m with
+        | .ok (some (.int _ 0), m') =>
+          if n = fieldAt ((m' 2).getD []) 0 8 && n ≤ cap then
+            fmt (((m' 1).getD []).take n)
+          else "BAD_SIZE"
+        | .ok (some (.int _ e), _) => toString e
+        | _ => "ERR"
+      | .ok (some (.int _ e), _) => toString e
+      | _ => "ERR"
+    let spec := match gifCollectSubblocks d.length d d.length off with
+      | .ok (xs, _) => if xs.length ≤ cap then fmt xs else "17"
       | .error e => toString e
     s!"{c} | {spec}"
   | ["gif_header", hex] =>
@@ -490,15 +673,16 @@ def runLine (line : String) : String :=
           | .error e => toString e
           | .ok (data, _) =>
             let mem1 : Mem := fun b =>
-              if b = 2 then some data
+              if b = 2 then some (List.replicate data.length 0)
+              else if b = 7 then some (List.replicate 8 0)
               else if b = 3 then some (List.replicate outSize 0)
               else if b = 4 then some (List.replicate 8192 0)
               else if b = 5 then some (List.replicate 4096 0)
               else if b = 6 then some (List.replicate 4096 0)
               else m1 b
-            match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_decode_into
-                [.ptr 0 0, .ptr 2 0, .int IntTy.u64 data.length, .ptr 1 0, .ptr 3 0,
-                 .int IntTy.u64 outSize, .ptr 4 0, .ptr 5 0, .ptr 6 0] mem1 with
+            match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_load_core
+                [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 data.length, .ptr 3 0,
+                 .int IntTy.u64 outSize, .ptr 4 0, .ptr 5 0, .ptr 6 0, .ptr 7 0] mem1 with
             | .ok (some (.int _ 0), m2) =>
               match m2 3 with
               | some out => s!"0 {toHex (out.take outSize)}"
@@ -514,6 +698,55 @@ def runLine (line : String) : String :=
       | .timeout => "TIMEOUT"
     let spec := match gifDecode d.length d with
       | .ok (px, _) => s!"0 {toHex px}"
+      | .error e => toString e
+    s!"{c} | {spec}"
+  | ["gif_decode_cap", capStr, hex] =>
+    let cap := capStr.toNat!
+    let d := parseHex hex
+    let mem0 : Mem := fun b => if b = 0 then some d else if b = 1 then some (List.replicate gifInfoSize 0) else none
+    let r0 := callFunc Gen.prog tgaFuel Gen.fid_ni_gif_header [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0] mem0
+    let c := match r0 with
+      | .ok (some (.int _ 0), m1) =>
+        match m1 1 with
+        | some info =>
+          let outSize := fieldAt info 0 8
+          let doff := fieldAt info 24 8
+          let ccol := gifCollectSubblocks d.length d d.length doff
+          match ccol with
+          | .error e => toString e
+          | .ok (data, _) =>
+            let mem1 : Mem := fun b =>
+              if b = 2 then some (List.replicate data.length 0)
+              else if b = 7 then some (List.replicate 8 0)
+              else if b = 3 then some (List.replicate outSize 0)
+              else if b = 4 then some (List.replicate 8192 0)
+              else if b = 5 then some (List.replicate 4096 0)
+              else if b = 6 then some (List.replicate 4096 0)
+              else m1 b
+            match callFunc Gen.prog tgaFuel Gen.fid_ni_gif_load_core
+                [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 data.length, .ptr 3 0,
+                 .int IntTy.u64 cap, .ptr 4 0, .ptr 5 0, .ptr 6 0, .ptr 7 0] mem1 with
+            | .ok (some (.int _ 0), m2) =>
+              match m2 3 with
+              | some out => s!"0 {toHex (out.take outSize)}"
+              | none => "ERR"
+            | .ok (some (.int _ code), _) => toString code
+            | .ok _ => "ERR"
+            | .ub => "UB"
+            | .timeout => "TIMEOUT"
+        | none => "ERR"
+      | .ok (some (.int _ code), _) => toString code
+      | .ok _ => "ERR"
+      | .ub => "UB"
+      | .timeout => "TIMEOUT"
+    let spec := match gifHeader d.length d with
+      | .ok h =>
+        match gifCollectSubblocks d.length d d.length h.dataOffset with
+        | .ok (data, _) =>
+          match gifDecodeInto d h data cap with
+          | .ok px => s!"0 {toHex px}"
+          | .error e => toString e
+        | .error e => toString e
       | .error e => toString e
     s!"{c} | {spec}"
   | ["tga_header", hex] =>
@@ -546,7 +779,7 @@ def runLine (line : String) : String :=
         | some info =>
           let outSize := fieldAt info 0 8
           let mem1 : Mem := fun b => if b = 2 then some (List.replicate outSize 0) else m1 b
-          match callFunc Gen.prog tgaFuel Gen.fid_ni_tga_decode_into
+          match callFunc Gen.prog tgaFuel Gen.fid_ni_tga_load_core
               [.ptr 0 0, .int IntTy.u64 d.length, .ptr 1 0, .ptr 2 0, .int IntTy.u64 outSize] mem1 with
           | .ok (some (.int _ 0), m2) =>
             match m2 2 with

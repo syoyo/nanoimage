@@ -29,8 +29,8 @@ theorem ni_bmp_loop0_step_ok_exs
     (hok_rows : ∀ yy i, yy < y → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (ro : Bool) (hro : ro = false) (s : State)
     (hsrc : ∀ i, x ≤ i → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length)
-    (hpal : ∀ i, x ≤ i → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ i, x ≤ i → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries)
+    (hpal : h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) * 4 + 3 ≤ d.length)
+    (hidx : byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) < h.paletteEntries)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl2 : s.locals 2 = some (.ptr 3 0))
     (hl3 : s.locals 3 = some (.ptr ob 0))
@@ -117,9 +117,9 @@ theorem ni_bmp_loop0_step_ok_exs
   have hs_src : h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x < d.length :=
     hsrc x (by omega) hxlt
   have hs_pal : h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) * 4 + 3 ≤ d.length :=
-    hpal x (by omega) hxlt
+    hpal
   have hs_idx : byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) < h.paletteEntries :=
-    hidx x (by omega) hxlt
+    hidx
   -- ==== call ni_bmp_decode_indexed_pixel ====
   have h0_1 : s1.locals 0 = some (.ptr bd 0) := locals_upd_extract 18 (.int ⟨64, false⟩ (y * h.width * 3 + x * 3)) 0 (by decide : ¬ (0 : Nat) = 18) hl0
   have hw0 : EvE Gen.prog s1 (.var 0) (.ptr bd 0) := EvE.var h0_1
@@ -142,10 +142,10 @@ theorem ni_bmp_loop0_step_ok_exs
   have h13_1 : s1.locals 13 = some (.int ⟨64, false⟩ h.paletteEntries) := locals_upd_extract 18 (.int ⟨64, false⟩ (y * h.width * 3 + x * 3)) 13 (by decide : ¬ (13 : Nat) = 18) hl13
   have hw13 : EvE Gen.prog s1 (.var 13) (.int ⟨64, false⟩ h.paletteEntries) :=
     EvE.var h13_1
-  have hCallArgs : EvArgs Gen.prog s1 [.var 0, .var 3, .var 15, .cast ⟨64, false⟩ (.var 6), .var 18, .var 12, .var 13]
-      [.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride), .int ⟨64, false⟩ x, .int ⟨64, false⟩ (y * h.width * 3 + x * 3), .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries] :=
+  have hCallArgs : EvArgs Gen.prog s1 [.var 0, .var 3, .var 15, .cast ⟨64, false⟩ (.var 6), .var 18, .var 12, .var 13, (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]
+      [.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride), .int ⟨64, false⟩ x, .int ⟨64, false⟩ (y * h.width * 3 + x * 3), .int ⟨64, false⟩ h.paletteOffset, .int ⟨64, false⟩ h.paletteEntries, .int ⟨64, false⟩ (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x + 1)] :=
     EvArgs.cons hw0 (EvArgs.cons hw3 (EvArgs.cons hw15 (EvArgs.cons hw6 (EvArgs.cons hw18 (EvArgs.cons hw12
-      (EvArgs.cons hw13 EvArgs.nil))))))
+      (EvArgs.cons hw13 (EvArgs.cons (EvE.bin (EvE.bin (EvE.var h15_1) (EvE.cast (EvE.var h6_1) (u32_u64_cast x (by omega))) (bin_u64_add _ _ (by omega))) (EvE.const _) (bin_u64_add _ _ (by omega))) EvArgs.nil)))))))
   obtain ⟨sP, exP, hMemP, hMemPbd, hMemP2⟩ :=
     ni_bmp_decode_indexed_pixel_ok_exs s1.mem d
       (bmpRowsBytes d h y ++ rowOut d h y x ++ obl.drop ((y * h.width + x) * 3))
@@ -169,11 +169,11 @@ theorem ni_bmp_loop0_step_ok_exs
       s.ro
       hros
   have hCall : ExS Gen.prog s1
-      (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13)]) .normal
+      (.call (some 17) 19 [(.var 0), (.var 3), (.var 15), (.cast ⟨64, false⟩ (.var 6)), (.var 18), (.var 12), (.var 13), (.bin .add (some ⟨64, false⟩) (.bin .add (some ⟨64, false⟩) (.var 15) (.cast ⟨64, false⟩ (.var 6))) (.const (.int ⟨64, false⟩ 1)))]) .normal
       { s1 with locals := s1.locals.upd 17 (.int ⟨32, true⟩ 0), mem := sP.mem, ro := s1.ro } :=
     ExS.call_dst hCallArgs
       (show Gen.prog 19 = some Gen.ni_bmp_decode_indexed_pixel from rfl)
-      (show Gen.ni_bmp_decode_indexed_pixel.params.length = 7 from rfl)
+      (show Gen.ni_bmp_decode_indexed_pixel.params.length = 8 from rfl)
       exP
   let s2 : State := { s1 with locals := s1.locals.upd 17 (.int ⟨32, true⟩ 0), mem := sP.mem, ro := s1.ro }
   -- the code-0 branch skips

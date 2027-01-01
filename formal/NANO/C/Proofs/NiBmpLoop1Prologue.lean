@@ -25,8 +25,6 @@ theorem ni_bmp_loop1_prologue_exs
     (hlen : obl.length < 2 ^ 64)
     (y : Nat) (hy : y < h.height)
     (hsrc : ∀ yy i, yy < h.height → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length)
-    (hpal : ∀ yy i, yy < h.height → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ yy i, yy < h.height → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries)
     (hok_rows : ∀ yy i, yy < y → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (hwidth : 1 ≤ h.width)
     (ro : Bool) (hro : ro = false) (s : State)
@@ -213,10 +211,6 @@ theorem ni_bmp_loop1_prologue_exs
     omega
   have hsrcP : ∀ i, 0 ≤ i → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length :=
     fun i _ hi => hsrc y i hylt hi
-  have hpalP : ∀ i, 0 ≤ i → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length :=
-    fun i _ hi => hpal y i hylt hi
-  have hidxP : ∀ i, 0 ≤ i → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries :=
-    fun i _ hi => hidx y i hylt hi
   -- the inner block's take/drop pieces
   have htakeA : List.take (y * (h.width * 3)) (bmpRowsBytes d h y ++ obl.drop (y * (h.width * 3))) = bmpRowsBytes d h y := by
     rw [show y * (h.width * 3) = (bmpRowsBytes d h y).length from hAblen.symm]

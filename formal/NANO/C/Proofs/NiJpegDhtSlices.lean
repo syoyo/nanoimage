@@ -370,8 +370,14 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     (hchannels : st'.channels = st.channels)
     (hids : st'.sofIds = st.sofIds) (hqs : st'.sofQ = st.sofQ)
     (hquant : st'.haveQuant = st.haveQuant)
+    (hquantVals : st'.quant = st.quant)
     (hhuff : ∀ t, t < 8 → st'.haveHuff.getD t false = true →
-      t = idx ∨ st.haveHuff.getD t false = true) :
+      t = idx ∨ st.haveHuff.getD t false = true)
+    (hlayout : DecodeLayoutMatch (dhtFinalBlock blk idx) st')
+    (hhuffState : HuffStateMatch (dhtFinalBlock blk idx) st')
+    (hhaveLen8 : 8 ≤ st'.haveHuff.length) (hbitsLen8 : 8 ≤ st'.huffBits.length)
+    (hvalsLen8 : 8 ≤ st'.huffVals.length)
+    (hscanOffset : st'.scanOffset = st.scanOffset) :
     InfoMatches (dhtFinalBlock blk idx) st' := by
   have hbFar : ∀ k n, k + n ≤ 295 + idx →
       k + n ≤ dhtMaxAddr idx 17 := by
@@ -379,13 +385,15 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     simp [dhtMaxAddr]
     omega
   have hslen : st.sofIds.length < 256 := h.ncomp8
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [dhtFinalBlock, h.hlen]
   · simpa [hwidth] using h.width32
   · simpa [hheight] using h.height32
   · simpa [hrestart] using h.restart16
   · simpa [hchannels] using h.channels8
   · simpa [hids] using h.ncomp8
+  · rw [hids]; exact h.comp3
   · intro j
     simpa [hids] using h.sofId8 j
   · intro j
@@ -398,10 +406,9 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
     rw [dhtSlices_finalBlock_slice_ne blk idx 12 4 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 12 4 (by omega)))]
     simpa [hheight] using h.heightSlice (by simpa [hheight] using hh)
-  · intro hr
-    rw [dhtSlices_finalBlock_slice_ne blk idx 16 2 hidx h.hlen
+  · rw [dhtSlices_finalBlock_slice_ne blk idx 16 2 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 16 2 (by omega)))]
-    simpa [hrestart] using h.restartSlice (by simpa [hhaveRestart] using hr)
+    simpa [hrestart] using h.restartSlice
   · rw [dhtSlices_finalBlock_slice_ne blk idx 18 1 hidx h.hlen
       (Or.inl (by omega)) (Or.inl (by exact hbFar 18 1 (by omega)))]
     simpa [hchannels] using h.channelsSlice
@@ -439,19 +446,29 @@ theorem dht_final_preserves_info (blk : List UInt8) (st st' : JpegSt) (idx : Nat
       (Or.inr (by omega))
       (Or.inr (by simp [dhtMaxAddr]; omega))]
     simpa [hhaveRestart] using h.haveRestartSlice
-
-theorem dht_final_preserves_info_single (blk : List UInt8) (st : JpegSt) (idx : Nat)
-    (h : InfoMatches blk st) (hidx : idx < 8) :
-    InfoMatches (dhtFinalBlock blk idx)
-      ({ st with haveHuff := st.haveHuff.set idx true } : JpegSt) := by
-  refine dht_final_preserves_info blk st
-    ({ st with haveHuff := st.haveHuff.set idx true } : JpegSt)
-    idx h hidx rfl rfl rfl rfl rfl rfl rfl rfl ?_
-  intro t ht hht
-  by_cases hti : t = idx
-  · exact Or.inl hti
-  · right
-    have hit : idx ≠ t := by omega
-    simpa [List.getD_eq_getElem?_getD, List.getElem?_set, hti, hit] using hht
+  · intro t ht
+    rw [byteAt_of_slice1 (b := blk) (k := 35 + t)
+      (dhtSlices_finalBlock_slice_ne blk idx (35 + t) 1 hidx h.hlen
+        (Or.inl (by omega)) (Or.inl (hbFar (35 + t) 1 (by omega))))]
+    simpa [hquant] using h.haveIff t ht
+  · intro t ht j hj
+    rw [byteAt_of_slice1 (b := blk) (k := 39 + t * 64 + j)
+      (dhtSlices_finalBlock_slice_ne blk idx (39 + t * 64 + j) 1 hidx h.hlen
+        (Or.inl (by omega)) (Or.inl (hbFar (39 + t * 64 + j) 1 (by omega))))]
+    simpa [hquantVals] using h.quantMatch t ht j hj
+  · simpa [hquant] using h.haveQuantLen
+  · simpa [hquantVals] using h.quantLen
+  · intro j hj
+    rw [hqs]
+    exact h.sofQ3 j (by simpa [hids] using hj)
+  · exact hlayout
+  · exact hhuffState
+  · exact hhaveLen8
+  · exact hbitsLen8
+  · exact hvalsLen8
+  · simpa [hscanOffset] using h.scanOffset64
+  · rw [dhtSlices_finalBlock_slice_ne blk idx 0 8 hidx h.hlen (by omega)
+      (by simp [dhtMaxAddr])]
+    simpa [hscanOffset] using h.scanOffsetSlice
 
 end NANO.C.Proofs

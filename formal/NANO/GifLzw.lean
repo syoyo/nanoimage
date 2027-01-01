@@ -66,7 +66,8 @@ def gifLzwLoop (data : List UInt8) (mcs cle endc outSize : Nat) :
       | some (code, bp) =>
         if code = cle then
           gifLzwLoop data mcs cle endc outSize fuel
-            { st with bitPos := bp, nextCode := endc + 1, codeSize := mcs + 1, haveOld := false }
+            { st with bitPos := bp, nextCode := endc + 1, codeSize := mcs + 1,
+                      haveOld := false, dictPrefix := st.dictPrefix.take (endc + 1), dictSuffix := st.dictSuffix.take (endc + 1) }
         else if code = endc then
           if st.out.length = outSize then .ok st.out else .error 13
         else if code > st.nextCode ∨ (code = st.nextCode ∧ !st.haveOld) then .error 14
@@ -102,6 +103,20 @@ def gifLzwLoop (data : List UInt8) (mcs cle endc outSize : Nat) :
                       nextCode := st.nextCode, haveOld := true, out := out' }
     else .ok st.out
 
+/-- At a clear code, the C resets `next_code` and overwrites dictionary slots
+    from `endc + 1`; the spec mirrors that by truncating the grown lists back
+    to their initial length `endc + 1`. -/
+theorem gifLzwLoop_clear_dict (data : List UInt8) (mcs cle endc outSize fuel : Nat)
+    (st : GifLzwSt) (code bp : Nat)
+    (hout : st.out.length < outSize)
+    (hread : gifReadCode data st.bitPos st.codeSize = some (code, bp))
+    (hcode : code = cle) :
+    gifLzwLoop data mcs cle endc outSize (fuel + 1) st =
+      gifLzwLoop data mcs cle endc outSize fuel
+        { st with bitPos := bp, nextCode := endc + 1, codeSize := mcs + 1,
+                  haveOld := false, dictPrefix := st.dictPrefix.take (endc + 1), dictSuffix := st.dictSuffix.take (endc + 1) } := by
+  simp [gifLzwLoop, hout, hread, hcode]
+
 /-- Decode the LZW stream into `outSize` palette indices (or an error code). -/
 def gifLzw (data : List UInt8) (mcs outSize : Nat) : Except Nat (List Nat) :=
   if mcs < 2 ∨ mcs > 8 then .error 18
@@ -114,12 +129,69 @@ def gifLzw (data : List UInt8) (mcs outSize : Nat) : Except Nat (List Nat) :=
         oldCode := 0, firstChar := 0, nextCode := endc + 1, haveOld := false,
         out := [] }
 
+/-- Whether every decoded palette index names an entry of the active colour
+    table (the C emitter checks this while popping the stack). -/
+def gifColorIndexOK (h : GifInfo) (idxs : List Nat) : Bool :=
+  idxs.all (fun idx => decide (idx < h.colorEntries))
+
+theorem gifColorIndexOK_iff (h : GifInfo) (idxs : List Nat) :
+    gifColorIndexOK h idxs = true ↔ ∀ idx ∈ idxs, idx < h.colorEntries := by
+  simp [gifColorIndexOK]
+
+/-- Decode one collected LZW stream into the RGBA output buffer, mirroring the
+    C `ni_gif_decode_into` gates (parameter range 18, output capacity 21,
+    invalid palette index 14). -/
+def gifDecodeInto (d : List UInt8) (h : GifInfo) (data : List UInt8)
+    (outCap : Nat) : Except Nat (List UInt8) :=
+  if h.minCodeSize < 2 ∨ h.minCodeSize > 8 then .error 18
+  else if outCap < h.outputSize then .error 21
+  else match gifLzw data h.minCodeSize (h.width * h.height) with
+    | .error e => .error e
+    | .ok idxs =>
+        if gifColorIndexOK h idxs = true then .ok (gifPixels d h idxs) else .error 14
+
 /-- End-to-end spec decode: header, collect the sub-block stream, LZW, then
     place the indices into the RGBA buffer. Returns `(pixels, outputSize)`. -/
-def gifDecode (size : Nat) (d : List UInt8) : Except Nat (List UInt8 × Nat) := do
-  let h ← gifHeader size d
-  let (data, _) ← gifCollectSubblocks size d size h.dataOffset
-  let idxs ← gifLzw data h.minCodeSize (h.width * h.height)
-  pure (gifPixels d h idxs, h.outputSize)
+def gifDecode (size : Nat) (d : List UInt8) : Except Nat (List UInt8 × Nat) :=
+  match gifHeader size d with
+  | .error e => .error e
+  | .ok h =>
+      match gifCollectSubblocks size d size h.dataOffset with
+      | .error e => .error e
+      | .ok (data, _) =>
+          match gifLzw data h.minCodeSize (h.width * h.height) with
+          | .error e => .error e
+          | .ok idxs =>
+              if gifColorIndexOK h idxs = true then .ok (gifPixels d h idxs, h.outputSize)
+              else .error 14
+
+/-- The end-to-end spec is a header parse, a sub-block collection, and the
+    composed decode-into step on the collected bytes with capacity `outputSize`. -/
+theorem gifDecode_eq_gifDecodeInto (size : Nat) (d : List UInt8)
+    (h : GifInfo) (data : List UInt8) (endOff : Nat)
+    (hHdr : gifHeader size d = .ok h)
+    (hCol : gifCollectSubblocks size d size h.dataOffset = .ok (data, endOff)) :
+    gifDecode size d =
+      match gifDecodeInto d h data h.outputSize with
+      | .ok px => .ok (px, h.outputSize)
+      | .error e => .error e := by
+  by_cases hmcs : h.minCodeSize < 2 ∨ h.minCodeSize > 8
+  · have hmcs' : h.minCodeSize < 2 ∨ 8 < h.minCodeSize := by omega
+    simp [gifDecode, gifDecodeInto, gifLzw, hHdr, hCol, hmcs']
+  · have hnot : ¬ (h.outputSize < h.outputSize) := by omega
+    simp only [gifDecode, gifDecodeInto, gifLzw, hHdr, hCol, hmcs, hnot, ite_false]
+    cases hres : gifLzwLoop data h.minCodeSize (2 ^ h.minCodeSize)
+        (2 ^ h.minCodeSize + 1) (h.width * h.height)
+        (data.length * 8 + h.width * h.height + 1)
+        { bitPos := 0, codeSize := h.minCodeSize + 1,
+          dictPrefix := List.replicate (2 ^ h.minCodeSize + 1 + 1) 0,
+          dictSuffix := List.replicate (2 ^ h.minCodeSize + 1 + 1) 0,
+          oldCode := 0, firstChar := 0, nextCode := 2 ^ h.minCodeSize + 1 + 1,
+          haveOld := false, out := [] } with
+    | error e => simp [hres]
+    | ok idxs =>
+        by_cases hok : gifColorIndexOK h idxs = true
+        · simp [hres, hok]
+        · simp [hres, hok]
 
 end NANO

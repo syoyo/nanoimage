@@ -20,8 +20,14 @@ set_option maxHeartbeats 6000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 /-! ## Canonical tables and wrap helpers -/
+/-- The table stored at `tbl` in the info block.  An unbuilt table (`have_huff`
+    false) is represented by all-zero entries, matching the zero-initialised
+    info block. -/
 def huffTables (st : JpegSt) (tbl : Nat) : List Int × List Int × List Int :=
-  jpegBuildHuff (st.huffBits.getD tbl []) (st.huffVals.getD tbl [])
+  if st.haveHuff.getD tbl false then
+    jpegBuildHuff (st.huffBits.getD tbl []) (st.huffVals.getD tbl [])
+  else
+    (List.replicate 17 0, List.replicate 17 0, List.replicate 17 0)
 theorem toInt_wrap_i16 {z : Int} (h1 : -32768 ≤ z) (h2 : z ≤ 32767) :
     IntTy.toInt IntTy.i16 (IntTy.wrap IntTy.i16 z) = z := by
   change IntTy.toInt (⟨16, true⟩ : IntTy) (IntTy.wrap (⟨16, true⟩ : IntTy) z) = z
@@ -133,7 +139,7 @@ theorem dhLoop_eq : dhLoop = Gen.ni_jpeg_decode_huffman_loop0 := rfl
 theorem dhBody_eq : dhBody = Gen.ni_jpeg_decode_huffman.body := rfl
 /-! ## Hypotheses tying the info block to the spec tables -/
 structure HuffInfoHyp (m : Mem) (infoPtr : Nat) (st : JpegSt) (tbl : Nat) : Prop where
-  blk : ∃ infoBlk : List UInt8, m infoPtr = some infoBlk ∧ 4096 ≤ infoBlk.length
+  blk : ∃ infoBlk : List UInt8, m infoPtr = some infoBlk ∧ 3328 ≤ infoBlk.length
   haveHuff : load m (.int IntTy.u8) (.ptr infoPtr (295 + tbl)) =
     .ok (.int IntTy.u8 (if st.haveHuff.getD tbl false then 1 else 0))
   ptrRange : ∀ i, i ≤ 16 → -32768 ≤ (huffTables st tbl).2.2.getD i (-1) ∧
@@ -151,13 +157,16 @@ structure HuffInfoHyp (m : Mem) (infoPtr : Nat) (st : JpegSt) (tbl : Nat) : Prop
   mx : ∀ i, i ≤ 16 →
     load m (.int IntTy.u16) (.ptr infoPtr (2752 + tbl * 36 + i * 2)) =
       .ok (.int IntTy.u16 ((huffTables st tbl).2.1.getD i 0).toNat)
-  valsByte : ∀ j, j < 256 → (st.huffVals.getD tbl []).getD j 0 < 256
-  vals : ∀ j, j < 256 →
+  valsLen256 : (st.huffVals.getD tbl []).length ≤ 256
+  valsByte : ∀ j, j < (st.huffVals.getD tbl []).length →
+    (st.huffVals.getD tbl []).getD j 0 < 256
+  vals : ∀ j, j < (st.huffVals.getD tbl []).length →
     load m (.int IntTy.u8) (.ptr infoPtr (431 + tbl * 256 + j)) =
       .ok (.int IntTy.u8 ((st.huffVals.getD tbl []).getD j 0))
-  idxBound : ∀ i, i ≤ 16 →
+  idxBound : ∀ i, i ≤ 16 → 0 ≤ (huffTables st tbl).2.2.getD i (-1) →
     (((huffTables st tbl).2.2.getD i (-1) +
-       ((huffTables st tbl).2.1.getD i 0 - (huffTables st tbl).1.getD i 0)).toNat) < 256
+       ((huffTables st tbl).2.1.getD i 0 - (huffTables st tbl).1.getD i 0)).toNat) <
+      (st.huffVals.getD tbl []).length
 /-! ## Address and load evaluation helpers -/
 theorem huffInfoHyp_preserve (hH : HuffInfoHyp m infoPtr st tbl) (m' : Mem)
     (brPtr : Nat) (hne : infoPtr ≠ brPtr) (hmem : ∀ j, j ≠ brPtr → m' j = m j) :
@@ -174,6 +183,7 @@ theorem huffInfoHyp_preserve (hH : HuffInfoHyp m infoPtr st tbl) (m' : Mem)
     mxNonneg := hH.mxNonneg
     mxUpper := hH.mxUpper
     mx := fun i hi => by simpa [load, readBytes, hmem infoPtr hne] using hH.mx i hi
+    valsLen256 := hH.valsLen256
     valsByte := hH.valsByte
     vals := fun j hj => by simpa [load, readBytes, hmem infoPtr hne] using hH.vals j hj
     idxBound := hH.idxBound }
@@ -284,9 +294,10 @@ theorem eval_info_val (s : State) (infoPtr tbl idx : Nat) (st : JpegSt)
     (hl1 : s.locals 1 = some (.ptr infoPtr 0))
     (hl2 : s.locals 2 = some (.int IntTy.i32 tbl))
     (hl7 : s.locals 7 = some (.int IntTy.i32 idx))
-    (htbl : tbl ≤ 7) (hidx : idx < 256) :
+    (htbl : tbl ≤ 7) (hidx : idx < (st.huffVals.getD tbl []).length) :
     EvE Gen.prog s (.load (.int IntTy.u8) dhValAddr) (.int IntTy.u8 ((st.huffVals.getD tbl []).getD idx 0)) := by
   obtain ⟨infoBlk, hinfo, hinfoLen⟩ := hH.blk
+  have hidx256 : idx < 256 := lt_of_lt_of_le hidx hH.valsLen256
   have hf : EvE Gen.prog s (.field (.var 1) 431) (.ptr infoPtr 431) :=
     EvE.field (EvE.var hl1) (ptrAddN_ok hinfo (by omega))
   have hidx1 : EvE Gen.prog s (.index (.field (.var 1) 431) (.var 2) 256)
@@ -666,12 +677,12 @@ theorem huff_step_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
           sBody.mem brPtr = some (jbrBlockV bd esize bp' bb' bc' sw' val' sym tail) ∧
           (∀ j, j ≠ brPtr → sBody.mem j = s0.mem j)) ∨
        (o = .ret (some (.int IntTy.i32 1)) ∧
-        ∃ val' sym' : Nat, ∃ r : Nat × JBr,
+        ∃ val' : Nat, val' < 2 ∧ ∃ r : Nat × JBr,
           jpegHuffDecode.go ent esize (st.huffVals.getD tbl [])
             (huffTables st tbl).1 (huffTables st tbl).2.1 (huffTables st tbl).2.2
             k i (code : Int) ⟨bp, bb, bc⟩ = some r ∧
           sBody.mem brPtr = some (jbrBlockV bd esize r.2.bytePos r.2.bitbuf r.2.bitcount
-            saw val' sym' tail) ∧
+            saw val' r.1 tail) ∧
           (∀ j, j ≠ brPtr → sBody.mem j = s0.mem j))) := by
   have hl0 := hinv.loc0
   have hl1 := hinv.loc1
@@ -986,11 +997,11 @@ theorem huff_step_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
             have hn : (hmx.toNat : Int) = hmx := Int.toNat_of_nonneg hmxnonneg
             rwa [hn] at hleNat
           let idxNat : Nat := (p + ((code' : Int) - hmn)).toNat
-          have hidx : idxNat < 256 := by
+          have hidx : idxNat < (st.huffVals.getD tbl []).length := by
             dsimp [idxNat]
             have hsumle : p + ((code' : Int) - hmn) ≤ p + (hmx - hmn) := by omega
             exact lt_of_le_of_lt (Int.toNat_le_toNat hsumle)
-              (by simpa [p, hmn, hmx] using hH.idxBound i hguard)
+              (by simpa [p, hmn, hmx] using hH.idxBound i hguard hpnonneg)
           have hidxEv := eval_idx_expr sSet3 infoPtr tbl i code' st hH3 hl1Set hl2Set
             hl3Set3 hl4Set3 htbl (by omega : i ≤ 16)
             hprange hmnnonneg hmnUpper hmnleInt (by omega : code' < 65536) hpnonneg
@@ -1056,7 +1067,8 @@ theorem huff_step_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
               hGuardEv (truthy_boolVal true) (ExS.seq hcallEx hRest)
           refine ⟨sFinal, .ret (some (.int IntTy.i32 1)), hBody, ?_⟩
           right; right
-          refine ⟨rfl, r.1, symVal, ⟨symVal, ⟨r.2.bytePos, r.2.bitbuf, r.2.bitcount⟩⟩, ?_, ?_, ?_⟩
+          have hvlt : r.1 < 2 := hbitlt
+          refine ⟨rfl, r.1, hvlt, ⟨symVal, ⟨r.2.bytePos, r.2.bitbuf, r.2.bitcount⟩⟩, ?_, ?_, ?_⟩
           · rw [show k = (k - 1) + 1 by omega]
             rw [jpegHuffDecode.go]
             simp only [hspecGB]
@@ -1390,12 +1402,12 @@ theorem huff_loop_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
           s'.mem brPtr = some (jbrBlockV bd esize bp' bb' bc' sw' val' sym tail) ∧
           (∀ j, j ≠ brPtr → s'.mem j = s0.mem j)) ∨
        (o = .ret (some (.int IntTy.i32 1)) ∧
-        ∃ val' sym' : Nat, ∃ r : Nat × JBr,
+        ∃ val' : Nat, val' < 2 ∧ ∃ r : Nat × JBr,
           jpegHuffDecode.go ent esize (st.huffVals.getD tbl [])
             (huffTables st tbl).1 (huffTables st tbl).2.1 (huffTables st tbl).2.2
             16 1 0 br0 = some r ∧
           s'.mem brPtr = some (jbrBlockV bd esize r.2.bytePos r.2.bitbuf r.2.bitcount
-            saw val' sym' tail) ∧
+            saw val' r.1 tail) ∧
           (∀ j, j ≠ brPtr → s'.mem j = s0.mem j))) := by
   induction k generalizing s0 bp bb bc saw val sym i code with
   | zero =>
@@ -1461,8 +1473,8 @@ theorem huff_loop_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
             intro j hj
             rw [hotherF j hj]
             exact hother j hj
-          · rcases hret1F with ⟨hoF, val2, sym2, r2, hspecF, hmF, hotherF⟩
-            refine Or.inr (Or.inr ⟨hoF, val2, sym2, r2, hspecF, hmF, ?_⟩)
+          · rcases hret1F with ⟨hoF, val2, hv2, r2, hspecF, hmF, hotherF⟩
+            refine Or.inr (Or.inr ⟨hoF, val2, hv2, r2, hspecF, hmF, ?_⟩)
             intro j hj
             rw [hotherF j hj]
             exact hother j hj
@@ -1480,7 +1492,7 @@ theorem huff_loop_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
             rw [hinv.spec]
             exact hspec
           exact ⟨rfl, hspec0, bp', bb', bc', val', sw', hmFinal, hother⟩
-      · rcases hret1 with ⟨ho, val', sym', r, hspec, hmFinal, hother⟩
+      · rcases hret1 with ⟨ho, val', hv, r, hspec, hmFinal, hother⟩
         refine ⟨sBody, .ret (some (.int IntTy.i32 1)), ?_, ?_⟩
         · have hb1 : ExS Gen.prog s0 dhLoopBody (.ret (some (.int IntTy.i32 1))) sBody := by
             rw [← ho]
@@ -1493,6 +1505,6 @@ theorem huff_loop_exs (s0 : State) (brPtr infoPtr bd : Nat) (ent : List UInt8)
               16 1 0 br0 = some r := by
             rw [hinv.spec]
             exact hspec
-          exact ⟨rfl, val', sym', r, hspec0, hmFinal, hother⟩
+          exact ⟨rfl, val', hv, r, hspec0, hmFinal, hother⟩
 
 end NANO.C.Proofs

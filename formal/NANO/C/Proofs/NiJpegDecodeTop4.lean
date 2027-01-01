@@ -86,7 +86,7 @@ def flatPrologueStmt : Stmt := ( .set 22 ( .const ( .int ⟨32, true⟩ 0 ) ) )
 def flatPrologueTail : List Stmt :=
   [ ( .set 23 ( .const ( .int ⟨32, true⟩ 0 ) ) ),
    ( .set 24 ( .const ( .int ⟨32, true⟩ 0 ) ) ),
-   ( .ite ( .lor ( .lor ( .lor ( .lor ( .lor ( .lor ( .bin .eq none ( .var 0 ) ( .const .null ) ) ( .bin .eq none ( .var 2 ) ( .const .null ) ) ) ( .bin .eq none ( .var 3 ) ( .const .null ) ) ) ( .bin .eq none ( .var 5 ) ( .const .null ) ) ) ( .bin .eq none ( .var 6 ) ( .const .null ) ) ) ( .bin .eq none ( .var 7 ) ( .const .null ) ) ) ( .bin .eq none ( .var 8 ) ( .const .null ) ) ) ( .ret ( some ( .const ( .int ⟨32, true⟩ 11 ) ) ) ) .skip ),
+   ( .ite ( .lor ( .lor ( .lor ( .lor ( .lor ( .bin .eq none ( .var 0 ) ( .const .null ) ) ( .bin .eq none ( .var 2 ) ( .const .null ) ) ) ( .bin .eq none ( .var 3 ) ( .const .null ) ) ) ( .bin .eq none ( .var 5 ) ( .const .null ) ) ) ( .bin .eq none ( .var 6 ) ( .const .null ) ) ) ( .bin .eq none ( .var 7 ) ( .const .null ) ) ) ( .ret ( some ( .const ( .int ⟨32, true⟩ 11 ) ) ) ) .skip ),
    ( .set 9 ( .load ( .int ⟨32, false⟩ ) ( .field ( .var 2 ) 8 ) ) ),
    ( .set 10 ( .load ( .int ⟨32, false⟩ ) ( .field ( .var 2 ) 12 ) ) ),
    ( .set 11 ( .load ( .int ⟨8, false⟩ ) ( .field ( .var 2 ) 18 ) ) ),
@@ -101,7 +101,7 @@ def flatPrologueTail : List Stmt :=
    ( .set 16 ( .bin .mul ( some ⟨64, false⟩ ) ( .var 14 ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 8 ) ) ) ) ),
    ( .set 17 ( .bin .div ( some ⟨64, false⟩ ) ( .bin .sub ( some ⟨64, false⟩ ) ( .bin .add ( some ⟨64, false⟩ ) ( .cast ⟨64, false⟩ ( .var 9 ) ) ( .var 15 ) ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 1 ) ) ) ) ( .var 15 ) ) ),
    ( .set 18 ( .bin .div ( some ⟨64, false⟩ ) ( .bin .sub ( some ⟨64, false⟩ ) ( .bin .add ( some ⟨64, false⟩ ) ( .cast ⟨64, false⟩ ( .var 10 ) ) ( .var 16 ) ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 1 ) ) ) ) ( .var 16 ) ) ),
-   ( .store Ty.ptr ( .field ( .var 8 ) 0 ) ( .index ( .var 0 ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) 1 ) ),
+   ( .store Ty.ptr ( .field ( .var 8 ) 0 ) ( .index ( .load Ty.ptr ( .field ( .var 8 ) 0 ) ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) 1 ) ),
    ( .store ( .int ⟨64, false⟩ ) ( .field ( .var 8 ) 8 ) ( .bin .sub ( some ⟨64, false⟩ ) ( .var 1 ) ( .load ( .int ⟨64, false⟩ ) ( .field ( .var 2 ) 0 ) ) ) ),
    ( .store ( .int ⟨64, false⟩ ) ( .field ( .var 8 ) 16 ) ( .cast ⟨64, false⟩ ( .const ( .int ⟨32, false⟩ 0 ) ) ) ),
    ( .store ( .int ⟨32, false⟩ ) ( .field ( .var 8 ) 24 ) ( .const ( .int ⟨32, false⟩ 0 ) ) ),
@@ -148,7 +148,7 @@ def jpegDecodeIntoBlock (st : JpegSt) (size : Nat) (d : List UInt8) (outCap : Na
     that loop (they are supplied from the nested loop stack in the caller). -/
 theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
-    (infoBlk tail : List UInt8) (bd0 esize0 bp0 bb0 bc0 saw0 : Nat)
+    (infoBlk tail : List UInt8) (esize0 bp0 bb0 bc0 saw0 : Nat)
     (hbd : bd ≠ 0) (hip : ip ≠ 0) (hop : op ≠ 0) (hbp : bp ≠ 0)
     (hdp : dp ≠ 0) (htp : tp ≠ 0) (hbrp : brp ≠ 0)
     (hinfo : m ip = some infoBlk) (hlenInfo : 3323 ≤ infoBlk.length)
@@ -172,7 +172,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     (hcap : st.width * st.channels * st.height ≤ outCap)
     (hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0))
     (hbytes : m bd = some tail) (hsoBytes : st.scanOffset ≤ tail.length)
-    (hbr : m brp = some (jbrBlock bd0 esize0 bp0 bb0 bc0 saw0 tail))
+    (hbr : m brp = some (jbrBlock bd esize0 bp0 bb0 bc0 saw0 tail))
     (hbrneIp : brp ≠ ip) (hbrneB : brp ≠ bd) (hbd32 : bd < 4294967296)
     (hsz64 : sz < 18446744073709551616) (hcap64 : outCap < 18446744073709551616)
     -- Exact state invariant for the MCU/output loop (`mcuY` is local 18).
@@ -209,7 +209,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
   let mcuY : Nat := (st.height + st.maxV * 8 - 1) / (st.maxV * 8)
   let s0 : State := jpegEntryState bd sz ip op bp dp tp brp outCap m ro
   have hPrologue := ni_jpeg_decode_into_prologue_nobx_left_exs m ro hro bd sz ip op
-    bp dp tp brp outCap st infoBlk tail bd0 esize0 bp0 bb0 bc0 saw0
+    bp dp tp brp outCap st infoBlk tail esize0 bp0 bb0 bc0 saw0
     hbd hip hop hbp hdp htp hbrp hinfo hlenInfo hso hw hh hch hres hhr hmh hmv
     hso64 hso32 hsoLe hw32 hh32 hch8 hres16 hmh8 hmv8 hmhPos hmvPos hstride0
     hheight64 hcap hrestart hbytes hsoBytes hbr hbrneIp hbrneB hbd32 hsz64 hcap64
@@ -245,7 +245,7 @@ theorem ni_jpeg_decode_into_exs (m : Mem) (ro : Bool) (hro : ro = false)
     · intro kk s' hs'
       rw [hs'.localsEq]
       exact hLocAt kk
-    · intro s' kk hkkle hlkk
+    · intro s' kk hkkle _hs' hlkk
       exact hcond8 s' kk (by simpa [mcuY] using hkkle) hlkk
     · intro s' kk hklt hs'
       exact hstep8 s' kk (by simpa [mcuY] using hklt) hs'

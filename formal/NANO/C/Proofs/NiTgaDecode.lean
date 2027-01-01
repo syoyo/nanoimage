@@ -1938,8 +1938,8 @@ theorem ni_tga_l1pre_rle_raw (s : State) (h : TgaInfo) (bd : Nat) (dat : List UI
     (hcnt : (byteAt dat off &&& 127) + 1 ≤ npx - pidx) (hpnp : pidx ≤ npx)
     (hraw0 : byteAt dat off &&& 128 = 0)
     (hdat64 : dat.length < 2 ^ 64) (hro : s.ro = false)
-    (cont : Stmt) (s' : State) (hcont : ExS Gen.prog (tgaL1PostHdr s dat off) cont .normal s') :
-    ExS Gen.prog s (tgaL1PreFrame cont) .normal s' := by
+    {o : Outcome} (cont : Stmt) (s' : State) (hcont : ExS Gen.prog (tgaL1PostHdr s dat off) cont o s') :
+    ExS Gen.prog s (tgaL1PreFrame cont) o s' := by
   let s1 : State := { s with locals := s.locals.upd 10 (.int u64 1) }
   have e10 : ExS Gen.prog s (.set 10 (.cast u64 (.const (.int u32 1)))) .normal s1 :=
     ExS.set (EvE.cast (EvE.const (v := .int u32 1)) (u32_u64_cast 1 (by omega)))

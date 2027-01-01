@@ -97,6 +97,7 @@ structure DcXData (s : State) (brPtr infoPtr blockPtr : Nat) (base predLocal com
   hext32 : ext < 2147483648
   hpdsum : pdsum = pd0 + ext
   hpdsum32 : pdsum < 2147483648
+  hpdsum16 : pdsum < 32768
   hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext
   hinfoB : sB.mem infoPtr = some infoBlk
   hinfoLen : 40 + 64 ≤ infoBlk.length
@@ -167,7 +168,7 @@ theorem ni_jpeg_decode_into_dc_step_C0_exs_gen (s : State) (brPtr infoPtr blockP
       sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
     (hval : val < 4294967296) (hsym32 : sym < 4294967296)
     (hpd0 : pd0 < 2147483648) (hext32 : ext < 2147483648)
-    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648)
+    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648) (hpdsum16 : pdsum < 32768)
     (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext)
     (hinfoB : sB.mem infoPtr = some infoBlk) (hinfoLen : 40 + 64 ≤ infoBlk.length)
     (hblkB : sB.mem blockPtr = some blk)
@@ -385,7 +386,10 @@ theorem ni_jpeg_decode_into_dc_step_C0_exs_gen (s : State) (brPtr infoPtr blockP
       hSymNe (truthy_boolVal true)
       (by simpa [dcInnerStmtC0] using
         (ExS.seq hBCall (ExS.seq hGate3 (ExS.seq hSet29 (ExS.seq hSet30 hSet22)))))
-  have u1 := ExS.seq hSet25 hStore
+  have hg := dc_range_gate (s := s7) (n := pdsum) (by simp [s7, Locals.upd])
+    (toInt_i32_small hpdsum32)
+  rw [if_neg (by omega : ¬ ((pdsum : Int) < -32768 ∨ (pdsum : Int) > 32767))] at hg
+  have u1 := ExS.seq hSet25 (ExS.seq hg hStore)
   have u2 := ExS.seq t4 u1
   have u3 := ExS.seq hGate2 u2
   have u4 := ExS.seq hSet28 u3
@@ -427,7 +431,7 @@ theorem ni_jpeg_decode_into_dc_step_C1_exs_gen (s : State) (brPtr infoPtr blockP
       sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
     (hval : val < 4294967296) (hsym32 : sym < 4294967296)
     (hpd0 : pd0 < 2147483648) (hext32 : ext < 2147483648)
-    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648)
+    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648) (hpdsum16 : pdsum < 32768)
     (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext)
     (hinfoB : sB.mem infoPtr = some infoBlk) (hinfoLen : 40 + 64 ≤ infoBlk.length)
     (hblkB : sB.mem blockPtr = some blk)
@@ -645,7 +649,10 @@ theorem ni_jpeg_decode_into_dc_step_C1_exs_gen (s : State) (brPtr infoPtr blockP
       hSymNe (truthy_boolVal true)
       (by simpa [dcInnerStmtC1] using
         (ExS.seq hBCall (ExS.seq hGate3 (ExS.seq hSet29 (ExS.seq hSet30 hSet22)))))
-  have u1 := ExS.seq hSet25 hStore
+  have hg := dc_range_gate (s := s7) (n := pdsum) (by simp [s7, Locals.upd])
+    (toInt_i32_small hpdsum32)
+  rw [if_neg (by omega : ¬ ((pdsum : Int) < -32768 ∨ (pdsum : Int) > 32767))] at hg
+  have u1 := ExS.seq hSet25 (ExS.seq hg hStore)
   have u2 := ExS.seq t4 u1
   have u3 := ExS.seq hGate2 u2
   have u4 := ExS.seq hSet28 u3
@@ -687,7 +694,7 @@ theorem ni_jpeg_decode_into_dc_step_C2_exs_gen (s : State) (brPtr infoPtr blockP
       sB.mem brPtr = some (jbrBlockV bd esize bp bb bc saw val sym tail))
     (hval : val < 4294967296) (hsym32 : sym < 4294967296)
     (hpd0 : pd0 < 2147483648) (hext32 : ext < 2147483648)
-    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648)
+    (hpdsum : pdsum = pd0 + ext) (hpdsum32 : pdsum < 2147483648) (hpdsum16 : pdsum < 32768)
     (hextend : IntTy.wrap ⟨32, true⟩ (jpegExtend val sym) = ext)
     (hinfoB : sB.mem infoPtr = some infoBlk) (hinfoLen : 40 + 64 ≤ infoBlk.length)
     (hblkB : sB.mem blockPtr = some blk)
@@ -905,7 +912,10 @@ theorem ni_jpeg_decode_into_dc_step_C2_exs_gen (s : State) (brPtr infoPtr blockP
       hSymNe (truthy_boolVal true)
       (by simpa [dcInnerStmtC2] using
         (ExS.seq hBCall (ExS.seq hGate3 (ExS.seq hSet29 (ExS.seq hSet30 hSet22)))))
-  have u1 := ExS.seq hSet25 hStore
+  have hg := dc_range_gate (s := s7) (n := pdsum) (by simp [s7, Locals.upd])
+    (toInt_i32_small hpdsum32)
+  rw [if_neg (by omega : ¬ ((pdsum : Int) < -32768 ∨ (pdsum : Int) > 32767))] at hg
+  have u1 := ExS.seq hSet25 (ExS.seq hg hStore)
   have u2 := ExS.seq t4 u1
   have u3 := ExS.seq hGate2 u2
   have u4 := ExS.seq hSet28 u3
@@ -1107,7 +1117,7 @@ theorem mcu_comp_body_C1_exact
       (by rfl : (mcuPostZero s base blockPtr blk).locals 37 = some (.int ⟨64, false⟩ base))
       d.hro d.hsel
       d.hselcast d.hsymle d.hsympos d.sH d.hbrH d.sB d.hbrB
-      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hextend
+      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hpdsum16 d.hextend
       d.hinfoB d.hinfoLen d.hblkB d.hquant
       d.hq0 d.hprod31 d.hMulVal d.hdc32 d.hdc d.hdc16
       d.hblk d.hoff
@@ -1191,7 +1201,7 @@ theorem mcu_comp_body_C2_exact
       (by rfl : (mcuPostZero s base blockPtr blk).locals 37 = some (.int ⟨64, false⟩ base))
       d.hro d.hsel
       d.hselcast d.hsymle d.hsympos d.sH d.hbrH d.sB d.hbrB
-      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hextend
+      d.hval d.hsym32 d.hpd0 d.hext32 d.hpdsum d.hpdsum32 d.hpdsum16 d.hextend
       d.hinfoB d.hinfoLen d.hblkB d.hquant
       d.hq0 d.hprod31 d.hMulVal d.hdc32 d.hdc d.hdc16
       d.hblk d.hoff

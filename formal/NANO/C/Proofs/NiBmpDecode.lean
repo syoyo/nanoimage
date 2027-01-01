@@ -479,7 +479,7 @@ theorem ni_bmp_decode_indexed_pixel_ok_exs (m : Mem) (d obl : List UInt8)
     (hlen : obl.length < 2 ^ 64)
     (ro : Bool) (hro : ro = false) :
     ∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), m, ro⟩
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 8] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries, .int ⟨64, false⟩ (src_base + x + 1)] : List Val), m, ro⟩
       Gen.ni_bmp_decode_indexed_pixel.body
       (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
     s'.mem ob = some
@@ -493,7 +493,7 @@ theorem ni_bmp_decode_indexed_pixel_ok_exs (m : Mem) (d obl : List UInt8)
   have truthy_true : truthy (boolVal true) = .ok true := truthy_boolVal true
   have truthy_false : truthy (boolVal false) = .ok false := truthy_boolVal false
   have hblt : byteAt d (src_base + x) < 256 := byteAt_lt d (src_base + x)
-  let s0 : State := { locals := frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), mem := m, ro := ro }
+  let s0 : State := { locals := frameLocals [0, 1, 2, 3, 4, 5, 6, 8] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries, .int ⟨64, false⟩ (src_base + x + 1)] : List Val), mem := m, ro := ro }
   have hl0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have hl1 : s0.locals 1 = some (.ptr ob 0) := rfl
   have hl2 : s0.locals 2 = some (.int ⟨64, false⟩ src_base) := rfl
@@ -699,12 +699,12 @@ theorem ni_bmp_decode_indexed_pixel_err_exs (m : Mem) (d obl : List UInt8)
     (hge : palette_entries ≤ byteAt d (src_base + x))
     (ro : Bool) (hro : ro = false) :
     ∃ s', ExS Gen.prog
-      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), m, ro⟩
+      ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 8] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries, .int ⟨64, false⟩ (src_base + x + 1)] : List Val), m, ro⟩
       Gen.ni_bmp_decode_indexed_pixel.body
       (.ret (some (.int ⟨32, true⟩ 11))) s' ∧
     s'.mem = m ∧ s'.mem ob = some obl ∧ s'.mem bd = some d ∧ s'.mem 3 = m 3 := by
   have truthy_true : truthy (boolVal true) = .ok true := truthy_boolVal true
-  let s0 : State := { locals := frameLocals [0, 1, 2, 3, 4, 5, 6] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries] : List Val), mem := m, ro := ro }
+  let s0 : State := { locals := frameLocals [0, 1, 2, 3, 4, 5, 6, 8] ([.ptr bd 0, .ptr ob 0, .int ⟨64, false⟩ src_base, .int ⟨64, false⟩ x, .int ⟨64, false⟩ dst, .int ⟨64, false⟩ palette_offset, .int ⟨64, false⟩ palette_entries, .int ⟨64, false⟩ (src_base + x + 1)] : List Val), mem := m, ro := ro }
   have hl0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have hl2 : s0.locals 2 = some (.int ⟨64, false⟩ src_base) := rfl
   have hl3 : s0.locals 3 = some (.int ⟨64, false⟩ x) := rfl

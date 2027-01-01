@@ -1,7 +1,7 @@
 #include "nanoimage_png.h"
 
 #if defined(NANOIMAGE_ENABLE_CUSTOM_PNG_CODEC)
-#include "../src/nanoimage_png_custom_internal.h"
+#include "../hosted/nanoimage_png_custom_internal.h"
 #endif
 
 #include <inttypes.h>

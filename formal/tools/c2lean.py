@@ -35,8 +35,14 @@ SRC_FILES = [
     "src/nanoimage_bmp_core.c",
     "src/nanoimage_tga_core.c",
     "src/nanoimage_gif_core.c",
+    "src/nanoimage_gif_collect.c",
     "src/nanoimage_png_core.c",
+    "src/nanoimage_png_collect.c",
     "src/nanoimage_jpeg_core.c",
+    "src/nanoimage_inflate.c",
+    "src/nanoimage_deflate.c",
+    "src/nanoimage_jpeg_write_core.c",
+    "src/nanoimage_load_core.c",
 ]
 
 OUT = os.path.join(ROOT, "formal", "NANO", "C", "Gen.lean")
@@ -102,6 +108,45 @@ FUNCTIONS = [
     "ni_jpeg_header_dht",
     "ni_jpeg_header_sos",
     "ni_jpeg_header_walk",
+    # Inflater (RFC 1951/1950); proofs follow in Phase 5.
+    "ni_inflate_bits",
+    "ni_inflate_build",
+    "ni_inflate_decode",
+    "ni_inflate_length_base",
+    "ni_inflate_length_extra",
+    "ni_inflate_dist_base",
+    "ni_inflate_dist_extra",
+    "ni_inflate_stored",
+    "ni_inflate_fixed",
+    "ni_inflate_order",
+    "ni_inflate_dynamic",
+    "ni_inflate_codes",
+    "ni_inflate_raw",
+    "ni_adler32",
+    "ni_inflate_zlib",
+    # Fixed-Huffman LZ77 encoder; proofs are out of scope.
+    "ni_deflate_put_bits",
+    "ni_deflate_put_code",
+    "ni_deflate_literal",
+    "ni_deflate_len_base",
+    "ni_deflate_len_extra",
+    "ni_deflate_dist_base",
+    "ni_deflate_dist_extra",
+    "ni_deflate_match",
+    "ni_deflate_hash",
+    "ni_deflate_insert",
+    "ni_deflate_raw",
+    "ni_deflate_zlib",
+    "ni_fdct_round",
+    "ni_fdct8x8",
+    "ni_gif_collect_size",
+    "ni_gif_collect",
+    "ni_png_idat_count",
+    "ni_png_collect_idat",
+    "ni_bmp_info_core", "ni_tga_info_core", "ni_gif_info_core",
+    "ni_jpeg_info_core", "ni_png_info_core",
+    "ni_bmp_load_core", "ni_tga_load_core", "ni_jpeg_load_core",
+    "ni_gif_load_core", "ni_png_load_core",
 ]
 
 # String literals live in one read-only block at this index.
@@ -227,6 +272,18 @@ def scalar_ty(t, node=None):
     return f"(.int {lean_intty(w, s)})"
 
 
+# Allocate these parameters on first use, or after all locals if unused.
+# This preserves local numbers for annotation-only lengths and shared loops.
+LATE_PARAMS = {
+    "ni_jpeg_load_core": {"out", "out_cap", "block", "decoded", "tmp", "br"},
+    # Match the count pass and PNG header cursor (local 3) in both walks.
+    "ni_png_collect_idat": {"spans", "span_cap"},
+    "ni_png_decode_raw_into": {"bytes_size"},
+    "ni_gif_decode_into": {"bytes_size"},
+    "ni_bmp_decode_indexed_pixel": {"bytes_size"},
+}
+
+
 class FnTranslator:
     def __init__(self, ctx, fn, fids):
         self.ctx = ctx
@@ -248,6 +305,8 @@ class FnTranslator:
         key = ref.get("id")
         if key in self.vars:
             return self.vars[key]
+        if ref["kind"] == "ParmVarDecl" and ref["name"] in LATE_PARAMS.get(self.fn["name"], ()):
+            return self.var_id(ref)
         die(f"reference to unknown local '{ref.get('name')}'", node)
 
     # ---- lvalues -------------------------------------------------------
@@ -616,10 +675,13 @@ class FnTranslator:
 
     def translate(self):
         params = [x for x in self.fn["inner"] if x["kind"] == "ParmVarDecl"]
-        pids = [self.var_id(p) for p in params]
+        late = LATE_PARAMS.get(self.fn["name"], ())
+        for p in params:
+            if p["name"] not in late:
+                self.var_id(p)
         body = [x for x in self.fn["inner"] if x["kind"] == "CompoundStmt"][0]
         b = self.stmt(body)
-        return pids, b
+        return [self.var_id(p) for p in params], b
 
 
 class Layout:
@@ -668,8 +730,10 @@ class Layout:
                         f.write(f'    printf("%zu\\n", (size_t){q});\n')
                     f.write("    return 0;\n}\n")
                 try:
+                    # The layout probe needs only main. Drop core functions that
+                    # call helpers defined in separate translation units.
                     subprocess.check_call([CLANG, f"--target={TARGET}", "-std=c11", "-w",
-                                           f"-I{ROOT}", "-o", exe, c])
+                                           f"-I{ROOT}", "-ffunction-sections", "-Wl,--gc-sections", "-o", exe, c])
                     vals = subprocess.check_output([exe]).decode().split()
                 except subprocess.CalledProcessError:
                     die(f"layout probe failed for {SRC_FILES[fi]} (queries: {qs})")
@@ -752,6 +816,67 @@ def collect_records(ast):
     walk(ast)
 
 
+
+# Top-level statement spine of `ni_png_header`, split into named phases so the
+# refinement proofs can compose phase by phase.  Indices are into the flattened
+# right-nested top-level `.seq` spine (see `flatten_seq`).
+PNG_HEADER_PHASES = [
+    ("init",    0, 16, "16 prologue local initialisations (locals 4..19)"),
+    ("guards", 16, 19, "null/signature checks and set off=8"),
+    ("loop",   19, 20, "chunk-loop call"),
+    ("missing",20, 21, "missing-chunk post-loop check"),
+    ("colour", 21, 22, "colour-type/bit-depth matrix"),
+    ("bounds", 22, 23, "check row and image sizes"),
+    ("geom",   23, 30, "geometry, raw size and Adam7 loop1"),
+    ("stores", 30, 46, "16 ni_png_info stores"),
+    ("ret",    46, 47, "return 0"),
+]
+
+
+def _take_sexpr(s, i):
+    while i < len(s) and s[i] == ' ':
+        i += 1
+    if s[i] == '(':
+        start = i
+        depth = 0
+        while i < len(s):
+            if s[i] == '(':
+                depth += 1
+            elif s[i] == ')':
+                depth -= 1
+                if depth == 0:
+                    return s[start:i + 1], i + 1
+            i += 1
+        raise ValueError("unbalanced generated statement")
+    start = i
+    while i < len(s) and s[i] not in ' )':
+        i += 1
+    return s[start:i], i
+
+
+def _seq_children(s):
+    s = s.strip()
+    if not s.startswith('(.seq'):
+        return None
+    i = len('(.seq')
+    a, i = _take_sexpr(s, i)
+    b, i = _take_sexpr(s, i)
+    return a, b
+
+
+def flatten_seq(s):
+    ch = _seq_children(s)
+    if ch is None:
+        return [s.strip()]
+    return flatten_seq(ch[0]) + flatten_seq(ch[1])
+
+
+def build_seq(items):
+    if len(items) == 1:
+        return items[0]
+    return f"(.seq {items[0]} {build_seq(items[1:])})"
+
+
 def generate():
     ast = load_ast()
     collect_records(ast)
@@ -795,6 +920,22 @@ def generate():
             lines.append(f"/-- A loop of `{name}`. -/")
             lines.append(f"def {lname} : Stmt := {lterm}")
             lines.append("")
+        if name == "ni_png_header":
+            flat = flatten_seq(body)
+            if len(flat) != PNG_HEADER_PHASES[-1][2]:
+                die(f"ni_png_header body spine changed: {len(flat)} statements")
+            phase_names = []
+            for pname, lo, hi, doc in PNG_HEADER_PHASES:
+                lines.append(f"/-- `ni_png_header` phase: {doc}. -/")
+                lines.append(f"def ni_png_header_phase_{pname} : Stmt := "
+                             + build_seq(flat[lo:hi]))
+                lines.append("")
+                phase_names.append(f"ni_png_header_phase_{pname}")
+            lines.append("/-- The `ni_png_header` body as its phase chain. -/")
+            lines.append("def ni_png_header_body : Stmt := "
+                         + build_seq(phase_names))
+            lines.append("")
+            body = "ni_png_header_body"
         lines.append(f"/-- `{name}` (function id {i}). Locals: "
                      + ", ".join(f"{j}={nm}" for j, nm in enumerate(names)) + " -/")
         lines.append(f"def fid_{name} : Nat := {i}")

@@ -1,8 +1,7 @@
 #ifndef NANOIMAGE_H_
 #define NANOIMAGE_H_
 
-#include <stddef.h>
-#include <stdint.h>
+#include "nanoimage_info.h"
 
 #ifndef NI_DEFAULT_MAX_ALLOCATION
 #define NI_DEFAULT_MAX_ALLOCATION ((size_t)1024u * 1024u * 1024u)
@@ -14,13 +13,17 @@ typedef void (*ni_free_callback)(void *ptr, void *user_data);
 typedef int (*ni_write_callback)(const uint8_t *data, size_t size,
                                  void *user_data);
 
-typedef struct {
-  uint32_t width;
-  uint32_t height;
-  uint8_t channels;
-  uint8_t bit_depth;
-  size_t row_stride;
-} ni_image_info;
+/* Image formats understood by the two-phase loaders. */
+typedef enum ni_format {
+  NI_FORMAT_BMP = 0,
+  NI_FORMAT_GIF,
+  NI_FORMAT_JPEG,
+  NI_FORMAT_PNG,
+  NI_FORMAT_TGA
+} ni_format;
+
+/* Human-readable text for a format error code. Never returns NULL. */
+const char *ni_strerror(ni_format format, int code);
 
 typedef int (*ni_row_source_callback)(uint32_t y, uint8_t *dst,
                                       size_t dst_size, void *user_data);

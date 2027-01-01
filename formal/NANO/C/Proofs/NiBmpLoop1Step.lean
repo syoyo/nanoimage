@@ -24,8 +24,7 @@ theorem ni_bmp_loop1_step_ok_exs
     (hlen : obl.length < 2 ^ 64)
     (y : Nat) (hy : y < h.height)
     (hsrc : ∀ yy i, yy < h.height → i < h.width → h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i < d.length)
-    (hpal : ∀ yy i, yy < h.height → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ yy i, yy < h.height → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) < h.paletteEntries)
+    (hpalEnd : h.paletteOffset + h.paletteEntries * 4 ≤ d.length)
     (hok_rows : ∀ yy i, yy < y → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (hwidth : 1 ≤ h.width)
     (hok_row : ∀ i, i < h.width → ∃ bs, bmpPixel d h y i = .ok bs)
@@ -78,8 +77,6 @@ theorem ni_bmp_loop1_step_ok_exs
     ni_bmp_loop1_prologue_exs m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48 h hbc
       hw hwv hht hhtwv htop htopd hout hlen y hy
       (fun yy i _ hi => hsrc y i hy hi)
-      (fun yy i _ hi => hpal y i hy hi)
-      (fun yy i _ hi => hidx y i hy hi)
       hok_rows hwidth ro hro s
       hl0 hl2 hl3 hl5 hl7 hl8 hl9 hl10 hl11 hl12 hl13 hros smem hmem2 smem2
   have hlen_px : ∀ x bs, bmpPixel d h y x = .ok bs → bs.length = bmpPixelSize h :=
@@ -118,12 +115,14 @@ theorem ni_bmp_loop1_step_ok_exs
   have hsrcP : ∀ i, 0 ≤ i → i < h.width →
       h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length :=
     fun i _ hi => hsrc y i hy hi
-  have hpalP : ∀ i, 0 ≤ i → i < h.width →
-      h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length :=
-    fun i _ hi => hpal y i hy hi
   have hidxP : ∀ i, 0 ≤ i → i < h.width →
       byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries :=
-    fun i _ hi => hidx y i hy hi
+    fun i _ hi => by
+      obtain ⟨bs, ok⟩ := hok_row i hi
+      exact bmpPixel_idx_lt_entries_of_ok d h y i hbc bs ok
+  have hpalP : ∀ i, 0 ≤ i → i < h.width →
+      h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length :=
+    fun i hi lt => by have := hidxP i hi lt; omega
   obtain ⟨sI, hInner, hMemI, hLocI, hPresI, hMemI_bd, hMemI_2, hRO'⟩ :=
     loop0_iter s4.mem d (bmpRowsBytes d h y ++ obl.drop (y * (h.width * 3)))
       bd ob hmem4bd hd hmem4' hd0 ho2 bd2 info hmem4_2 h48 h hbc hw hwv y houtP hlenP hy hok_row

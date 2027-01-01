@@ -24,7 +24,10 @@ Remaining work plan: [`../resume.md`](../resume.md).
 | `NANO/C/Proofs/Audit.lean`, `tools/top_theorems.txt`, `tools/gate.py` | axiom/no-sorry audit over the top theorems (`make lean-audit`) |
 | `NANO/C/Proofs/Bmp.lean`, `NiGeometry*.lean`, `NiBmpHeader*.lean`, `NiBmpDecode*.lean`, `NiBmpLoop*.lean`, `NiBmpLoad.lean` | BMP checks, geometry/header stages, per-pixel decoders, loop inductions, and the composed load; `NiBmpDecodeFail.lean` covers the pre-loop failures |
 | `NANO/C/Proofs/NiTga*.lean` | TGA header, write-pixel, packet-loop and composed-load refinements (complete) |
-| `NANO/C/Proofs/NiGifHeader.lean` | GIF header rejection-path refinements (descriptor/LZW refinement pending) |
+| `NANO/C/Proofs/NiGifHeader.lean` | GIF header rejection paths |
+| `NANO/C/Proofs/NiGifCollect*.lean` | GIF size and copy loops, spec correspondence and memory effects |
+| `NANO/C/Proofs/NiGifLoad.lean` | GIF header, collection, LZW decode and metadata composition |
+| `NANO/PngIdat.lean`, `NANO/C/Proofs/NiPngIdat.lean`, `NiPngIdatLoad.lean` | PNG span specification, both generated passes, table readback and load composition |
 | `NANO/C/Proofs/NiPngPassSize.lean`, `NiPngCrc.lean`, `NiPngUnfilter.lean` | PNG Adam7 pass-size, CRC-32 (inner 8-round + byte loops), and in-place row unfiltering (filters 0–4) |
 | `NANO/C/Proofs/NiJpegIdct*.lean` | JPEG integer-IDCT arithmetic, bounds, accumulator loops, helper refinements, both passes, and the composed block |
 | `NANO/C/Proofs/NiJpegBr*.lean`, `NiJpegHuffman*.lean` | JPEG bit reader, bit extraction, and Huffman decode |

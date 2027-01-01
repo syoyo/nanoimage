@@ -14,6 +14,14 @@ set_option maxHeartbeats 2000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 
+/-- The 40-byte `ni_gif_info` block written by `ni_gif_header`. -/
+def gifInfoBlock (h : GifInfo) : List UInt8 :=
+  encodeLE 8 h.outputSize ++ encodeLE 8 h.colorOffset ++
+    encodeLE 8 h.colorEntries ++ encodeLE 8 h.dataOffset ++
+    encodeLE 2 h.width ++ encodeLE 2 h.height ++
+    [h.minCodeSize.toUInt8, h.transparentIndex.toUInt8,
+      h.hasTransparent.toUInt8, h.interlaced.toUInt8]
+
 /-- Push a continuation into the rightmost slot of a sequence tree. -/
 def seqPush : Stmt → Stmt → Stmt
   | .seq a b, k => .seq a (seqPush b k)
@@ -551,7 +559,9 @@ theorem ni_gif_header_desc_stores_exs
     (hhasT : hasT = 0 ∨ hasT = 1) (hpacked : packed < 256)
     (hro : s.ro = false) :
     ∃ s' blk, ExS Gen.prog s gifDescStores (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock ⟨iw,ih,iw*ih*4,cOff,cEntries,
+        byteAt d after,after+1,tIdx,hasT,if packed &&& 64 ≠ 0 then 1 else 0⟩ := by
   -- pure value evaluations at `s`
   have hc17 : EvE Gen.prog s (.cast ⟨64, false⟩ (.var 17)) (.int ⟨64, false⟩ iw) :=
     EvE.cast (EvE.var hl17) (u16_u64_cast iw hiw)
@@ -828,8 +838,41 @@ theorem ni_gif_header_desc_stores_exs
       (ExS.seq hs5 (ExS.seq hs6 (ExS.seq hs7 (ExS.seq hs8 (ExS.seq hs9 hret)))))))))
   have hbd10 : s10.mem bd = some d := by
     simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, Mem.upd, hne, (Ne.symm hne), hmemBd]
-  refine ⟨s10, blk10, hchain, hm10, hlen10, hbd10, ?_⟩
-  simp [s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, hro]
+  refine ⟨s10, blk10, hchain, hm10, hlen10, hbd10, hro, ?_, ?_⟩
+  · funext j
+    by_cases eq : j = info
+    · subst j
+      rw [hm10, Mem.upd_same]
+    · simp only [s10,s9,s8,s7,s6,s5,s4,s3,s2,s1,Mem.upd_ne _ _ eq]
+  · have end9 : blk9.drop 40 = [] := List.drop_eq_nil_of_le (by omega)
+    have byte (v : Nat) (small : v < 256) : encodeLE 1 v = [v.toUInt8] := by
+      simp [encodeLE,Nat.mod_eq_of_lt small]
+    have top (pre rest : Block) (n : Nat) (eq : pre.length = n) :
+        (pre ++ rest).take n = pre := by subst n; rw [List.take_left]
+    unfold blk10
+    rw [end9,List.append_nil]
+    unfold blk9
+    rw [top _ _ 39 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen8]; decide)]
+    unfold blk8
+    rw [top _ _ 38 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen7]; decide)]
+    unfold blk7
+    rw [top _ _ 37 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen6]; decide)]
+    unfold blk6
+    rw [top _ _ 36 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen5]; decide)]
+    unfold blk5
+    rw [top _ _ 34 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen4]; decide)]
+    unfold blk4
+    rw [top _ _ 32 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen3]; decide)]
+    unfold blk3
+    rw [top _ _ 24 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen2]; decide)]
+    unfold blk2
+    rw [top _ _ 16 (by simp only [List.length_append,List.length_take,encodeLE_length,hlen1]; decide)]
+    unfold blk1
+    rw [List.take_zero,List.nil_append,top _ _ 8 (encodeLE_length ..)]
+    rw [byte v39 (by unfold v39; split <;> decide),byte hasT (by omega),
+      byte tIdx htIdx,byte _ (byteAt_lt d after)]
+    simp only [gifInfoBlock,List.append_assoc,List.cons_append,List.nil_append]
+    rfl
 
 theorem ni_gif_header_desc_tail_exs
     (bd info size off gctOff gctEntries iw ih packed lEntries
@@ -869,7 +912,9 @@ theorem ni_gif_header_desc_tail_exs
     (hro : s.ro = false) :
     ∃ s' blk, ExS Gen.prog s (.seq gifDescGates gifDescStores)
         (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock ⟨iw,ih,iw*ih*4,cOff,cEntries,
+        byteAt d after,after+1,tIdx,hasT,if packed &&& 64 ≠ 0 then 1 else 0⟩ := by
   obtain ⟨sG, hg, hl21G, hl22G, hl23G, hframe, hmemG, hroG, hcpsG⟩ :=
     ni_gif_header_desc_gates_exs bd info size off gctOff gctEntries iw ih packed lEntries
       d s hmemBd hmemInfo hd hinfoLen hl0 hl1 hl2 hl3 hl4 hl5 hl17 hl18 hl19 hl20
@@ -886,12 +931,12 @@ theorem ni_gif_header_desc_tail_exs
   have hframe19 := hframe 19 (.int ⟨8, false⟩ packed) (by decide) (by decide) (by decide) (by decide) hl19
   have hmemBdG : sG.mem bd = some d := by rw [hmemG]; exact hmemBd
   have hmemInfoG : sG.mem info = some infoBlk := by rw [hmemG]; exact hmemInfo
-  obtain ⟨s', blk, hst, hblk, hlen, hbd, hro'⟩ :=
+  obtain ⟨s', blk, hst, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
     ni_gif_header_desc_stores_exs bd info size iw ih off tIdx hasT packed cOff cEntries after
       d infoBlk sG hmemBdG hmemInfoG hinfoLen hne hframe0 hframe1 hframe2 hframe6 hframe7
       hframe17 hframe18 hframe19 hl21G hl22G hl23G hsize hafterLt hiw hih hprod hv0
       hafter1 hcOff64 hcEnt64 htIdx hhasT hpacked hroG
-  exact ⟨s', blk, ExS.seq hg hst, hblk, hlen, hbd, hro'⟩
+  exact ⟨s', blk, ExS.seq hg hst, hblk, hlen, hbd, hro', by rw [frameEq,hmemG],blockEq⟩
 
 
 theorem ni_gif_header_desc_prefix_exs
@@ -2014,7 +2059,9 @@ theorem ni_gif_header_desc_body_exs
     (hoffl64 : (off0 + 9) + lEntries * 3 < 18446744073709551616)
     (hro : s.ro = false) :
     ∃ s' blk, ExS Gen.prog s gifDescBody (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock ⟨iw,ih,iw*ih*4,cOff,cEntries,
+        byteAt d after,after+1,tIdx,hasT,if packed &&& 64 ≠ 0 then 1 else 0⟩ := by
   obtain ⟨s5, hpre, hl0_5, hl1_5, hl3_5, hl17_5, hl18_5, hl19_5, hl20_5,
       hframeP, hmem5, hro5, hcps⟩ :=
     ni_gif_header_desc_prefix_exs bd d hd size off0 s hmemBd hl0 hl1 hl3 hsize0 hsl hro
@@ -2042,12 +2089,12 @@ theorem ni_gif_header_desc_body_exs
   have hframe19 := hframeG 19 (.int ⟨8, false⟩ packed) (by decide) (by decide) (by decide) (by decide) (by rw [hpackv]; exact hl19_5)
   have hmemBdG : sG.mem bd = some d := by rw [hmemG]; exact hmemBd5
   have hmemInfoG : sG.mem info = some infoBlk := by rw [hmemG]; exact hmemInfo5
-  obtain ⟨s', blk, hstore, hblk, hlen, hbd, hro'⟩ :=
+  obtain ⟨s', blk, hstore, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
     ni_gif_header_desc_stores_exs bd info size iw ih (off0 + 9) tIdx hasT packed cOff cEntries after
       d infoBlk sG hmemBdG hmemInfoG hinfoLen hne hframe0 hframe1 hframe2 hframe6 hframe7
       hframe17 hframe18 hframe19 hl21G hl22G hl23G hsize hafterLt hiw hih hprod hv0
       hafter1 hcOff64 hcEnt64 htIdx hhasT hpacked hroG
-  refine ⟨s', blk, ?_, hblk, hlen, hbd, hro'⟩
+  refine ⟨s', blk, ?_, hblk, hlen, hbd, hro', by rw [frameEq,hmemG,hmem5],blockEq⟩
   have hgatePush : ExS Gen.prog s5 (seqPush gifDescGates gifDescStores)
       (.ret (some (.int ⟨32, true⟩ 0))) s' :=
     hcpsG gifDescStores (.ret (some (.int ⟨32, true⟩ 0))) s' hstore
@@ -2091,7 +2138,9 @@ theorem ni_gif_loop_desc_step_exs
     (hro : s.ro = false) :
     ∃ s' blk, ExS Gen.prog s gifLoopBodyStmt
         (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock ⟨iw,ih,iw*ih*4,cOff,cEntries,
+        byteAt d after,after+1,tIdx,hasT,if packed &&& 64 ≠ 0 then 1 else 0⟩ := by
   obtain ⟨s3, hhead, hl3_3, hl13_3, hmem3, hro3, hframe3⟩ :=
     ni_gif_loop_head_exs bd size off d s hmemBd hd hl0 hl1 hl3 hlt hsize hbyte hro
   have hl0_3 : s3.locals 0 = some (.ptr bd 0) :=
@@ -2110,13 +2159,13 @@ theorem ni_gif_loop_desc_step_exs
     hframe3 7 (.int ⟨32, true⟩ hasT) (by decide) (by decide) hl7
   have hmemBd3 : s3.mem bd = some d := by rw [hmem3]; exact hmemBd
   have hmemInfo3 : s3.mem info = some infoBlk := by rw [hmem3]; exact hmemInfo
-  obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro'⟩ :=
+  obtain ⟨s', blk, hbody, hblk, hlen, hbd, hro', frameEq,blockEq⟩ :=
     ni_gif_header_desc_body_exs bd info size (off + 1) gctOff gctEntries iw ih packed
       lEntries tIdx hasT cOff cEntries after d infoBlk s3 hmemBd3 hmemInfo3 hinfoLen hne hd
       hl0_3 hl1_3 hl2_3 hl3_3 hl4_3 hl5_3 hl6_3 hl7_3 hsize0 hsize
       hiwv hihv hpackv hiw0 hih0 hiw hih hprod hv0 hafter1 hcOff64 hcEnt64 htIdx hhasT
       hpacked hsize hafterLt hle hcOff hcEnt hafter hcent0 hlocal hoff64 hl3_64 hoffl64 hro3
-  exact ⟨s', blk, ni_gif_loop_body_desc_exs s s3 s' hhead hl13_3 hbody hro3, hblk, hlen, hbd, hro'⟩
+  exact ⟨s', blk, ni_gif_loop_body_desc_exs s s3 s' hhead hl13_3 hbody hro3, hblk, hlen, hbd, hro', by rw [frameEq,hmem3],blockEq⟩
 
 theorem ni_gif_ext_tail_gce_exs
     (bd info size off gctOff gctEntries : Nat) (d : List UInt8) (s : State)
@@ -2600,7 +2649,8 @@ theorem ni_gif_loop_desc_spec_exs
     (hspec : gifFindImage (n + 1) d size gctOff gctEntries tIdx hasT off = .ok g) :
     ∃ s' blk, ExS Gen.prog s gifLoopBodyStmt
         (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false := by
+      s'.mem info = some blk ∧ blk.length = 40 ∧ s'.mem bd = some d ∧ s'.ro = false ∧
+      s'.mem = s.mem.upd info blk ∧ blk = gifInfoBlock g := by
   simp [gifFindImage, hlt, h2c] at hspec
   by_cases h10 : off + 10 ≤ size
   · simp [h10] at hspec
@@ -2668,7 +2718,9 @@ theorem ni_gif_loop_desc_spec_exs
             have hoff64 : off + 1 + 9 < 18446744073709551616 := by omega
             have hl3_64 : lEntries * 3 < 18446744073709551616 := by omega
             have hoffl64 : (off + 1 + 9) + lEntries * 3 < 18446744073709551616 := by omega
-            exact ni_gif_loop_desc_step_exs bd info size off gctOff gctEntries
+            simp [hafter] at hspec
+            subst g
+            simpa only [ne_eq, ite_not] using ni_gif_loop_desc_step_exs bd info size off gctOff gctEntries
               (rd16le d (off + 5)) (rd16le d (off + 7)) (byteAt d (off + 9)) lEntries
               tIdx hasT (if lEntries = 0 then gctOff else off + 10)
               (if lEntries = 0 then gctEntries else lEntries)

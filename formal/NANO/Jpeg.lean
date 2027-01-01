@@ -353,20 +353,25 @@ def jpegGetBits (ent : List UInt8) (esize : Nat) (bits : Nat) (br : JBr) :
       let bitbuf := if bc = 0 then 0 else br.bitbuf % 2 ^ bc
       some (val, { br with bitcount := bc, bitbuf := bitbuf })
 
+/-- Explicit tail-recursive core of the canonical Huffman table build. -/
+def jpegBuildHuffGo (bits : List Nat) :
+    Nat → Nat → Int → Int → List Int → List Int → List Int →
+      List Int × List Int × List Int
+  | 0, _, _, _, mn, mx, ptr => (mn, mx, ptr)
+  | n + 1, i, code, k, mn, mx, ptr =>
+      let bb := (bits.getD (i - 1) 0 : Int)
+      if bb = 0 then
+        jpegBuildHuffGo bits n (i + 1) (code * 2) k (mn.set i 0) (mx.set i 0xFFFF)
+          (ptr.set i (-1))
+      else
+        jpegBuildHuffGo bits n (i + 1) ((code + bb) * 2) (k + bb)
+          (mn.set i code) (mx.set i (code + bb - 1)) (ptr.set i k)
+
 /-- Canonical Huffman min/max/ptr built from counts/values (mirrors the header build). -/
 def jpegBuildHuff (bits vals : List Nat) :
     List Int × List Int × List Int :=
-  let rec go : Nat → Nat → Int → Int → List Int → List Int → List Int →
-      List Int × List Int × List Int
-    | 0, _, _, _, mn, mx, ptr => (mn, mx, ptr)
-    | n + 1, i, code, k, mn, mx, ptr =>
-      let bb := (bits.getD (i - 1) 0 : Int)
-      if bb = 0 then
-        go n (i + 1) (code * 2) k (mn.set i 0) (mx.set i 0xFFFF) (ptr.set i (-1))
-      else
-        go n (i + 1) ((code + bb) * 2) (k + bb)
-          (mn.set i code) (mx.set i (code + bb - 1)) (ptr.set i k)
-  go 16 1 0 0 (List.replicate 17 0) (List.replicate 17 0) (List.replicate 17 0)
+  jpegBuildHuffGo bits 16 1 0 0 (List.replicate 17 0) (List.replicate 17 0)
+    (List.replicate 17 0)
 
 /-- Decode one Huffman symbol (mirrors `ni_jpeg_decode_huffman`). -/
 def jpegHuffDecode (ent : List UInt8) (esize : Nat) (st : JpegSt)
@@ -408,6 +413,38 @@ structure DJ where
   blocks : List Int
   dec : List UInt8
 
+/-- The AC coefficient scan of one block (`ni_jpeg_decode_into_loop1`).
+    Fuel `0` is the impossible exhausted-loop case and reports the invalid
+    coefficient error `16`; EOB returns `.ok`, ZRL advances `k` by 16, and a
+    normal run/size either fails with `15`/`16`/`17` or stores the dequantized
+    coefficient and recurses with `k + 1`. -/
+def jpegAcLoop (st : JpegSt) (ent : List UInt8) (esize : Nat)
+    (qtbl base acTbl : Nat) : Nat → Nat → DJ → Except Nat DJ
+  | 0, _, _ => throw 16
+  | n + 1, k, dj =>
+    if k ≥ 64 then .ok dj
+    else
+      match jpegHuffDecode ent esize st acTbl dj.br with
+      | none => throw 15
+      | some (sym, br) =>
+        let dj := { dj with br := br }
+        if sym = 0 then .ok dj
+        else if sym = 0xF0 then jpegAcLoop st ent esize qtbl base acTbl n (k + 16) dj
+        else
+          let run := sym / 16
+          let sz := sym % 16
+          let k := k + run
+          if k ≥ 64 ∨ sz = 0 ∨ sz > 10 then throw 16
+          else
+            match jpegGetBits ent esize sz dj.br with
+            | none => throw 17
+            | some (bval, br) =>
+              let ext := jpegExtend bval sz
+              let dj := { dj with br := br }
+              let qk := ((st.quant.getD qtbl []).getD k 0 : Int)
+              let dj := { dj with blocks := dj.blocks.set (base + jpegZigzagAt k) (jpegWrapI16 (ext * qk)) }
+              jpegAcLoop st ent esize qtbl base acTbl n (k + 1) dj
+
 /-- Decode one 8x8 block (DC + AC + dequant + IDCT). -/
 def jpegDecodeBlock (st : JpegSt) (ent : List UInt8) (esize : Nat)
     (dj : DJ) (c base qtbl dcTbl acTbl : Nat) : Except Nat DJ := do
@@ -431,38 +468,50 @@ def jpegDecodeBlock (st : JpegSt) (ent : List UInt8) (esize : Nat)
                   else { dj with pd2 := dj.pd2 + ext }
         pure dj
   let pdc := if c = 0 then dj.pd0 else if c = 1 then dj.pd1 else dj.pd2
+  if pdc < -32768 ∨ pdc > 32767 then throw 13
   let q0 := ((st.quant.getD qtbl []).getD 0 0 : Int)
   let dj := { dj with blocks := dj.blocks.set base (jpegWrapI16 (pdc * q0)) }
-  let rec acLoop : Nat → Nat → DJ → Except Nat DJ
-    | 0, _, _ => throw 16
-    | n + 1, k, dj =>
-      if k ≥ 64 then .ok dj
-      else
-        match jpegHuffDecode ent esize st acTbl dj.br with
-        | none => throw 15
-        | some (sym, br) =>
-          let dj := { dj with br := br }
-          if sym = 0 then .ok dj
-          else if sym = 0xF0 then acLoop n (k + 16) dj
-          else
-            let run := sym / 16
-            let sz := sym % 16
-            let k := k + run
-            if k ≥ 64 ∨ sz = 0 ∨ sz > 10 then throw 16
-            else
-              match jpegGetBits ent esize sz dj.br with
-              | none => throw 17
-              | some (bval, br) =>
-                let ext := jpegExtend bval sz
-                let dj := { dj with br := br }
-                let qk := ((st.quant.getD qtbl []).getD k 0 : Int)
-                let dj := { dj with blocks := dj.blocks.set (base + jpegZigzagAt k) (jpegWrapI16 (ext * qk)) }
-                acLoop n (k + 1) dj
-  let dj ← acLoop 128 1 dj
+  let dj ← jpegAcLoop st ent esize qtbl base acTbl 128 1 dj
   let inp := (List.range 64).map (fun i => dj.blocks.getD (base + i) 0)
   let out := jpegIdct inp
   let dec := (List.range 64).foldl (fun b i => b.set (base + i) (out.getD i 0)) dj.dec
   pure { dj with dec := dec }
+
+/-- Definitional equality witnessing that `jpegDecodeBlock` uses the extracted
+    top-level `jpegAcLoop` (so the refactor preserves the old behaviour). -/
+theorem jpegDecodeBlock_acLoop_eq (st : JpegSt) (ent : List UInt8) (esize : Nat)
+    (dj : DJ) (c base qtbl dcTbl acTbl : Nat) :
+    jpegDecodeBlock st ent esize dj c base qtbl dcTbl acTbl =
+      (do
+        let blk := (List.range 64).foldl (fun b k => b.set (base + k) 0) dj.blocks
+        let dj := { dj with blocks := blk }
+        let r ← match jpegHuffDecode ent esize st dcTbl dj.br with
+          | some r => pure r
+          | none => throw 12
+        let sym := r.1
+        let dj := { dj with br := r.2 }
+        if sym > 11 then throw 13
+        let dj ← if sym = 0 then pure dj
+          else
+            match jpegGetBits ent esize sym dj.br with
+            | none => throw 14
+            | some (bval, br) =>
+              let ext := jpegExtend bval sym
+              let dj := { dj with br := br }
+              let dj := if c = 0 then { dj with pd0 := dj.pd0 + ext }
+                        else if c = 1 then { dj with pd1 := dj.pd1 + ext }
+                        else { dj with pd2 := dj.pd2 + ext }
+              pure dj
+        let pdc := if c = 0 then dj.pd0 else if c = 1 then dj.pd1 else dj.pd2
+        if pdc < -32768 ∨ pdc > 32767 then throw 13
+        let q0 := ((st.quant.getD qtbl []).getD 0 0 : Int)
+        let dj := { dj with blocks := dj.blocks.set base (jpegWrapI16 (pdc * q0)) }
+        let dj ← jpegAcLoop st ent esize qtbl base acTbl 128 1 dj
+        let inp := (List.range 64).map (fun i => dj.blocks.getD (base + i) 0)
+        let out := jpegIdct inp
+        let dec := (List.range 64).foldl (fun b i => b.set (base + i) (out.getD i 0)) dj.dec
+        pure { dj with dec := dec }) := by
+  rfl
 
 /-- Process one MCU (decode its blocks, then upsample into `out`). -/
 def jpegMCU (st : JpegSt) (ent : List UInt8) (esize : Nat)

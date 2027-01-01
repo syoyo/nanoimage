@@ -30,8 +30,7 @@ theorem ni_bmp_loop0_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
     (ro : Bool) (hro : ro = false) :
     ∀ (n x : Nat) (s : State), x0 - x = n → x ≤ x0 →
       (hsrc : ∀ i, x ≤ i → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length) →
-      (hpal : ∀ i, x ≤ i → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length) →
-      (hidx : ∀ i, x ≤ i → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries) →
+      (hpalEnd : h.paletteOffset + h.paletteEntries * 4 ≤ d.length) →
       s.locals 0 = some (.ptr bd 0) →
       s.locals 2 = some (.ptr 3 0) →
       s.locals 3 = some (.ptr ob 0) →
@@ -49,7 +48,7 @@ theorem ni_bmp_loop0_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
   intro n
   induction n with
   | zero =>
-      intro x s hd0x hxle hsrc hpal hidx hl0 hl2 hl3 hl5 hl6 hl12 hl13 hl15 hl16 hros smem hmem2 smem2
+      intro x s hd0x hxle hsrc hpalEnd hl0 hl2 hl3 hl5 hl6 hl12 hl13 hl15 hl16 hros smem hmem2 smem2
       have hxeq : x = x0 := by omega
       subst x0
       have hge : h.paletteEntries ≤ byteAt d (h.pixelOffset +
@@ -82,7 +81,7 @@ theorem ni_bmp_loop0_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
             (.cast ⟨32, false⟩ (.var 6)) (.const (.int ⟨32, false⟩ 1))))) from rfl]
       exact ExS.loop_ret hBody
   | succ k ih =>
-      intro x s hd0x hxle hsrc hpal hidx hl0 hl2 hl3 hl5 hl6 hl12 hl13 hl15 hl16 hros smem hmem2 smem2
+      intro x s hd0x hxle hsrc hpalEnd hl0 hl2 hl3 hl5 hl6 hl12 hl13 hl15 hl16 hros smem hmem2 smem2
       have hxlt : x < x0 := by omega
       have hxw : x < h.width := by omega
       have hx1 : x + 1 ≤ h.width := by omega
@@ -99,17 +98,18 @@ theorem ni_bmp_loop0_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
       have hbound : y * h.width * 3 + x * 3 + 3 < 2 ^ 64 := by
         rw [hsum]
         exact Nat.lt_of_le_of_lt (Nat.le_trans hout' hout) hlen
+      obtain ⟨bs, ok⟩ := hpreRow x (by omega)
+      have idx := bmpPixel_idx_lt_entries_of_ok d h y x hbc bs ok
       obtain ⟨s2, s3, hBody, hSet6, hl0_3, hl2_3, hl3_3, h5_3, hl6_3, hl12_3,
         hl13_3, hl15_3, hl16_3, hMem3, hMem3bd, hMem3_2, hro3⟩ :=
         ni_bmp_loop0_step_ok_exs m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48
           h hbc hw hwv y x hy hxw hout hlen
-          (fun i hi => hpreRow i (by omega)) hok_rows ro hro s hsrc hpal hidx
+          (fun i hi => hpreRow i (by omega)) hok_rows ro hro s hsrc (by omega) idx
           hl0 hl2 hl3 hl5 hl6 hl12 hl13 hl15 hl16 hros smem hmem2 smem2
       obtain ⟨s', hrec⟩ :=
         ih (x + 1) s3 (by omega) (by omega)
           (fun i hi hlt => hsrc i (by omega) hlt)
-          (fun i hi hlt => hpal i (by omega) hlt)
-          (fun i hi hlt => hidx i (by omega) hlt)
+          hpalEnd
           hl0_3 hl2_3 hl3_3 h5_3 hl6_3 hl12_3 hl13_3 hl15_3 hl16_3 hro3
           hMem3 hMem3bd hMem3_2
       refine ⟨s', ?_⟩
