@@ -41,23 +41,17 @@ theorem walk_body_success_exs_from_loop (m : Mem) (bd ip size : Nat) (d : List U
   exact ExS.seq (ExS.set (EvE.cast (EvE.const _) (u32_u64_cast 2 (by omega))))
     (ExS.seq_ret (by simpa [s1] using hloop))
 
-theorem ni_jpeg_header_trace_exs_info (m : Mem) (bd ip size : Nat) (d : List UInt8)
-    (ro : Bool) (hro : ro = false) (hm : m bd = some d) (hsl : size ≤ d.length)
-    (hlen : d.length < 18446744073709551616)
-    (hsize2 : size + 2 < 18446744073709551616)
-    (hdr : JpegHdr) (hspec : jpegHeader size d = .ok hdr)
+/-- After a valid signature the header forwards any walk result unchanged. -/
+theorem header_from_walk (m : Mem) (bd ip size : Nat) (d : List UInt8)
+    (hm : m bd = some d) (hsl : size ≤ d.length)
     (hsize4 : 4 ≤ size) (hd0 : byteAt d 0 = 255) (hd1 : byteAt d 1 = 216)
-    (stF : JpegSt) (fuel : Nat)
-    (H : WalkTraceLoopI bd ip size d ro m fuel 2 ({} : JpegSt) stF) :
-    ∃ s' blkF, ExS Gen.prog
+    (code : Nat) (sL : State)
+    (hwalk : ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩
-      Gen.ni_jpeg_header.body (.ret (some (.int i32 0))) s' ∧
-      s'.mem = m.upd ip blkF ∧ InfoMatches blkF stF ∧
-      jpegHeader size d = .ok hdr := by
-  classical
-  obtain ⟨sL, blkF, hwalk, hmem, hroL, hspecLoop, hinfoF⟩ :=
-    walk_body_success_exs_from_loop m bd ip size d ro hro hm hsl hlen hsize2
-      ({} : JpegSt) stF fuel H
+      Gen.ni_jpeg_header_walk.body (.ret (some (.int i32 code))) sL) :
+    ∃ t, ExS Gen.prog
+      ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩
+      Gen.ni_jpeg_header.body (.ret (some (.int i32 code))) t ∧ t.mem = sL.mem := by
   let s0 : State := ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩
   have hl0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have hl1 : s0.locals 1 = some (.int u64 size) := rfl
@@ -126,16 +120,36 @@ theorem ni_jpeg_header_trace_exs_info (m : Mem) (bd ip size : Nat) (d : List UIn
     EvE.lor_false (EvE.lor_false hszF (truthy_boolVal false) hne0 (truthy_boolVal false))
       (truthy_boolVal false) hne1 (truthy_boolVal false)
   have hcall : ExS Gen.prog s0 (.call (some 3) 53 [(.var 0), (.var 1), (.var 2)]) .normal
-      ⟨s0.locals.upd 3 (.int i32 0), sL.mem, false⟩ := by
-    exact ExS.call_dst (s' := sL) (v := .int i32 0)
+      ⟨s0.locals.upd 3 (.int i32 code), sL.mem, false⟩ := by
+    exact ExS.call_dst (s' := sL) (v := .int i32 code)
       (EvArgs.cons (EvE.var hl0) (EvArgs.cons (EvE.var hl1) (EvArgs.cons (EvE.var hl2) EvArgs.nil)))
       (show Gen.prog 53 = some Gen.ni_jpeg_header_walk from rfl)
       (show Gen.ni_jpeg_header_walk.params.length = 3 from rfl)
       (by simpa [s0, Gen.ni_jpeg_header_walk] using hwalk)
-  refine ⟨⟨s0.locals.upd 3 (.int i32 0), sL.mem, false⟩, blkF, ?_, hmem, hinfoF, hspec⟩
+  refine ⟨⟨s0.locals.upd 3 (.int i32 code), sL.mem, false⟩, ?_, rfl⟩
   · dsimp [Gen.ni_jpeg_header]
     exact ExS.seq hnoNull (ExS.seq
       (ExS.ite hgate (truthy_boolVal false) ExS.skip)
       (ExS.seq hcall (ExS.ret (EvE.var rfl))))
+
+theorem ni_jpeg_header_trace_exs_info (m : Mem) (bd ip size : Nat) (d : List UInt8)
+    (ro : Bool) (hro : ro = false) (hm : m bd = some d) (hsl : size ≤ d.length)
+    (hlen : d.length < 18446744073709551616)
+    (hsize2 : size + 2 < 18446744073709551616)
+    (hdr : JpegHdr) (hspec : jpegHeader size d = .ok hdr)
+    (hsize4 : 4 ≤ size) (hd0 : byteAt d 0 = 255) (hd1 : byteAt d 1 = 216)
+    (stF : JpegSt) (fuel : Nat)
+    (H : WalkTraceLoopI bd ip size d ro m fuel 2 ({} : JpegSt) stF) :
+    ∃ s' blkF, ExS Gen.prog
+      ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩
+      Gen.ni_jpeg_header.body (.ret (some (.int i32 0))) s' ∧
+      s'.mem = m.upd ip blkF ∧ InfoMatches blkF stF ∧
+      jpegHeader size d = .ok hdr := by
+  classical
+  obtain ⟨sL, blkF, hwalk, hmem, hroL, hspecLoop, hinfoF⟩ :=
+    walk_body_success_exs_from_loop m bd ip size d ro hro hm hsl hlen hsize2
+      ({} : JpegSt) stF fuel H
+  obtain ⟨t,run,eq⟩ := header_from_walk m bd ip size d hm hsl hsize4 hd0 hd1 0 sL hwalk
+  exact ⟨t,blkF,run,eq.trans hmem,hinfoF,hspec⟩
 
 end NANO.C.Proofs.Trace

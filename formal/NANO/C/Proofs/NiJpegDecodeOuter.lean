@@ -48,6 +48,13 @@ set_option maxHeartbeats 4000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 
+/-- LP64 reader padding after the one-byte symbol at offset 40. -/
+def jpegReaderPadding : Block := List.replicate 7 0
+
+theorem jpeg_reader_size (bd off size bp bb bc saw val sym : Nat) :
+    (jbrBlockVO bd off size bp bb bc saw val sym jpegReaderPadding).length = 48 := by
+  rw [jbrBlockVO_length]; rfl
+
 /-! ## Spec list and `go` of `jpegDecodeInto` -/
 
 def jpegStMcuX (st : JpegSt) : Nat :=
@@ -92,7 +99,7 @@ def jpegInitOut (st : JpegSt) : List UInt8 :=
   List.replicate (st.width * st.channels * st.height) 0
 
 /-- Recursive spec-level no-i32-overflow condition for `bs` blocks:
-    every successfully executed block starts with `DcSignedRanges`. -/
+    every attempted block, including a failing one, starts with `DcSignedRanges`. -/
 def JpegBsDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat)
     (c qtbl bc dcTbl acTbl : Nat) : Nat → Nat → DJ → Prop
   | 0, _, _ => True
@@ -100,7 +107,7 @@ def JpegBsDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat)
       if bi ≥ bc then True
       else
         match jpegDecodeBlock st ent esize dj c ((c * 4 + bi) * 64) qtbl dcTbl acTbl with
-        | .error _ => True
+        | .error _ => DcSignedRanges dj c
         | .ok dj' =>
             DcSignedRanges dj c ∧
               JpegBsDcSafe st ent esize c qtbl bc dcTbl acTbl m (bi + 1) dj'
@@ -120,7 +127,7 @@ def JpegCsDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat) :
         let dcTbl := st.scanDc.getD c 0
         let acTbl := 4 + st.scanAc.getD c 0
         match NANO.jpegMCU.cs.bs st ent esize c qtbl bc dcTbl acTbl (bc + 1) 0 dj with
-        | .error _ => True
+        | .error _ => JpegBsDcSafe st ent esize c qtbl bc dcTbl acTbl (bc + 1) 0 dj
         | .ok dj' =>
             JpegBsDcSafe st ent esize c qtbl bc dcTbl acTbl (bc + 1) 0 dj ∧
               JpegCsDcSafe st ent esize n (c + 1) dj'
@@ -128,17 +135,17 @@ def JpegCsDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat) :
 /-- Safety of the block phase of one MCU. -/
 def JpegMcuDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat) (dj : DJ) : Prop :=
   match jpegMcuBlocks st ent esize dj with
-  | .error _ => True
+  | .error _ => JpegCsDcSafe st ent esize (st.nscan + 1) 0 dj
   | .ok _ => JpegCsDcSafe st ent esize (st.nscan + 1) 0 dj
 
-/-- Safety along the successful `jpegDecodeGo` trajectory. -/
+/-- Safety through the first error on the `jpegDecodeGo` trajectory. -/
 def JpegGoDcSafe (st : JpegSt) (ent : List UInt8) (esize : Nat) :
     Nat → List (Nat × Nat) → DJ → List UInt8 → Prop
   | 0, _, _, _ => True
   | n + 1, [], _, _ => True
   | n + 1, (rw, cl) :: rest, dj, out =>
       match jpegMCU st ent esize dj out rw cl with
-      | .error _ => True
+      | .error _ => JpegMcuDcSafe st ent esize dj
       | .ok p =>
           JpegMcuDcSafe st ent esize dj ∧
             JpegGoDcSafe st ent esize n rest p.1 p.2
@@ -433,7 +440,7 @@ structure JpegBrMatch (ctx : JpegCtx) (s : State) (br : JBr) : Type where
   hval : val < 4294967296
   hsym : sym < 256
   hsaw : saw < 4294967296
-  htail : tail = ctx.data
+  htail : tail = jpegReaderPadding
 
 /-- The full machine-to-spec correspondence carried through the MCU loops. -/
 structure JpegStateCorr (ctx : JpegCtx) (s : State) (dj : DJ)
@@ -496,7 +503,7 @@ def JpegStateCorr.upd20 (ctx : JpegCtx) (s : State) (dj : DJ)
 
 /-! ## Loop 7 / loop 8 wrapper invariants -/
 
-structure JpegLoop7Inv (ctx : JpegCtx) (row col : Nat) (outBlk : List UInt8)
+structure JpegLoop7Inv (ctx : JpegCtx) (row col : Nat) (result : Except Nat (List UInt8))
     (dj : DJ) (outS outM : List UInt8) (rest : List (Nat × Nat))
     (s : State) : Type where
   corr : JpegStateCorr ctx s dj outS outM
@@ -507,11 +514,11 @@ structure JpegLoop7Inv (ctx : JpegCtx) (row col : Nat) (outBlk : List UInt8)
   hrest : rest = jpegMcuRest ctx.st row col
   hprefix : JpegOutPrefix ctx row col outM outS
   hgo : jpegDecodeGo ctx.st (ctx.data.drop ctx.st.scanOffset)
-    (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS = .ok outBlk
+    (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS = result
   hgoDc : JpegGoDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS
 
-structure JpegLoop8Inv (ctx : JpegCtx) (kk : Nat) (outBlk : List UInt8)
+structure JpegLoop8Inv (ctx : JpegCtx) (kk : Nat) (result : Except Nat (List UInt8))
     (dj : DJ) (outS outM : List UInt8) (rest : List (Nat × Nat))
     (s : State) : Type where
   corr : JpegStateCorr ctx s dj outS outM
@@ -520,7 +527,7 @@ structure JpegLoop8Inv (ctx : JpegCtx) (kk : Nat) (outBlk : List UInt8)
   hrest : rest = jpegMcuRest ctx.st kk 0
   hprefix : JpegOutPrefix ctx kk 0 outM outS
   hgo : jpegDecodeGo ctx.st (ctx.data.drop ctx.st.scanOffset)
-    (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS = .ok outBlk
+    (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS = result
   hgoDc : JpegGoDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) (rest.length + 1) rest dj outS
 
@@ -552,10 +559,13 @@ def JpegMcuStep (ctx : JpegCtx) (row col : Nat) (sA : State) (dj : DJ)
 def JpegMcuRun (ctx : JpegCtx) : Prop :=
   ∀ (row col : Nat) (sA : State) (dj : DJ) (outS outM : List UInt8),
     JpegMcuReady ctx row col sA dj outS outM →
-    (∃ (djS : DJ) (outSS : List UInt8),
-      jpegMCU ctx.st (ctx.data.drop ctx.st.scanOffset)
-        (ctx.size - ctx.st.scanOffset) dj outS row col = .ok (djS, outSS)) →
-    JpegMcuStep ctx row col sA dj outS outM
+    match jpegMCU ctx.st (ctx.data.drop ctx.st.scanOffset)
+        (ctx.size - ctx.st.scanOffset) dj outS row col with
+    | .ok _ => JpegMcuStep ctx row col sA dj outS outM
+    | .error e => ∃ t, ExS Gen.prog sA loop7Then (.ret (some (.int i32 e))) t
+
+def JpegEarlyReturn (s : State) (stmt : Stmt) (result : Except Nat (List UInt8)) : Prop :=
+  ∃ e t, result = .error e ∧ ExS Gen.prog s stmt (.ret (some (.int i32 e))) t
 
 /-! ## Loop 7 wrapper -/
 
@@ -619,24 +629,26 @@ private theorem jpegLoop7_cond_true (ctx : JpegCtx) (s : State) (col : Nat)
 
 /-- Exact loop-7 run with the spec state carried through. -/
 theorem jpegColumn_loop_spec (ctx : JpegCtx) (row bx0 : Nat)
-    (outBlk : List UInt8) (dj : DJ) (outS outM : List UInt8)
+    (result : Except Nat (List UInt8)) (dj : DJ) (outS outM : List UInt8)
     (rest : List (Nat × Nat)) (s0 : State)
-    (inv0 : JpegLoop7Inv ctx row bx0 outBlk dj outS outM rest s0)
+    (inv0 : JpegLoop7Inv ctx row bx0 result dj outS outM rest s0)
     (hMcuRun : JpegMcuRun ctx) :
+    JpegEarlyReturn s0 Gen.ni_jpeg_decode_into_loop7 result ∨
     ∃ (djF : DJ) (outSF outMF : List UInt8) (restF : List (Nat × Nat))
       (sF : State),
       ExS Gen.prog s0 Gen.ni_jpeg_decode_into_loop7 .normal sF ∧
-      Nonempty (JpegLoop7Inv ctx row (jpegMcuX ctx) outBlk djF outSF outMF restF sF) := by
+      Nonempty (JpegLoop7Inv ctx row (jpegMcuX ctx) result djF outSF outMF restF sF) := by
   let mcuX := jpegMcuX ctx
   let Motive : Nat → Prop := fun d =>
     ∀ (dj : DJ) (outS outM : List UInt8) (rest : List (Nat × Nat))
       (col : Nat) (s : State),
       col + d = mcuX →
-      JpegLoop7Inv ctx row col outBlk dj outS outM rest s →
+      JpegLoop7Inv ctx row col result dj outS outM rest s →
+      JpegEarlyReturn s Gen.ni_jpeg_decode_into_loop7 result ∨
       ∃ (djF : DJ) (outSF outMF : List UInt8) (restF : List (Nat × Nat))
         (sF : State),
         ExS Gen.prog s Gen.ni_jpeg_decode_into_loop7 .normal sF ∧
-        Nonempty (JpegLoop7Inv ctx row mcuX outBlk djF outSF outMF restF sF)
+        Nonempty (JpegLoop7Inv ctx row mcuX result djF outSF outMF restF sF)
   have hmain : ∀ d, Motive d := by
     intro d
     induction d using Nat.strong_induction_on with
@@ -653,11 +665,11 @@ theorem jpegColumn_loop_spec (ctx : JpegCtx) (row bx0 : Nat)
         have hloop : ExS Gen.prog s Gen.ni_jpeg_decode_into_loop7 .normal s := by
           rw [loop7_body_eq]
           exact ExS.loop_brk hbody
-        have invEq : JpegLoop7Inv ctx row mcuX outBlk dj outS outM rest s := by
+        have invEq : JpegLoop7Inv ctx row mcuX result dj outS outM rest s := by
           have hcolEq := hcoleq
           subst hcolEq
           exact inv
-        exact ⟨dj, outS, outM, rest, s, hloop, ⟨invEq⟩⟩
+        exact Or.inr ⟨dj, outS, outM, rest, s, hloop, ⟨invEq⟩⟩
       · have hcol : col < mcuX := by omega
         have hcond := jpegLoop7_cond_true ctx s col inv.hl19 inv.corr.g hcol
         -- rest decomposition and spec success from `inv.hgo`
@@ -668,49 +680,36 @@ theorem jpegColumn_loop_spec (ctx : JpegCtx) (row bx0 : Nat)
           rw [inv.hrest, hrestStep]
         let rest' := jpegMcuRest ctx.st row (col + 1)
         have hrestEq : rest = (row, col) :: rest' := hrestCons
-        have hspecMCU : ∃ (djS : DJ) (outSS : List UInt8),
-            jpegMCU ctx.st (ctx.data.drop ctx.st.scanOffset)
-              (ctx.size - ctx.st.scanOffset) dj outS row col = .ok (djS, outSS) := by
-          have hgo0 := inv.hgo
-          rw [hrestEq] at hgo0
-          simp only [List.length_cons] at hgo0
-          rw [jpegDecodeGo_cons] at hgo0
-          cases hmm : jpegMCU ctx.st (ctx.data.drop ctx.st.scanOffset)
-              (ctx.size - ctx.st.scanOffset) dj outS row col with
-          | error e => rw [hmm] at hgo0; simp at hgo0
-          | ok p => exact ⟨p.1, p.2, by simpa using hmm⟩
-        obtain ⟨djS, outSS, hMCUok⟩ := hspecMCU
-        have hgoDcStep : JpegMcuDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
-              (ctx.size - ctx.st.scanOffset) dj ∧
-            JpegGoDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
-              (ctx.size - ctx.st.scanOffset) (rest'.length + 1) rest' djS outSS := by
-          have hg := inv.hgoDc
-          rw [hrestEq] at hg
-          simp only [List.length_cons] at hg
-          simp only [JpegGoDcSafe, hMCUok] at hg
-          exact hg
+        have hg := inv.hgoDc
+        rw [hrestEq, List.length_cons, JpegGoDcSafe] at hg
         have hcsSafe : JpegCsDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
             (ctx.size - ctx.st.scanOffset) (ctx.st.nscan + 1) 0 dj := by
-          cases hb : jpegMcuBlocks ctx.st (ctx.data.drop ctx.st.scanOffset)
-              (ctx.size - ctx.st.scanOffset) dj with
-          | error e =>
-              rw [jpegMCU_eq_spec, hb] at hMCUok
-              cases hMCUok
-          | ok djB =>
-              have hm := hgoDcStep.1
-              simpa [JpegMcuDcSafe, hb] using hm
-        have hready : JpegMcuReady ctx row col s dj outS outM :=
-          ⟨Nonempty.intro inv.corr, inv.hl19, inv.hl20, inv.hrowlt, hcol, inv.hprefix, hcsSafe⟩
-        obtain ⟨sB, dj1, outS1, outM1, hThen, hSpec, hCorrC, hl19B, hl20B, hpref1⟩ :=
-          hMcuRun row col s dj outS outM hready ⟨djS, outSS, hMCUok⟩
-        rcases hCorrC with ⟨hCorrB⟩
-        have hpair : (djS, outSS) = (dj1, outS1) := by
-          apply Except.ok.inj
-          rw [← hMCUok, hSpec]
-        rw [show djS = dj1 from congrArg Prod.fst hpair,
-            show outSS = outS1 from congrArg Prod.snd hpair] at hgoDcStep
+          have safe : JpegMcuDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
+              (ctx.size - ctx.st.scanOffset) dj := by
+            split at hg
+            · exact hg
+            · exact hg.1
+          unfold JpegMcuDcSafe at safe
+          split at safe <;> exact safe
+        have run := hMcuRun row col s dj outS outM
+          ⟨⟨inv.corr⟩, inv.hl19, inv.hl20, inv.hrowlt, hcol, inv.hprefix, hcsSafe⟩
+        have step : JpegMcuStep ctx row col s dj outS outM ∨
+            JpegEarlyReturn s Gen.ni_jpeg_decode_into_loop7 result := by
+          split at run
+          · exact Or.inl run
+          · rename_i e he
+            obtain ⟨t, ret⟩ := run
+            have hgo := inv.hgo
+            rw [hrestEq, List.length_cons, jpegDecodeGo_cons, he] at hgo
+            refine Or.inr ⟨e,t,hgo.symm,?_⟩
+            rw [loop7_body_eq, loop7Body_shape]
+            exact ExS.loop_ret (ExS.ite hcond (truthy_boolVal true) ret)
+        rcases step with ⟨sB, dj1, outS1, outM1, hThen, hSpec, ⟨hCorrB⟩, hl19B, hl20B, hpref1⟩ | ret
+        case inr => exact Or.inl ret
+        rw [hSpec] at hg
+        obtain ⟨_, hsafeNext⟩ := hg
         have hgoNext : jpegDecodeGo ctx.st (ctx.data.drop ctx.st.scanOffset)
-            (ctx.size - ctx.st.scanOffset) (rest'.length + 1) rest' dj1 outS1 = .ok outBlk := by
+            (ctx.size - ctx.st.scanOffset) (rest'.length + 1) rest' dj1 outS1 = result := by
           have hgo := inv.hgo
           rw [hrestEq] at hgo
           simp only [List.length_cons] at hgo
@@ -731,7 +730,7 @@ theorem jpegColumn_loop_spec (ctx : JpegCtx) (row bx0 : Nat)
         have hl20Next : sNext.locals 20 = some (.int ⟨64, false⟩ row) := by
           simpa [sNext, Locals.upd] using hl20B
         have hprefix : JpegOutPrefix ctx row (col + 1) outM1 outS1 := hpref1
-        have hInvNext : JpegLoop7Inv ctx row (col + 1) outBlk dj1 outS1 outM1 rest' sNext :=
+        have hInvNext : JpegLoop7Inv ctx row (col + 1) result dj1 outS1 outM1 rest' sNext :=
           { corr := hCorrNext
             hl19 := hl19Next
             hl20 := hl20Next
@@ -740,17 +739,20 @@ theorem jpegColumn_loop_spec (ctx : JpegCtx) (row bx0 : Nat)
             hrest := rfl
             hprefix := hprefix
             hgo := hgoNext
-            hgoDc := hgoDcStep.2 }
+            hgoDc := hsafeNext }
         have hBody : ExS Gen.prog s loop7Body .normal sB := by
           rw [loop7Body_shape]
           exact ExS.ite hcond (truthy_boolVal true) hThen
         have hdnext : col + 1 + (d - 1) = mcuX := by omega
-        obtain ⟨djF, outSF, outMF, restF, sF, hRec, hInvNF⟩ :=
-          ih (d - 1) (by omega) dj1 outS1 outM1 rest' (col + 1) sNext hdnext hInvNext
+        rcases ih (d - 1) (by omega) dj1 outS1 outM1 rest' (col + 1) sNext hdnext hInvNext with
+          ⟨e, t, eq, ret⟩ | ⟨djF, outSF, outMF, restF, sF, hRec, hInvNF⟩
+        · refine Or.inl ⟨e,t,eq,?_⟩
+          rw [loop7_body_eq] at ret ⊢
+          exact ExS.loop_next hBody (Or.inl rfl) hInc ret
         have hLoop : ExS Gen.prog s Gen.ni_jpeg_decode_into_loop7 .normal sF := by
           rw [loop7_body_eq]
           exact ExS.loop_next hBody (Or.inl rfl) hInc (by simpa [loop7_body_eq] using hRec)
-        exact ⟨djF, outSF, outMF, restF, sF, hLoop, hInvNF⟩
+        exact Or.inr ⟨djF, outSF, outMF, restF, sF, hLoop, hInvNF⟩
   have hle : bx0 ≤ mcuX := inv0.hcolle
   exact hmain (mcuX - bx0) dj outS outM rest bx0 s0 (by omega) inv0
 
@@ -781,23 +783,24 @@ private theorem jpegLoop8_cond_true (ctx : JpegCtx) (s : State) (kk : Nat)
   simp [h']
 
 /-- Exact loop-8 run with the spec state carried through. -/
+def JpegDecodePost (ctx : JpegCtx) (s : State) (result : Except Nat (List UInt8)) : Prop :=
+  ∃ t, ExS Gen.prog s Gen.ni_jpeg_decode_into_loop8
+    (match result with | .error e => .ret (some (.int i32 e)) | .ok _ => .normal) t ∧
+    ∀ out, result = .ok out → t.mem ctx.p.outPtr = some out ∧ t.ro = false
+
 theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
-    (outBlk : List UInt8) (dj : DJ) (outS outM : List UInt8)
+    (result : Except Nat (List UInt8)) (dj : DJ) (outS outM : List UInt8)
     (rest : List (Nat × Nat)) (s0 : State)
-    (inv0 : JpegLoop8Inv ctx kk0 outBlk dj outS outM rest s0)
+    (inv0 : JpegLoop8Inv ctx kk0 result dj outS outM rest s0)
     (hMcuRun : JpegMcuRun ctx) :
-    ∃ (sF : State),
-      ExS Gen.prog s0 Gen.ni_jpeg_decode_into_loop8 .normal sF ∧
-      sF.mem ctx.p.outPtr = some outBlk ∧ sF.ro = false := by
+    JpegDecodePost ctx s0 result := by
   let mcuY := jpegMcuY ctx
   let Motive : Nat → Prop := fun d =>
     ∀ (dj : DJ) (outS outM : List UInt8) (rest : List (Nat × Nat))
       (kk : Nat) (s : State),
       kk + d = mcuY →
-      JpegLoop8Inv ctx kk outBlk dj outS outM rest s →
-      ∃ (sF : State),
-        ExS Gen.prog s Gen.ni_jpeg_decode_into_loop8 .normal sF ∧
-        sF.mem ctx.p.outPtr = some outBlk ∧ sF.ro = false
+      JpegLoop8Inv ctx kk result dj outS outM rest s →
+      JpegDecodePost ctx s result
   have hmain : ∀ d, Motive d := by
     intro d
     induction d using Nat.strong_induction_on with
@@ -821,15 +824,15 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
           exact jpegMcuRest_empty ctx.st (jpegMcuY ctx) 0 (by simp [jpegMcuY])
         have hgoNil := inv.hgo
         rw [hrestNil] at hgoNil
-        have houtS : outS = outBlk := by
-          simpa using hgoNil
+        have houtS : Except.ok outS = result := hgoNil
         have hprefix := inv.hprefix
         have hkkY : kk = jpegMcuY ctx := hkkeq
         rw [hkkY] at hprefix
         have houtEq : outM = outS :=
           JpegOutPrefix.eq_of_full ctx outM outS inv.corr.houtMlen inv.corr.houtSlen hprefix
-        refine ⟨s, hloop, ?_, inv.corr.g.hro⟩
-        rw [inv.corr.houtM, houtEq, houtS]
+        refine ⟨s, by rw [← houtS]; exact hloop, ?_⟩
+        intro out eq
+        exact ⟨by rw [inv.corr.houtM, houtEq, Except.ok.inj (houtS.trans eq)], inv.corr.g.hro⟩
       · have hklt : kk < mcuY := by omega
         have hcond := jpegLoop8_cond_true ctx s kk inv.hl20 inv.corr.g (by simpa [mcuY] using hklt)
         -- set local 19 = 0
@@ -845,7 +848,7 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
         have hl19A : sA.locals 19 = some (.int ⟨64, false⟩ 0) := by simp [sA]
         have hl20A : sA.locals 20 = some (.int ⟨64, false⟩ kk) := by
           simpa [sA, Locals.upd] using inv.hl20
-        have hInv7 : JpegLoop7Inv ctx kk 0 outBlk dj outS outM rest sA :=
+        have hInv7 : JpegLoop7Inv ctx kk 0 result dj outS outM rest sA :=
           { corr := hCorrA
             hl19 := hl19A
             hl20 := hl20A
@@ -855,8 +858,11 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
             hprefix := by simpa [jpegMcuRest] using inv.hprefix
             hgo := inv.hgo
             hgoDc := inv.hgoDc }
-        obtain ⟨dj1, outS1, outM1, rest1, sF7, hLoop7, hInv7NF⟩ :=
-          jpegColumn_loop_spec ctx kk 0 outBlk dj outS outM rest sA hInv7 hMcuRun
+        rcases jpegColumn_loop_spec ctx kk 0 result dj outS outM rest sA hInv7 hMcuRun with
+          ⟨e,t,eq,ret⟩ | ⟨dj1, outS1, outM1, rest1, sF7, hLoop7, hInv7NF⟩
+        · refine ⟨t, ?_, fun _ h => by cases eq.symm.trans h⟩
+          rw [eq, loop8_body_eq, loop8Body_shape]
+          exact ExS.loop_ret (ExS.ite hcond (truthy_boolVal true) (ExS.seq hSet19 ret))
         rcases hInv7NF with ⟨hInv7F⟩
         have hThen : ExS Gen.prog s loop8Then .normal sF7 := by
           simpa [loop8Then] using ExS.seq hSet19 hLoop7
@@ -878,7 +884,7 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
           JpegStateCorr.upd20 ctx sF7 dj1 outS1 outM1 hInv7F.corr
             (.int ⟨64, false⟩ (kk + 1))
         have hl20Next : sNext.locals 20 = some (.int ⟨64, false⟩ (kk + 1)) := by simp [sNext]
-        have hInvNext : JpegLoop8Inv ctx (kk + 1) outBlk dj1 outS1 outM1 rest1 sNext :=
+        have hInvNext : JpegLoop8Inv ctx (kk + 1) result dj1 outS1 outM1 rest1 sNext :=
           { corr := hCorrNext
             hl20 := hl20Next
             hkkle := by omega
@@ -890,12 +896,11 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
           rw [loop8Body_shape]
           exact ExS.ite hcond (truthy_boolVal true) hThen
         have hkdnext : kk + 1 + (d - 1) = mcuY := by omega
-        obtain ⟨sF, hRec, hmemF, hroF⟩ :=
+        obtain ⟨sF, hRec, post⟩ :=
           ih (d - 1) (by omega) dj1 outS1 outM1 rest1 (kk + 1) sNext hkdnext hInvNext
-        have hLoop : ExS Gen.prog s Gen.ni_jpeg_decode_into_loop8 .normal sF := by
-          rw [loop8_body_eq]
-          exact ExS.loop_next hBody (Or.inl rfl) hInc (by simpa [loop8_body_eq] using hRec)
-        exact ⟨sF, hLoop, hmemF, hroF⟩
+        refine ⟨sF, ?_, post⟩
+        rw [loop8_body_eq] at hRec ⊢
+        exact ExS.loop_next hBody (Or.inl rfl) hInc hRec
   have hkk0le : kk0 ≤ mcuY := inv0.hkkle
   exact hmain (mcuY - kk0) dj outS outM rest kk0 s0 (by omega) inv0
 
@@ -904,8 +909,10 @@ theorem jpegDecodeLoop_spec_inv (ctx : JpegCtx) (kk0 : Nat)
 /-- Given the per-MCU callback and a successful spec decode, loop 8 runs to
     normal completion and leaves the successful spec output in `outPtr`. -/
 theorem jpegDecodeLoop_spec (ctx : JpegCtx) (outCap : Nat)
-    (outBlk : List UInt8) (s0 : State)
-    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = .ok outBlk)
+    (result : Except Nat (List UInt8)) (s0 : State)
+    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = result)
+    (hcap : ctx.st.width * ctx.st.channels * ctx.st.height ≤ outCap)
+    (hrestart : ¬ (ctx.st.haveRestart = true ∧ ctx.st.restart ≠ 0))
     (hg : JpegGlobal ctx s0)
     (hl20 : s0.locals 20 = some (.int ⟨64, false⟩ 0))
     (hblocks : s0.mem ctx.p.blockPtr = some
@@ -921,18 +928,17 @@ theorem jpegDecodeLoop_spec (ctx : JpegCtx) (outCap : Nat)
       (ctx.size - ctx.st.scanOffset) ((jpegMcuList ctx.st).length + 1)
       (jpegMcuList ctx.st) (jpegDecodeInitDJ ctx.st) (jpegInitOut ctx.st))
     (hMcuRun : JpegMcuRun ctx) :
-    ∃ sF : State,
-      ExS Gen.prog s0 Gen.ni_jpeg_decode_into_loop8 .normal sF ∧
-      sF.mem ctx.p.outPtr = some outBlk ∧ sF.ro = false := by
+    JpegDecodePost ctx s0 result := by
   let st := ctx.st
   let ent := ctx.data.drop st.scanOffset
   let esize := ctx.size - st.scanOffset
   let dj0 := jpegDecodeInitDJ st
   let out0 := jpegInitOut st
   let rest0 := jpegMcuList st
-  have hgo0 : jpegDecodeGo st ent esize (rest0.length + 1) rest0 dj0 out0 = .ok outBlk := by
-    simpa [st, ent, esize, dj0, out0, rest0] using
-      jpegDecodeInto_ok_go st ctx.size ctx.data outCap outBlk hDec
+  have hgo0 : jpegDecodeGo st ent esize (rest0.length + 1) rest0 dj0 out0 = result := by
+    rw [jpegDecodeInto_eq_go, ite_eq_right (Nat.ne_of_gt ctx.hLayout.stride_pos),
+      ite_eq_right (Nat.not_lt_of_ge hcap), ite_eq_right hrestart] at hDec
+    exact hDec
   have hcorr : JpegStateCorr ctx s0 dj0 out0 out0 :=
     { g := hg
       hblocks := hblocks
@@ -958,7 +964,7 @@ theorem jpegDecodeLoop_spec (ctx : JpegCtx) (outCap : Nat)
         simpa [dj0, jpegDecodeInitDJ, IntTy.wrap, IntTy.modulus] using hpd2 }
   have hrest0 : rest0 = jpegMcuRest st 0 0 := by
     simpa [rest0, st] using jpegMcuRest_start st
-  have hinv : JpegLoop8Inv ctx 0 outBlk dj0 out0 out0 rest0 s0 :=
+  have hinv : JpegLoop8Inv ctx 0 result dj0 out0 out0 rest0 s0 :=
     { corr := hcorr
       hl20 := hl20
       hkkle := Nat.zero_le _
@@ -966,6 +972,6 @@ theorem jpegDecodeLoop_spec (ctx : JpegCtx) (outCap : Nat)
       hprefix := JpegOutPrefix.refl ctx 0 0 out0
       hgo := hgo0
       hgoDc := by simpa [st, ent, esize, rest0] using hDcSafe }
-  exact jpegDecodeLoop_spec_inv ctx 0 outBlk dj0 out0 out0 rest0 s0 hinv hMcuRun
+  exact jpegDecodeLoop_spec_inv ctx 0 result dj0 out0 out0 rest0 s0 hinv hMcuRun
 
 end NANO.C.Proofs

@@ -35,10 +35,14 @@ SRC_FILES = [
     "src/nanoimage_bmp_core.c",
     "src/nanoimage_tga_core.c",
     "src/nanoimage_gif_core.c",
+    "src/nanoimage_gif_collect.c",
     "src/nanoimage_png_core.c",
+    "src/nanoimage_png_collect.c",
     "src/nanoimage_jpeg_core.c",
     "src/nanoimage_inflate.c",
     "src/nanoimage_deflate.c",
+    "src/nanoimage_jpeg_write_core.c",
+    "src/nanoimage_load_core.c",
 ]
 
 OUT = os.path.join(ROOT, "formal", "NANO", "C", "Gen.lean")
@@ -133,6 +137,16 @@ FUNCTIONS = [
     "ni_deflate_insert",
     "ni_deflate_raw",
     "ni_deflate_zlib",
+    "ni_fdct_round",
+    "ni_fdct8x8",
+    "ni_gif_collect_size",
+    "ni_gif_collect",
+    "ni_png_idat_count",
+    "ni_png_collect_idat",
+    "ni_bmp_info_core", "ni_tga_info_core", "ni_gif_info_core",
+    "ni_jpeg_info_core", "ni_png_info_core",
+    "ni_bmp_load_core", "ni_tga_load_core", "ni_jpeg_load_core",
+    "ni_gif_load_core", "ni_png_load_core",
 ]
 
 # String literals live in one read-only block at this index.
@@ -258,8 +272,12 @@ def scalar_ty(t, node=None):
     return f"(.int {lean_intty(w, s)})"
 
 
-# Keep established MiniC local slots stable for annotation-only lengths.
+# Allocate these parameters on first use, or after all locals if unused.
+# This preserves local numbers for annotation-only lengths and shared loops.
 LATE_PARAMS = {
+    "ni_jpeg_load_core": {"out", "out_cap", "block", "decoded", "tmp", "br"},
+    # Match the count pass and PNG header cursor (local 3) in both walks.
+    "ni_png_collect_idat": {"spans", "span_cap"},
     "ni_png_decode_raw_into": {"bytes_size"},
     "ni_gif_decode_into": {"bytes_size"},
     "ni_bmp_decode_indexed_pixel": {"bytes_size"},
@@ -287,6 +305,8 @@ class FnTranslator:
         key = ref.get("id")
         if key in self.vars:
             return self.vars[key]
+        if ref["kind"] == "ParmVarDecl" and ref["name"] in LATE_PARAMS.get(self.fn["name"], ()):
+            return self.var_id(ref)
         die(f"reference to unknown local '{ref.get('name')}'", node)
 
     # ---- lvalues -------------------------------------------------------
@@ -710,8 +730,10 @@ class Layout:
                         f.write(f'    printf("%zu\\n", (size_t){q});\n')
                     f.write("    return 0;\n}\n")
                 try:
+                    # The layout probe needs only main. Drop core functions that
+                    # call helpers defined in separate translation units.
                     subprocess.check_call([CLANG, f"--target={TARGET}", "-std=c11", "-w",
-                                           f"-I{ROOT}", "-o", exe, c])
+                                           f"-I{ROOT}", "-ffunction-sections", "-Wl,--gc-sections", "-o", exe, c])
                     vals = subprocess.check_output([exe]).decode().split()
                 except subprocess.CalledProcessError:
                     die(f"layout probe failed for {SRC_FILES[fi]} (queries: {qs})")

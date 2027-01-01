@@ -195,9 +195,15 @@ typedef struct ni_deflate_scratch {
 #define NI_DEFLATE_OK 0
 #define NI_DEFLATE_ERR_OUTPUT 1
 
-/* A span of the input stream, used by the PNG IDAT collector. */
+/* Integer JPEG cosine helpers and FDCT (Q8 samples in and out). */
+int64_t ni_jpeg_c(int f);
+int64_t ni_jpeg_cos(int f, int p);
+void ni_fdct8x8(const int32_t *NI_COUNT(64) in, int32_t *NI_COUNT(64) out,
+                int64_t *NI_COUNT(64) tmp);
+
+/* A checked byte range relative to the beginning of the PNG input. */
 typedef struct ni_span {
-  const uint8_t *NI_UNCHECKED data;
+  size_t offset;
   size_t size;
 } ni_span;
 

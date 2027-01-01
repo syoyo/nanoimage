@@ -6342,8 +6342,8 @@ theorem ni_gif_decode_into_err_exs (bytesSize : Nat)
     (hmP : m dpp = some pblk)
     (hmS : m dsp = some sblk)
     (hmStk : m stp = some stkblk)
-    (hpm0 : GifPrefixMem pblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
-    (hsm0 : GifSuffixMem sblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
+    (hpm0 : h.minCodeSize ≤ 8 → GifPrefixMem pblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
+    (hsm0 : h.minCodeSize ≤ 8 → GifSuffixMem sblk (List.replicate (2 ^ h.minCodeSize + 2) 0))
     (hstk0 : GifStackMem stkblk [])
     (hne : GifBasesDistinct db dataB outp dpp dsp stp)
     (hbounds : GifInfoBounds h)
@@ -6391,7 +6391,7 @@ theorem ni_gif_decode_into_err_exs (bytesSize : Nat)
     · have hcap : h.outputSize ≤ outCap := by omega
       exact ni_gif_decode_into_lzw_err_exs bytesSize m h d data pblk sblk stkblk db dataB
         infoBd outp dpp dsp stp outCap ro hmD hmData hmInfo hmOut hmP hmS hmStk
-        hpm0 hsm0 hstk0 hne hbounds hw houtSize hinter hhas hcol64 hcolpal
+        (hpm0 hmcs8) (hsm0 hmcs8) hstk0 hne hbounds hw houtSize hinter hhas hcol64 hcolpal
         hdataSafe hro hmcs2 hmcs8 hcap e hdec
 
 end NANO.C.Proofs

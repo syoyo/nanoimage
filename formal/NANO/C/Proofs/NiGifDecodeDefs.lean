@@ -13,14 +13,6 @@ set_option maxHeartbeats 4000000
 namespace NANO.C.Proofs
 open NANO NANO.C
 
-/-- The 40-byte `ni_gif_info` block written by `ni_gif_header`. -/
-def gifInfoBlock (h : GifInfo) : List UInt8 :=
-  encodeLE 8 h.outputSize ++ encodeLE 8 h.colorOffset ++
-    encodeLE 8 h.colorEntries ++ encodeLE 8 h.dataOffset ++
-    encodeLE 2 h.width ++ encodeLE 2 h.height ++
-    [h.minCodeSize.toUInt8, h.transparentIndex.toUInt8,
-      h.hasTransparent.toUInt8, h.interlaced.toUInt8]
-
 @[simp] theorem gifInfoBlock_length (h : GifInfo) : (gifInfoBlock h).length = 40 := by
   simp [gifInfoBlock, encodeLE_length]
 

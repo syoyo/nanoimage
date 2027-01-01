@@ -57,15 +57,6 @@ int ni_scale_to_8bit(uint32_t v, uint8_t bit_depth, uint8_t *NI_NULLABLE out) {
   return 1;
 }
 
-uint32_t ni_read_packed_bits(const uint8_t *NI_COUNT(((pixel_index * bit_depth) >> 3) + 1) row,
-                             size_t pixel_index, uint8_t bit_depth) {
-  const size_t bit_index = pixel_index * (size_t)bit_depth;
-  const size_t byte_index = bit_index >> 3u;
-  const uint8_t shift = (uint8_t)(8u - bit_depth - (bit_index & 7u));
-  const uint8_t mask = (uint8_t)((1u << bit_depth) - 1u);
-  return (uint32_t)((row[byte_index] >> shift) & mask);
-}
-
 uint8_t ni_paeth(uint8_t a, uint8_t b, uint8_t c) {
   const int p = (int)a + (int)b - (int)c;
   const int pa = (p > (int)a) ? (p - (int)a) : ((int)a - p);

@@ -1,5 +1,5 @@
 #include "nanoimage_bmp.h"
-#include "nanoimage_core.h"
+#include "nanoimage_load_core.h"
 
 #include "nanoimage_alloc_internal.h"
 
@@ -21,23 +21,11 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
 
 int ni_bmp_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_bmp_info bmp;
-  int code;
 
   if ((bytes == NULL) || (info == NULL)) {
     return NI_ERR_INVALID_ARGUMENT;
   }
-  code = ni_bmp_header(bytes, size, &bmp);
-  if (code != NI_BMP_OK) {
-    return code;
-  }
-  info->width = bmp.width;
-  info->height = bmp.height;
-  info->channels = bmp.channels;
-  info->bit_depth = 8u;
-  info->row_stride = (bmp.height != 0u) ? bmp.output_size / bmp.height : 0u;
-  info->data_size = bmp.output_size;
-  info->scratch_size = 0u;
-  return NI_BMP_OK;
+  return ni_bmp_info_core(bytes, size, &bmp, info, 0u);
 }
 
 int ni_bmp_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
@@ -65,6 +53,7 @@ int ni_bmp_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
 int ni_load_bmp_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                             char *err, size_t err_capacity) {
   ni_image_info info;
+  ni_bmp_info parsed;
   uint8_t *pixels;
   int code;
 
@@ -87,7 +76,7 @@ int ni_load_bmp_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
-  code = ni_bmp_decode(bytes, size, &info, pixels, info.data_size);
+  code = ni_bmp_load_core(bytes, size, &parsed, pixels, info.data_size);
   if (code != NI_BMP_OK) {
     ni_stbi_free(pixels);
     ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_BMP, code));

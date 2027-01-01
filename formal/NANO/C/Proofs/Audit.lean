@@ -1,3 +1,38 @@
+import NANO.C.Proofs.NiJpegKraftExact
+import NANO.C.Proofs.NiJpegKraft
+import NANO.C.Proofs.NiJpegDqtReject
+import NANO.C.Proofs.NiJpegNoScan
+import NANO.C.Proofs.NiJpegReject
+import NANO.C.Proofs.NiPngTotal
+import NANO.C.Proofs.NiInflateChains
+import NANO.C.Proofs.NiInfoTotal
+import NANO.C.Proofs.NiJpegParsed
+import NANO.C.Proofs.NiInfoPng
+import NANO.C.Proofs.NiGifTotal
+import NANO.C.Proofs.NiPngNativeLoad
+import NANO.C.Proofs.NiPngNative
+import NANO.C.Proofs.NiInflateStream
+import NANO.C.Proofs.NiInflateRaw
+import NANO.C.Proofs.NiInflateDynamic
+import NANO.C.Proofs.NiInflateCodes
+import NANO.C.Proofs.NiInflateProgress
+import NANO.C.Proofs.NiJpegDhtExample
+import NANO.C.Proofs.NiInflateDynamicEnd
+import NANO.C.Proofs.NiInflateFixed
+import NANO.C.Proofs.NiInflateBuild
+import NANO.C.Proofs.NiInflateSymbol
+import NANO.C.Proofs.NiZlibReference
+import NANO.C.Proofs.NiZlibFrame
+import NANO.C.Proofs.NiInfo
+import NANO.C.Proofs.NiPngCore
+import NANO.C.Proofs.NiGifCore
+import NANO.C.Proofs.NiInflateStored
+import NANO.C.Proofs.NiInflateCopy
+import NANO.C.Proofs.NiInflateTables
+import NANO.C.Proofs.NiInflateBits
+import NANO.C.Proofs.NiAdler
+import NANO.C.Proofs.NiPngParsed
+import NANO.C.Proofs.NiGifResult
 /-
   Axiom audit for the nanoimage refinement top theorems.
 
@@ -14,6 +49,7 @@ import NANO.C.Proofs.NiCoreBuffers
 import NANO.C.Proofs.NiBmpHeader
 import NANO.C.Proofs.NiBmpDecodeInto
 import NANO.C.Proofs.NiBmpLoad
+import NANO.C.Proofs.NiBmpTotal
 import NANO.C.Proofs.NiBmpDecodeFail
 import NANO.C.Proofs.NiBmpDecodeFail2
 import NANO.C.Proofs.NiTgaHeaderExs
@@ -33,6 +69,7 @@ import NANO.C.Proofs.NiPngHeaderLoop
 import NANO.C.Proofs.NiPngHeaderTop
 import NANO.C.Proofs.NiPngHeaderOk
 import NANO.C.Proofs.NiPngDecodeRawTop
+import NANO.C.Proofs.NiPngIdatLoad
 import NANO.C.Proofs.NiJpegSosFields
 import NANO.C.Proofs.NiJpegIdctHelpers
 import NANO.C.Proofs.NiJpegIdctFinish
@@ -50,6 +87,9 @@ import NANO.C.Proofs.NiJpegHeaderOk
 import NANO.C.Proofs.NiJpegDecodeSpec
 import NANO.C.Proofs.NiJpegLoad
 import NANO.C.Proofs.NiJpegLoadHeader
+import NANO.C.Proofs.NiGifCollect
+import NANO.C.Proofs.NiJpegGuardError
+import NANO.C.Proofs.NiJpegBlockError
 
 /-! ### Phase 1 helpers -/
 
@@ -172,3 +212,122 @@ import NANO.C.Proofs.NiJpegLoadHeader
 #print axioms NANO.C.Proofs.ni_gif_load_exs
 #print axioms NANO.C.Proofs.ni_gif_load_short_exs
 #print axioms NANO.C.Proofs.ni_gif_load_decode_err_exs
+#print axioms NANO.C.Proofs.gifCollect_bounds
+#print axioms NANO.C.Proofs.gifCollect_forward
+#print axioms NANO.C.Proofs.gifCollect_generated_cases
+#print axioms NANO.C.Proofs.Collect.sizeExec
+#print axioms NANO.C.Proofs.Collect.copyExec
+#print axioms NANO.C.Proofs.Collect.copySpec_ok
+#print axioms NANO.C.Proofs.Collect.callsExec
+#print axioms NANO.C.Proofs.Collect.copySpec_truncated
+#print axioms NANO.C.Proofs.ni_gif_load_collect_err_exs
+
+/-! ### PNG IDAT collection (M11) -/
+
+#print axioms NANO.PngIdat.walk_valid
+#print axioms NANO.C.Proofs.Idat.execute
+#print axioms NANO.C.Proofs.Idat.validated
+#print axioms NANO.C.Proofs.Idat.readTable_exact
+#print axioms NANO.C.Proofs.Idat.chunksOfHeader
+#print axioms NANO.C.Proofs.Idat.twoPass
+#print axioms NANO.C.Proofs.ni_png_load_idat_exs
+#print axioms NANO.C.Proofs.jpegGuardError.spec
+#print axioms NANO.C.Proofs.ni_jpeg_decode_guard_err_exs
+#print axioms NANO.C.Proofs.jpeg_block_body_spec
+#print axioms NANO.C.Proofs.jpegDecodeInto_error_cases
+#print axioms NANO.C.Proofs.ni_jpeg_decode_into_err_10_11_exs
+#print axioms NANO.C.Proofs.dcCongrOfNat
+#print axioms NANO.C.Proofs.loop2Then_of_block_with
+#print axioms NANO.C.Proofs.jpegBlockLoop_error
+#print axioms NANO.C.Proofs.jpeg_block_predictors_safe
+#print axioms NANO.C.Proofs.jpegBlockLoop_exact
+#print axioms NANO.C.Proofs.jpeg_component_predictors_safe
+#print axioms NANO.C.Proofs.jpegComponentLoop_exact
+#print axioms NANO.C.Proofs.jpegMcuRun_concrete
+#print axioms NANO.C.Proofs.jpegDecodeLoop_spec
+#print axioms NANO.C.Proofs.Final.ni_jpeg_decode_into_result_exs
+#print axioms NANO.C.Proofs.ni_jpeg_load_result_exs
+#print axioms NANO.C.Proofs.ni_jpeg_load_result_of_spec
+#print axioms NANO.C.Proofs.bmp_direct_pixel_ok
+#print axioms NANO.C.Proofs.bmp_pixel_verdict
+#print axioms NANO.C.Proofs.bmp_header_cases
+#print axioms NANO.C.Proofs.ni_bmp_load_total
+#print axioms NANO.C.Proofs.ni_tga_loop0_raw_error
+#print axioms NANO.C.Proofs.ni_tga_l1step_raw_error
+#print axioms NANO.C.Proofs.tga_packet_stop
+#print axioms NANO.C.Proofs.ni_tga_loop_error
+#print axioms NANO.C.Proofs.ni_tga_decode_into_result_exs
+#print axioms NANO.C.Proofs.tga_parsed
+#print axioms NANO.C.Proofs.gif_header_parsed
+#print axioms NANO.C.Proofs.gif_initial_memory
+#print axioms NANO.C.Proofs.gif_bits_of_collect
+#print axioms NANO.C.Proofs.gif_decode_error_range
+#print axioms NANO.C.Proofs.ni_gif_load_collected
+#print axioms NANO.C.Proofs.png_header_parsed
+#print axioms NANO.C.Proofs.ni_png_load_parsed_exs
+#print axioms NANO.C.Proofs.png_loop_no_fuel
+#print axioms NANO.C.Proofs.png_header_no_fuel
+#print axioms NANO.C.Proofs.NiZlib.niZlibInflateRaw_eq_inflateReference
+#print axioms NANO.C.Proofs.Adler.ni_adler32_exs
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_bits_exs
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_order_exact
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_length_extra_exact
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_dist_extra_exact
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_length_base_exact
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_dist_base_exact
+#print axioms NANO.C.Proofs.Inflate.copy_loop
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_copy_exact
+#print axioms NANO.C.Proofs.Inflate.stored_loop
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_stored_exs
+#print axioms NANO.C.Proofs.ni_tga_load_total
+#print axioms NANO.C.Proofs.ni_png_core_result
+#print axioms NANO.C.Proofs.ni_gif_core_collected
+#print axioms NANO.C.Proofs.Info.execute
+#print axioms NANO.C.Proofs.Info.readback
+#print axioms NANO.C.Proofs.Adler.ni_adler32_prefix
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_zlib_exs
+#print axioms NANO.C.Proofs.Inflate.zlib_reference
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_decode_exs
+#print axioms NANO.C.Proofs.Inflate.Build.ni_inflate_build_exs
+#print axioms NANO.C.Proofs.Inflate.Build.ni_inflate_fixed_exs
+#print axioms NANO.C.Proofs.Inflate.Build.ni_inflate_dynamic_end
+#print axioms NANO.C.Proofs.Trace.minimal_tables_fit
+#print axioms NANO.C.Proofs.Info.execute_from_block
+#print axioms NANO.C.Proofs.Inflate.read_progress
+#print axioms NANO.C.Proofs.Inflate.symbol_progress
+#print axioms NANO.C.Proofs.Inflate.Codes.ni_inflate_codes_exs
+#print axioms NANO.C.Proofs.Inflate.Dyn.ni_inflate_dynamic_exs
+#print axioms NANO.C.Proofs.Inflate.Raw.ni_inflate_raw_exs
+#print axioms NANO.C.Proofs.Inflate.ni_inflate_stream_exs
+#print axioms NANO.C.Proofs.ni_png_native_exs
+#print axioms NANO.C.Proofs.ni_png_native_load
+#print axioms NANO.C.Proofs.ni_gif_header_error_exs
+#print axioms NANO.C.Proofs.ni_gif_core_bad_header
+#print axioms NANO.C.Proofs.ni_gif_core_truncated
+#print axioms NANO.C.Proofs.ni_gif_core_total
+#print axioms NANO.C.Proofs.jpeg_scan_in_input
+#print axioms NANO.C.Proofs.ni_jpeg_load_parsed
+#print axioms NANO.C.Proofs.Info.jpeg_parsed
+#print axioms NANO.C.Proofs.Info.png_total
+#print axioms NANO.C.Proofs.Info.gif_total
+#print axioms NANO.C.Proofs.Info.tga_total
+#print axioms NANO.C.Proofs.Info.bmp_total
+#print axioms NANO.C.Proofs.Inflate.Compare.raw_reference
+#print axioms NANO.C.Proofs.Inflate.Compare.stream_reference
+#print axioms NANO.C.Proofs.jpeg_reader_size
+#print axioms NANO.C.Proofs.png_raw_room
+#print axioms NANO.C.Proofs.png_payload_bound
+#print axioms NANO.C.Proofs.jpeg_zero_coefficients
+#print axioms NANO.C.Proofs.ni_png_load_total
+#print axioms NANO.C.Proofs.jpeg_rejected_entries
+#print axioms NANO.C.Proofs.jpeg_signature_rejected
+#print axioms NANO.C.Proofs.Inflate.Compare.stored_entry_reference
+#print axioms NANO.C.Proofs.Trace.missing_scan_entries
+#print axioms NANO.C.Proofs.jpeg_dqt_errors
+#print axioms NANO.C.Proofs.jpeg_dqt_error_state
+#print axioms NANO.C.Proofs.Trace.jpeg_dqt_entries
+#print axioms NANO.C.Proofs.DhtExtract.build_of_kraft
+#print axioms NANO.C.Proofs.DhtExtract.jpeg_dht_tablesFit
+#print axioms NANO.C.Proofs.Trace.header_fit_of_kraft
+#print axioms NANO.C.Proofs.Trace.jpeg_kraft_iff
+#print axioms NANO.C.Proofs.Trace.minimal_kraft

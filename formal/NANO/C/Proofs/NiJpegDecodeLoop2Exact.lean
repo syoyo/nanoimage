@@ -645,18 +645,20 @@ theorem ExS.ite_split_ev {p : Prog} {s : State} {c : Expr} {a b : Stmt}
                 ⟨K + 2, fun m hm => execStmt_mono p (K + 2) s b r s' hbr m hm⟩⟩
 
 theorem ExS.set_evE {p : Prog} {s : State} {i : Nat} {e : Expr} {s' : State}
-    (h : ExS p s (.set i e) .normal s') : ∃ v : Val, EvE p s e v ∧
+    {r : Outcome} (h : ExS p s (.set i e) r s') : r = .normal ∧ ∃ v : Val, EvE p s e v ∧
       s' = { s with locals := s.locals.upd i v } := by
   obtain ⟨K, hK⟩ := h
   have hrun := hK (K + 2) (by omega)
   change Res.bind (evalExpr p (K + 1) s e)
-      (fun v => Res.ok (Outcome.normal, { s with locals := s.locals.upd i v })) = Res.ok (Outcome.normal, s') at hrun
+      (fun v => Res.ok (Outcome.normal, { s with locals := s.locals.upd i v })) = Res.ok (r, s') at hrun
   cases he : evalExpr p (K + 1) s e with
   | ub => simp [he] at hrun
   | timeout => simp [he] at hrun
   | ok v =>
+      have hr : Outcome.normal = r := by simp [he] at hrun; exact hrun.1
+      subst r
       have heq : { s with locals := s.locals.upd i v } = s' := by simpa [he] using hrun
-      exact ⟨v, ⟨K + 1, fun m hm => evalExpr_mono p (K + 1) s e v he m hm⟩, heq.symm⟩
+      exact ⟨rfl, v, ⟨K + 1, fun m hm => evalExpr_mono p (K + 1) s e v he m hm⟩, heq.symm⟩
 
 theorem EvE.var_eq {p : Prog} {s : State} {i : Nat} {v : Val} (h : EvE p s (.var i) v) :
     s.locals i = some v := by
@@ -668,49 +670,86 @@ theorem EvE.var_eq {p : Prog} {s : State} {i : Nat} {v : Val} (h : EvE p s (.var
       have hwv : w = v := by simpa [evalExpr, hli] using hh
       exact congrArg some hwv
 
+/-- Component specialization preserves all outcomes, including DC error returns. -/
 def StmtC (c : Nat) (a b : Stmt) : Prop :=
-  ∀ (s s' : State), s.locals 21 = some (.int ⟨8, false⟩ c) → c < 256 →
-    (ExS Gen.prog s a .normal s' ↔ ExS Gen.prog s b .normal s')
+  ∀ (s s' : State) (r : Outcome), s.locals 21 = some (.int ⟨8, false⟩ c) → c < 256 →
+    (ExS Gen.prog s a r s' ↔ ExS Gen.prog s b r s')
 
 theorem StmtC.refl (c : Nat) (a : Stmt) : StmtC c a a := by
-  intro s s' h1 h2
+  intro s s' r h1 h2
   rfl
+
+private theorem mapSeq {p : Prog} {s s' : State} {r : Outcome} {a a' b1 b2 : Stmt}
+    (haMap : ∀ o t, ExS p s a o t → ExS p s a' o t)
+    (hbMap : ∀ t, ExS p s a .normal t → ExS p t b1 r s' → ExS p t b2 r s')
+    (h : ExS p s (.seq a b1) r s') : ExS p s (.seq a' b2) r s' := by
+  obtain ⟨K, hK⟩ := h
+  have hrun := hK (K + 1) (by omega)
+  change Res.bind (execStmt p K s a)
+      (fun x => match x.1 with
+        | .normal => execStmt p K x.2 b1
+        | o => .ok (o, x.2)) = .ok (r, s') at hrun
+  cases ha : execStmt p K s a with
+  | ub => simp [ha] at hrun
+  | timeout => simp [ha] at hrun
+  | ok resA =>
+      rcases resA with ⟨oa, sa⟩
+      have haE : ExS p s a oa sa :=
+        ⟨K, fun m hm => execStmt_mono p K s a oa sa ha m hm⟩
+      have ha' := haMap _ _ haE
+      rw [ha] at hrun
+      simp only [Res.bind_ok] at hrun
+      cases oa with
+      | normal =>
+          have hb1 : execStmt p K sa b1 = .ok (r, s') := by simpa using hrun
+          have hb1E : ExS p sa b1 r s' :=
+            ⟨K, fun m hm => execStmt_mono p K sa b1 r s' hb1 m hm⟩
+          exact ExS.seq ha' (hbMap sa haE hb1E)
+      | brk =>
+          have heq : (.brk, sa) = (r, s') := by simpa using hrun
+          cases heq
+          exact ExS.seq_brk ha'
+      | cont =>
+          have heq : (.cont, sa) = (r, s') := by simpa using hrun
+          cases heq
+          obtain ⟨L, hL⟩ := ha'
+          refine ⟨L + 1, fun n hn => ?_⟩
+          obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+          simp [execStmt, hL m (by omega)]
+      | ret v =>
+          have heq : (.ret v, sa) = (r, s') := by simpa using hrun
+          cases heq
+          exact ExS.seq_ret ha'
 
 theorem StmtC.seq {c : Nat} {a b a' b' : Stmt}
     (ha : StmtC c a a') (hna : noSet21 a) (hna' : noSet21 a')
     (hb : StmtC c b b') : StmtC c (.seq a b) (.seq a' b') := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   constructor
-  · intro h
-    obtain ⟨s1, ha1, hb1⟩ := ExS.seq_split_normal h
-    have hl1 : s1.locals 21 = some (.int ⟨8, false⟩ c) := by
-      rw [ExS.locals21_preserve hna ha1]
-      exact hl21
-    exact ExS.seq ((ha s s1 hl21 hc256).1 ha1) ((hb s1 s' hl1 hc256).1 hb1)
-  · intro h
-    obtain ⟨s1, ha1, hb1⟩ := ExS.seq_split_normal h
-    have hl1 : s1.locals 21 = some (.int ⟨8, false⟩ c) := by
-      rw [ExS.locals21_preserve hna' ha1]
-      exact hl21
-    exact ExS.seq ((ha s s1 hl21 hc256).2 ha1) ((hb s1 s' hl1 hc256).2 hb1)
+  · refine mapSeq (fun o t => (ha s t o hl21 hc256).1) ?_
+    intro t ht
+    exact (hb t s' r (by rw [ExS.locals21_preserve hna ht]; exact hl21) hc256).1
+  · refine mapSeq (fun o t => (ha s t o hl21 hc256).2) ?_
+    intro t ht
+    exact (hb t s' r (by rw [ExS.locals21_preserve hna' ht]; exact hl21) hc256).2
 
 theorem StmtC.ite {c : Nat} {cond : Expr} {a b a' b' : Stmt}
     (ha : StmtC c a a') (hb : StmtC c b b') :
     StmtC c (.ite cond a b) (.ite cond a' b') := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   constructor
   · intro h
     rcases ExS.ite_split_ev h with ⟨vc, bc, hvc, htbc, hbr⟩
     exact ExS.ite hvc htbc (by
       cases bc with
-      | true => exact (ha s s' hl21 hc256).1 hbr
-      | false => exact (hb s s' hl21 hc256).1 hbr)
+      | true => exact (ha s s' r hl21 hc256).1 hbr
+      | false => exact (hb s s' r hl21 hc256).1 hbr)
   · intro h
     rcases ExS.ite_split_ev h with ⟨vc, bc, hvc, htbc, hbr⟩
     exact ExS.ite hvc htbc (by
       cases bc with
-      | true => exact (ha s s' hl21 hc256).2 hbr
-      | false => exact (hb s s' hl21 hc256).2 hbr)
+      | true => exact (ha s s' r hl21 hc256).2 hbr
+      | false => exact (hb s s' r hl21 hc256).2 hbr)
 
 def eqCond (k : Nat) : Expr :=
   .bin .eq (some ⟨32, false⟩) (.cast ⟨32, false⟩ (.var 21)) (.const (.int ⟨32, false⟩ k))
@@ -734,7 +773,7 @@ theorem evEqCond {s : State} {c k : Nat}
   exact EvE.bin (EvE.cast (EvE.var hl21) hcast) (EvE.const _) (bin_u32_eq c k)
 
 theorem StmtC.pred0 : StmtC 0 predGenStmtC (.set 22 (predExpr 22)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal true) := by
     simpa using evEqCond (s := s) (c := 0) (k := 0) hl21 hc256
   constructor
@@ -744,7 +783,7 @@ theorem StmtC.pred0 : StmtC 0 predGenStmtC (.set 22 (predExpr 22)) := by
     exact ExS.ite hEq0 (truthy_boolVal true) h
 
 theorem StmtC.pred1 : StmtC 1 predGenStmtC (.set 23 (predExpr 23)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal false) := by
     simpa using evEqCond (s := s) (c := 1) (k := 0) hl21 hc256
   have hEq1 : EvE Gen.prog s (eqCond 1) (boolVal true) := by
@@ -757,7 +796,7 @@ theorem StmtC.pred1 : StmtC 1 predGenStmtC (.set 23 (predExpr 23)) := by
       (ExS.ite hEq1 (truthy_boolVal true) h)
 
 theorem StmtC.pred2 : StmtC 2 predGenStmtC (.set 24 (predExpr 24)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal false) := by
     simpa using evEqCond (s := s) (c := 2) (k := 0) hl21 hc256
   have hEq1 : EvE Gen.prog s (eqCond 1) (boolVal false) := by
@@ -770,39 +809,39 @@ theorem StmtC.pred2 : StmtC 2 predGenStmtC (.set 24 (predExpr 24)) := by
       (ExS.ite hEq1 (truthy_boolVal false) h)
 
 theorem StmtC.pdc0 : StmtC 0 (.set 25 pdcCondExpr) (.set 25 (.var 22)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal true) := by
     simpa using evEqCond (s := s) (c := 0) (k := 0) hl21 hc256
   constructor
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hvCond : EvE Gen.prog s pdcCondExpr v := hvE
     have hvVar : EvE Gen.prog s (.var 22) v :=
       EvE.cond_of_true hEq0 (truthy_boolVal true) hvCond
     have hl22 : s.locals 22 = some v := EvE.var_eq hvVar
     simpa [hvS] using (ExS.set (EvE.var hl22))
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hl22 : s.locals 22 = some v := EvE.var_eq hvE
     have hvCond : EvE Gen.prog s pdcCondExpr v :=
       EvE.cond hEq0 (truthy_boolVal true) (by simpa using EvE.var hl22)
     simpa [hvS] using (ExS.set hvCond)
 
 theorem StmtC.pdc1 : StmtC 1 (.set 25 pdcCondExpr) (.set 25 (.var 23)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal false) := by
     simpa using evEqCond (s := s) (c := 1) (k := 0) hl21 hc256
   have hEq1 : EvE Gen.prog s (eqCond 1) (boolVal true) := by
     simpa using evEqCond (s := s) (c := 1) (k := 1) hl21 hc256
   constructor
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hvVar : EvE Gen.prog s (.var 23) v :=
       EvE.cond_of_true hEq1 (truthy_boolVal true) (EvE.cond_of_false hEq0 (truthy_boolVal false) hvE)
     have hl23 : s.locals 23 = some v := EvE.var_eq hvVar
     simpa [hvS] using (ExS.set (EvE.var hl23))
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hl23 : s.locals 23 = some v := EvE.var_eq hvE
     have hvCond : EvE Gen.prog s pdcCondExpr v :=
       EvE.cond hEq0 (truthy_boolVal false)
@@ -810,20 +849,20 @@ theorem StmtC.pdc1 : StmtC 1 (.set 25 pdcCondExpr) (.set 25 (.var 23)) := by
     simpa [hvS] using (ExS.set hvCond)
 
 theorem StmtC.pdc2 : StmtC 2 (.set 25 pdcCondExpr) (.set 25 (.var 24)) := by
-  intro s s' hl21 hc256
+  intro s s' r hl21 hc256
   have hEq0 : EvE Gen.prog s (eqCond 0) (boolVal false) := by
     simpa using evEqCond (s := s) (c := 2) (k := 0) hl21 hc256
   have hEq1 : EvE Gen.prog s (eqCond 1) (boolVal false) := by
     simpa using evEqCond (s := s) (c := 2) (k := 1) hl21 hc256
   constructor
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hvVar : EvE Gen.prog s (.var 24) v :=
       EvE.cond_of_false hEq1 (truthy_boolVal false) (EvE.cond_of_false hEq0 (truthy_boolVal false) hvE)
     have hl24 : s.locals 24 = some v := EvE.var_eq hvVar
     simpa [hvS] using (ExS.set (EvE.var hl24))
   · intro h
-    obtain ⟨v, hvE, hvS⟩ := ExS.set_evE h
+    obtain ⟨rfl, v, hvE, hvS⟩ := ExS.set_evE h
     have hl24 : s.locals 24 = some v := EvE.var_eq hvE
     have hvCond : EvE Gen.prog s pdcCondExpr v :=
       EvE.cond hEq0 (truthy_boolVal false)
@@ -915,52 +954,35 @@ theorem noSet_zeroStage :
     noSet21 (.seq (.set 26 (.const (.int ⟨32, false⟩ 0))) Gen.ni_jpeg_decode_into_loop0) := by
   simp [noSet21, Gen.ni_jpeg_decode_into_loop0]
 
+private theorem appendStages (x : Stmt) (xs : List Stmt) (y : Stmt) (ys : List Stmt)
+    {s t : State} {r : Outcome}
+    (h : ExS Gen.prog s (.seq (niJpegDecodePrologueAux (x :: xs))
+      (niJpegDecodePrologueAux (y :: ys))) r t) :
+    ExS Gen.prog s (niJpegDecodePrologueAux ((x :: xs) ++ (y :: ys))) r t := by
+  induction xs generalizing x s t r with
+  | nil => exact h
+  | cons z zs ih =>
+    exact ExS.seq_congr_right (fun _ _ _ => ih z) (ExS.seq_assoc h)
+
 theorem loop2Then_of_block_with (c : Nat) (hc256 : c < 256) (dcStmt : Stmt)
     (hdc : StmtC c dcGenStmt dcStmt) (s s' : State)
     (hl21 : s.locals 21 = some (.int ⟨8, false⟩ c))
-    (hBlock : ExS Gen.prog s (jpegBlockBodyWith dcStmt) .normal s') :
-    ExS Gen.prog s loop2ThenExplicit .normal s' := by
-  have hBlock' : ExS Gen.prog s
-      (.seq (.set 37 jpegBlockBaseExpr)
-        (.seq (.seq (.set 26 (.const (.int ⟨32, false⟩ 0))) Gen.ni_jpeg_decode_into_loop0)
-          (.seq dcStmt
-            (.seq (.seq (.set 26 (.const (.int ⟨32, false⟩ 1))) Gen.ni_jpeg_decode_into_loop1)
-              jpegIdctCallStmt)))) .normal s' := by
-    simpa [jpegBlockBodyWith, niJpegDecodePrologueAux] using hBlock
-  obtain ⟨sA, hA, hRest1⟩ := ExS.seq_split_normal hBlock'
-  obtain ⟨sB, hB, hRest2⟩ := ExS.seq_split_normal hRest1
-  obtain ⟨sD, hD, hRest3⟩ := ExS.seq_split_normal hRest2
-  obtain ⟨sE, hE, hF⟩ := ExS.seq_split_normal hRest3
-  have hl21A : sA.locals 21 = some (.int ⟨8, false⟩ c) := by
-    rw [ExS.locals21_preserve noSet_pre37 hA]
-    exact hl21
-  have hl21B : sB.locals 21 = some (.int ⟨8, false⟩ c) := by
-    rw [ExS.locals21_preserve noSet_zeroStage hB]
-    exact hl21A
-  have hDgen : ExS Gen.prog sB dcGenStmt .normal sD := (hdc sB sD hl21B hc256).2 hD
-  have hTail : ExS Gen.prog sD
-      (niJpegDecodePrologueAux
-        [ .set 26 (.const (.int ⟨32, false⟩ 1)),
-          Gen.ni_jpeg_decode_into_loop1, jpegIdctCallStmt ]) .normal s' := by
-    have hseq := ExS.seq hE hF
-    simpa [niJpegDecodePrologueAux] using (ExS.seq_assoc hseq)
-  have hRestGen : ExS Gen.prog sB
-      (niJpegDecodePrologueAux (dcGenStmtList ++
-        [ .set 26 (.const (.int ⟨32, false⟩ 1)),
-          Gen.ni_jpeg_decode_into_loop1, jpegIdctCallStmt ])) .normal s' := by
-    obtain ⟨s1, h1, r1⟩ := ExS.seq_split_normal
-      (by simpa [dcGenStmt, dcGenStmtList, niJpegDecodePrologueAux] using hDgen)
-    obtain ⟨s2, h2, r2⟩ := ExS.seq_split_normal r1
-    obtain ⟨s3, h3, r3⟩ := ExS.seq_split_normal r2
-    obtain ⟨s4, h4, r4⟩ := ExS.seq_split_normal r3
-    obtain ⟨s5, h5, r5⟩ := ExS.seq_split_normal r4
-    obtain ⟨s6, h6, r6⟩ := ExS.seq_split_normal r5
-    obtain ⟨s7, h7, r7⟩ := ExS.seq_split_normal r6
-    have hcombined := ExS.seq h1 (ExS.seq h2 (ExS.seq h3 (ExS.seq h4
-      (ExS.seq h5 (ExS.seq h6 (ExS.seq h7 (ExS.seq r7 hTail)))))))
-    simpa [dcGenStmtList, niJpegDecodePrologueAux] using hcombined
-  have hRes := ExS.seq hA (ExS.seq hB hRestGen)
-  simpa [loop2ThenExplicit, loop2RestStmts, dcGenStmtList, niJpegDecodePrologueAux] using hRes
+    {r : Outcome} (hBlock : ExS Gen.prog s (jpegBlockBodyWith dcStmt) r s') :
+    ExS Gen.prog s loop2ThenExplicit r s' := by
+  refine mapSeq (fun _ _ h => h) ?_ hBlock
+  intro sA hA
+  have hlA := (ExS.locals21_preserve noSet_pre37 hA).trans hl21
+  refine mapSeq (fun _ _ h => h) ?_
+  intro sB hB
+  have hlB := (ExS.locals21_preserve noSet_zeroStage hB).trans hlA
+  intro h
+  have gen := mapSeq (a := dcStmt) (a' := dcGenStmt)
+    (b2 := .seq (.set 26 (.const (.int ⟨32, false⟩ 1)))
+      (.seq Gen.ni_jpeg_decode_into_loop1 jpegIdctCallStmt))
+    (fun o t => (hdc sB t o hlB hc256).2)
+    (fun _ _ htail => ExS.seq_assoc htail) h
+  exact appendStages dcGenStmtList.head! dcGenStmtList.tail
+    (.set 26 (.const (.int ⟨32, false⟩ 1))) [Gen.ni_jpeg_decode_into_loop1, jpegIdctCallStmt] gen
 
 def dcStmtOfNat : Nat → Stmt
   | 0 => niJpegDecodeDcStmtC0

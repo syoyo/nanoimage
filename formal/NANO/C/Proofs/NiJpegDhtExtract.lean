@@ -74,18 +74,25 @@ theorem dhtSpecGo_succ (d : List UInt8) (sdl off n p : Nat) (st : JpegSt) :
               dhtSpecGo d sdl off n (p + 17 + count) st'
       else .ok st := rfl
 
+/-- Only the count vectors at table boundaries in this DHT payload are
+    constrained. The next table follows the declared symbol array. -/
+def tablesFit (d : List UInt8) (off sdl : Nat) : Nat → Nat → Prop
+  | 0, _ => True
+  | n+1, p => p < sdl →
+    let bits := (List.range 16).map fun i => byteAt d (off + p + 1 + i)
+    dhtBuildValid bits 16 1 0 0 ∧
+      tablesFit d off sdl n (p + 17 + bits.foldl (fun a b => a + b) 0)
+
 theorem dhtSegs_of_ok_go (d : List UInt8) (off sdl : Nat)
     (hinst : off + sdl ≤ d.length) (hlen : d.length < 18446744073709551616)
-    (hvalid : ∀ p, p < sdl →
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (off + p + 1 + i))) 16 1 0 0) :
-    ∀ (n p : Nat) (st stF : JpegSt),
-      p ≤ sdl → sdl - p + 1 ≤ n →
+    : ∀ (n p : Nat) (st stF : JpegSt),
+      tablesFit d off sdl n p → p ≤ sdl → sdl - p + 1 ≤ n →
       dhtSpecGo d sdl off n p st = .ok stF →
       ∃ segs, dhtSegsGood d off sdl p segs := by
   intro n
   induction n with
   | zero =>
-    intro p st stF hp hfuel hok
+    intro p st stF hvalid hp hfuel hok
     have hpsdl : p = sdl := by
       by_contra hne
       have : p < sdl := by omega
@@ -93,7 +100,7 @@ theorem dhtSegs_of_ok_go (d : List UInt8) (off sdl : Nat)
     subst hpsdl
     exact ⟨[], rfl⟩
   | succ n ih =>
-    intro p st stF hp hfuel hok
+    intro p st stF hvalid hp hfuel hok
     by_cases hplt : p < sdl
     · rw [dhtSpecGo_succ] at hok
       rw [if_pos hplt] at hok
@@ -125,7 +132,8 @@ theorem dhtSegs_of_ok_go (d : List UInt8) (off sdl : Nat)
         huffBits := st.huffBits.set idx bits,
         huffVals := st.huffVals.set idx ((List.range count).map (fun i => byteAt d (off + p + 17 + i))),
         haveHuff := st.haveHuff.set idx true } with hst'
-      have hrec := ih (p + 17 + count) st' stF (by omega) (by omega) hok
+      have valid := hvalid hplt
+      have hrec := ih (p + 17 + count) st' stF valid.2 (by omega) (by omega) hok
       obtain ⟨rest, hrest⟩ := hrec
       refine ⟨{ p := p, idx := idx, count := count, bits := bits } :: rest, ?_⟩
       refine ⟨rfl, ?_, hrest⟩
@@ -154,7 +162,7 @@ theorem dhtSegs_of_ok_go (d : List UInt8) (off sdl : Nat)
               hcnt_ne0 := hcntne, hcnt256 := hcnt256, hgate28 := h28,
               hp := hplt, hgate25 := h17, hgate26 := hbad, hidxEq := hidxEq,
               hcnt := hcntEq, hbitsEq := hbitsEq,
-              hbuild := hvalid p hplt,
+              hbuild := valid.1,
               hinst := by omega
               hsdl := by omega
               hoffsdl := by omega }
@@ -164,11 +172,10 @@ theorem dhtSegs_of_ok_go (d : List UInt8) (off sdl : Nat)
 
 theorem dhtSegs_of_ok (d : List UInt8) (off sdl : Nat) (st stF : JpegSt)
     (hinst : off + sdl ≤ d.length) (hlen : d.length < 18446744073709551616)
-    (hvalid : ∀ p, p < sdl →
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (off + p + 1 + i))) 16 1 0 0)
+    (hvalid : tablesFit d off sdl (sdl + 1) 0)
     (hok : jpegDHT d sdl off st = .ok stF) :
     ∃ segs, dhtSegsGood d off sdl 0 segs := by
   rw [jpegDHT_eq_dhtSpecGo] at hok
-  exact dhtSegs_of_ok_go d off sdl hinst hlen hvalid (sdl + 1) 0 st stF (by omega) (by omega) hok
+  exact dhtSegs_of_ok_go d off sdl hinst hlen (sdl + 1) 0 st stF hvalid (by omega) (by omega) hok
 
 end NANO.C.Proofs.DhtExtract

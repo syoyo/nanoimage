@@ -25,8 +25,7 @@ theorem jpegHeaderOkExs_of_spec (m : Mem) (bd ip size : Nat) (d : List UInt8)
     (hbdne : bd ≠ ip)
     (blk0 : List UInt8) (hip0 : m ip = some blk0)
     (hinfo0 : InfoMatches blk0 ({} : JpegSt))
-    (hvalid : ∀ base : Nat,
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (base + i))) 16 1 0 0)
+    (hvalid : Trace.headerTablesFit d size (size + 1) 2 {})
     (hdr : JpegHdr) (hspec : jpegHeader size d = .ok hdr) :
     ∃ s' blkF stF, ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩
@@ -43,8 +42,7 @@ theorem jpegHeaderOkExs_of_spec_zero (m : Mem) (bd ip size : Nat) (d : List UInt
     (hsize2 : size + 2 < 18446744073709551616)
     (hbdne : bd ≠ ip)
     (hip0 : m ip = some (List.replicate 3328 0))
-    (hvalid : ∀ base : Nat,
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (base + i))) 16 1 0 0)
+    (hvalid : Trace.headerTablesFit d size (size + 1) 2 {})
     (hdr : JpegHdr) (hspec : jpegHeader size d = .ok hdr) :
     ∃ s' blkF stF, ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, false⟩

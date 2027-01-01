@@ -1222,7 +1222,7 @@ theorem dht_segment_body_exs (m : Mem) (bd ip off sdl : Nat) (d blk0 : List UInt
       hmnlen := rfl
       hmxlen := rfl
       hptrlen := rfl
-      hcode16 := by omega
+      hcode16 := fun _ => by omega
       hk8 := by omega
       hbuild := rfl }
   obtain ⟨s17, codeF, kF, hloop2, hlf9_17, hlf11_17, hlf12_17, hinfoRows, hmem17⟩ :=

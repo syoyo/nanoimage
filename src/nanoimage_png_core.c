@@ -1,5 +1,14 @@
 #include "nanoimage_core.h"
 
+uint32_t ni_read_packed_bits(const uint8_t *NI_COUNT(((pixel_index * bit_depth) >> 3) + 1) row,
+                             size_t pixel_index, uint8_t bit_depth) {
+  const size_t bit_index = pixel_index * (size_t)bit_depth;
+  const size_t byte_index = bit_index >> 3u;
+  const uint8_t shift = (uint8_t)(8u - bit_depth - (bit_index & 7u));
+  const uint8_t mask = (uint8_t)((1u << bit_depth) - 1u);
+  return (uint32_t)((row[byte_index] >> shift) & mask);
+}
+
 /* PNG CRC-32 (bitwise, polynomial 0xedb88320), matching the shell's ni_crc32.
  * Kept allocation-free and function-pointer-free for the verified core. */
 uint32_t ni_png_crc32(const uint8_t *NI_COUNT(n) data, size_t n) {
@@ -65,8 +74,17 @@ int ni_png_header(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(size) bytes, size_
     return NI_PNG_ERR_SIGNATURE;
   }
   off = 8u;
+#if SIZE_MAX <= UINT32_MAX
+  while (size - off >= 12u) {
+#else
   while (off + 12u <= size) {
+#endif
     uint32_t clen = ni_read_u32be(&bytes[off]);
+#if SIZE_MAX <= UINT32_MAX
+    if (clen > size - off - 12u) {
+      return NI_PNG_ERR_TRUNCATED;
+    }
+#endif
     size_t total = 8u + (size_t)clen + 4u;
     if (off + total > size) {
       return NI_PNG_ERR_TRUNCATED;
@@ -473,58 +491,4 @@ int ni_png_decode_raw_into(const uint8_t *NI_NULLABLE NI_COUNT_OR_NULL(bytes_siz
   }
   (void)raw_len;
   return 0;
-}
-
-/* Number of IDAT chunks in a PNG stream. */
-int ni_png_idat_count(const uint8_t *NI_COUNT(size) bytes, size_t size,
-                      size_t *count) {
-  size_t n = 0u;
-  size_t off = 8u;
-  while (off + 12u <= size) {
-    uint32_t clen = ni_read_u32be(&bytes[off]);
-    size_t total = 8u + (size_t)clen + 4u;
-    if (off + total > size) {
-      return NI_PNG_ERR_TRUNCATED;
-    }
-    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
-        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
-      n += 1u;
-    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
-               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
-      break;
-    }
-    off += total;
-  }
-  *count = n;
-  return NI_PNG_OK;
-}
-
-/* IDAT data spans, pointing into the input stream. */
-int ni_png_collect_idat(const uint8_t *NI_COUNT(size) bytes, size_t size,
-                        ni_span *NI_COUNT(span_cap) spans, size_t span_cap,
-                        size_t *span_count) {
-  size_t n = 0u;
-  size_t off = 8u;
-  while (off + 12u <= size) {
-    uint32_t clen = ni_read_u32be(&bytes[off]);
-    size_t total = 8u + (size_t)clen + 4u;
-    if (off + total > size) {
-      return NI_PNG_ERR_TRUNCATED;
-    }
-    if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x44u) &&
-        (bytes[off + 6u] == 0x41u) && (bytes[off + 7u] == 0x54u)) {
-      if (n >= span_cap) {
-        return NI_PNG_ERR_IDAT_SIZE;
-      }
-      spans[n].data = bytes + off + 8u;
-      spans[n].size = (size_t)clen;
-      n += 1u;
-    } else if ((bytes[off + 4u] == 0x49u) && (bytes[off + 5u] == 0x45u) &&
-               (bytes[off + 6u] == 0x4eu) && (bytes[off + 7u] == 0x44u)) {
-      break;
-    }
-    off += total;
-  }
-  *span_count = n;
-  return NI_PNG_OK;
 }

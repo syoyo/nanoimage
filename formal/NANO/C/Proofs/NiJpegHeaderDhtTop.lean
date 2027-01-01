@@ -48,7 +48,7 @@ def dhtBuildValid (bits : List Nat) : Nat → Nat → Nat → Nat → Prop
   | n + 1, i, code, k =>
       let bb := bits.getD (i - 1) 0
       code ≤ 65535 ∧ k ≤ 256 ∧ bb < 256 ∧
-      code + bb ≤ 65535 ∧ (code + bb) * 2 ≤ 65535 ∧ code * 2 ≤ 65535 ∧ k + bb ≤ 256 ∧
+      code + bb ≤ 65535 ∧ (code + bb) * 2 ≤ 131070 ∧ code * 2 ≤ 131070 ∧ k + bb ≤ 256 ∧
       dhtBuildValid bits n (i + 1)
         (if bb = 0 then code * 2 else (code + bb) * 2)
         (if bb = 0 then k else k + bb)
@@ -217,15 +217,11 @@ theorem dht_min_loop_exs_valid (m : Mem) (bd ip off p idx : Nat)
         exact inv.hbitsMem j hj
       have hbuild' : dhtBuildNat bits f (i + 1) code' k' mn' mx' ptr' = (mnF, mxF, ptrF) := by
         simpa [dhtBuildNat, dhtStepArrays, code', k', mn', mx', ptr', bb] using inv.hbuild
-      have hb2bb : (code + bb) * 2 ≤ 65535 := by simpa [bb] using hb2
+      have hb2bb : (code + bb) * 2 ≤ 131070 := by simpa [bb] using hb2
       have hb4bb : k + bb ≤ 256 := by simpa [bb] using hb4
       have hvalNextbb : dhtBuildValid bits f (i + 1)
           (if bb = 0 then code * 2 else (code + bb) * 2)
           (if bb = 0 then k else k + bb) := by simpa [bb] using hvalNext
-      have hcode16' : code' ≤ 65535 := by
-        by_cases h0 : bb = 0
-        · simpa [code', dhtStepArrays, h0] using hb3
-        · simpa [code', dhtStepArrays, h0] using hb2bb
       have hk8' : k' ≤ 256 := by
         by_cases h0 : bb = 0
         · simpa [k', dhtStepArrays, h0] using hk8le
@@ -234,6 +230,11 @@ theorem dht_min_loop_exs_valid (m : Mem) (bd ip off p idx : Nat)
         by_cases h0 : bb = 0
         · simpa [code', k', dhtStepArrays, h0] using hvalNextbb
         · simpa [code', k', dhtStepArrays, h0] using hvalNextbb
+      have hcode16' : i + 1 ≤ 16 → code' ≤ 65535 := by
+        intro active
+        cases f with
+        | zero => omega
+        | succ f => exact hvalNext'.1
       let inv2 : DhtMinInv m bd ip off p idx [] bits blkOrig (i + 1) code' k' f
           mn' mx' ptr' mnF mxF ptrF :=
         { s := s2, blk := blk1

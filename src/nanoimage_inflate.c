@@ -64,13 +64,15 @@ int ni_inflate_decode(ni_inflate_scratch *s, const uint8_t *NI_COUNT(input_size)
                       size_t input_size, const uint16_t *NI_COUNT(16) counts,
                       const uint16_t *NI_COUNT(symbol_cap) symbols,
                       size_t symbol_cap, int *sym) {
+  int ok;
   int code = 0;
   int first = 0;
   int index = 0;
   unsigned len;
   for (len = 1u; len <= NI_INFLATE_MAXBITS; len++) {
     int count;
-    if (!ni_inflate_bits(s, input, input_size, 1u, &s->value)) {
+    ok = ni_inflate_bits(s, input, input_size, 1u, &s->value);
+    if (!ok) {
       return 0;
     }
     code |= (int)s->value;
@@ -224,6 +226,7 @@ static int ni_inflate_stored(ni_inflate_scratch *s,
 }
 
 static int ni_inflate_fixed(ni_inflate_scratch *s) {
+  int ok;
   size_t i;
   for (i = 0u; i < 144u; i++) {
     s->lengths[i] = 8u;
@@ -237,13 +240,15 @@ static int ni_inflate_fixed(ni_inflate_scratch *s) {
   for (i = 280u; i < 288u; i++) {
     s->lengths[i] = 8u;
   }
-  if (!ni_inflate_build(s, s->lit_counts, s->lit_symbols, 0u, 288u)) {
+  ok = ni_inflate_build(s, s->lit_counts, s->lit_symbols, 0u, 288u);
+  if (!ok) {
     return 0;
   }
   for (i = 0u; i < 32u; i++) {
     s->lengths[i] = 5u;
   }
-  return ni_inflate_build(s, s->dist_counts, s->dist_symbols, 0u, 32u);
+  ok = ni_inflate_build(s, s->dist_counts, s->dist_symbols, 0u, 32u);
+  return ok;
 }
 
 static int ni_inflate_order(int k) {
@@ -273,20 +278,24 @@ static int ni_inflate_order(int k) {
 static int ni_inflate_dynamic(ni_inflate_scratch *s,
                               const uint8_t *NI_COUNT(input_size) input,
                               size_t input_size) {
+  int ok;
   size_t nlen;
   size_t ndist;
   size_t ncode;
   size_t i;
 
-  if (!ni_inflate_bits(s, input, input_size, 5u, &s->value)) {
+  ok = ni_inflate_bits(s, input, input_size, 5u, &s->value);
+  if (!ok) {
     return 0;
   }
   nlen = 257u + (size_t)s->value;
-  if (!ni_inflate_bits(s, input, input_size, 5u, &s->value)) {
+  ok = ni_inflate_bits(s, input, input_size, 5u, &s->value);
+  if (!ok) {
     return 0;
   }
   ndist = 1u + (size_t)s->value;
-  if (!ni_inflate_bits(s, input, input_size, 4u, &s->value)) {
+  ok = ni_inflate_bits(s, input, input_size, 4u, &s->value);
+  if (!ok) {
     return 0;
   }
   ncode = 4u + (size_t)s->value;
@@ -294,18 +303,20 @@ static int ni_inflate_dynamic(ni_inflate_scratch *s,
     s->lengths[i] = 0u;
   }
   for (i = 0u; i < ncode; i++) {
-    if (!ni_inflate_bits(s, input, input_size, 3u, &s->value)) {
+    ok = ni_inflate_bits(s, input, input_size, 3u, &s->value);
+    if (!ok) {
       return 0;
     }
     s->lengths[ni_inflate_order((int)i)] = (uint8_t)s->value;
   }
-  if (!ni_inflate_build(s, s->dist_counts, s->dist_symbols, 0u, 19u)) {
+  ok = ni_inflate_build(s, s->dist_counts, s->dist_symbols, 0u, 19u);
+  if (!ok) {
     return 0;
   }
   i = 0u;
   while (i < nlen + ndist) {
-    if (!ni_inflate_decode(s, input, input_size, s->dist_counts,
-                           s->dist_symbols, 32u, &s->symbol)) {
+    ok = ni_inflate_decode(s, input, input_size, s->dist_counts, s->dist_symbols, 32u, &s->symbol);
+    if (!ok) {
       return 0;
     }
     if (s->symbol < 16) {
@@ -319,17 +330,20 @@ static int ni_inflate_dynamic(ni_inflate_scratch *s,
           return 0;
         }
         val = s->lengths[i - 1u];
-        if (!ni_inflate_bits(s, input, input_size, 2u, &s->value)) {
+        ok = ni_inflate_bits(s, input, input_size, 2u, &s->value);
+        if (!ok) {
           return 0;
         }
         repeat = (uint8_t)(3u + s->value);
       } else if (s->symbol == 17) {
-        if (!ni_inflate_bits(s, input, input_size, 3u, &s->value)) {
+        ok = ni_inflate_bits(s, input, input_size, 3u, &s->value);
+        if (!ok) {
           return 0;
         }
         repeat = (uint8_t)(3u + s->value);
       } else {
-        if (!ni_inflate_bits(s, input, input_size, 7u, &s->value)) {
+        ok = ni_inflate_bits(s, input, input_size, 7u, &s->value);
+        if (!ok) {
           return 0;
         }
         repeat = (uint8_t)(11u + s->value);
@@ -347,19 +361,22 @@ static int ni_inflate_dynamic(ni_inflate_scratch *s,
   if (s->lengths[256] == 0u) {
     return 0;
   }
-  if (!ni_inflate_build(s, s->lit_counts, s->lit_symbols, 0u, nlen)) {
+  ok = ni_inflate_build(s, s->lit_counts, s->lit_symbols, 0u, nlen);
+  if (!ok) {
     return 0;
   }
-  return ni_inflate_build(s, s->dist_counts, s->dist_symbols, nlen, ndist);
+  ok = ni_inflate_build(s, s->dist_counts, s->dist_symbols, nlen, ndist);
+  return ok;
 }
 
 static int ni_inflate_codes(ni_inflate_scratch *s,
                             const uint8_t *NI_COUNT(input_size) input,
                             size_t input_size, uint8_t *NI_COUNT(out_cap) out,
                             size_t out_cap) {
+  int ok;
   for (;;) {
-    if (!ni_inflate_decode(s, input, input_size, s->lit_counts,
-                           s->lit_symbols, 288u, &s->symbol)) {
+    ok = ni_inflate_decode(s, input, input_size, s->lit_counts, s->lit_symbols, 288u, &s->symbol);
+    if (!ok) {
       return 0;
     }
     if (s->symbol < 256) {
@@ -382,15 +399,15 @@ static int ni_inflate_codes(ni_inflate_scratch *s,
       }
       len = ni_inflate_length_base(lsym);
       lext = ni_inflate_length_extra(lsym);
-      if ((lext != 0) &&
-          !ni_inflate_bits(s, input, input_size, (unsigned)lext, &s->value)) {
-        return 0;
-      }
       if (lext != 0) {
+        ok = ni_inflate_bits(s, input, input_size, (unsigned)lext, &s->value);
+        if (!ok) {
+          return 0;
+        }
         len += (int)s->value;
       }
-      if (!ni_inflate_decode(s, input, input_size, s->dist_counts,
-                             s->dist_symbols, 32u, &s->symbol)) {
+      ok = ni_inflate_decode(s, input, input_size, s->dist_counts, s->dist_symbols, 32u, &s->symbol);
+      if (!ok) {
         return 0;
       }
       if (s->symbol >= 30) {
@@ -398,11 +415,11 @@ static int ni_inflate_codes(ni_inflate_scratch *s,
       }
       dist = ni_inflate_dist_base(s->symbol);
       dext = ni_inflate_dist_extra(s->symbol);
-      if ((dext != 0) &&
-          !ni_inflate_bits(s, input, input_size, (unsigned)dext, &s->value)) {
-        return 0;
-      }
       if (dext != 0) {
+        ok = ni_inflate_bits(s, input, input_size, (unsigned)dext, &s->value);
+        if (!ok) {
+          return 0;
+        }
         dist += (int)s->value;
       }
       if ((size_t)dist > s->output_pos) {
@@ -422,6 +439,7 @@ static int ni_inflate_codes(ni_inflate_scratch *s,
 int ni_inflate_raw(const uint8_t *NI_COUNT(input_size) input, size_t input_size,
                    uint8_t *NI_COUNT(out_cap) out, size_t out_cap,
                    size_t *out_written, ni_inflate_scratch *s) {
+  int ok;
   int last = 0;
 
   s->bitbuf = 0u;
@@ -429,25 +447,36 @@ int ni_inflate_raw(const uint8_t *NI_COUNT(input_size) input, size_t input_size,
   s->input_pos = 0u;
   s->output_pos = 0u;
   while (last == 0) {
-    if (!ni_inflate_bits(s, input, input_size, 1u, &s->value)) {
+    ok = ni_inflate_bits(s, input, input_size, 1u, &s->value);
+    if (!ok) {
       return NI_INFLATE_ERR_TRUNCATED;
     }
     last = (int)s->value;
-    if (!ni_inflate_bits(s, input, input_size, 2u, &s->value)) {
+    ok = ni_inflate_bits(s, input, input_size, 2u, &s->value);
+    if (!ok) {
       return NI_INFLATE_ERR_TRUNCATED;
     }
     if (s->value == 0u) {
-      if (!ni_inflate_stored(s, input, input_size, out, out_cap)) {
+      ok = ni_inflate_stored(s, input, input_size, out, out_cap);
+      if (!ok) {
         return NI_INFLATE_ERR_DATA;
       }
     } else if (s->value == 1u) {
-      if (!ni_inflate_fixed(s) ||
-          !ni_inflate_codes(s, input, input_size, out, out_cap)) {
+      ok = ni_inflate_fixed(s);
+      if (!ok) {
+        return NI_INFLATE_ERR_DATA;
+      }
+      ok = ni_inflate_codes(s, input, input_size, out, out_cap);
+      if (!ok) {
         return NI_INFLATE_ERR_DATA;
       }
     } else if (s->value == 2u) {
-      if (!ni_inflate_dynamic(s, input, input_size) ||
-          !ni_inflate_codes(s, input, input_size, out, out_cap)) {
+      ok = ni_inflate_dynamic(s, input, input_size);
+      if (!ok) {
+        return NI_INFLATE_ERR_DATA;
+      }
+      ok = ni_inflate_codes(s, input, input_size, out, out_cap);
+      if (!ok) {
         return NI_INFLATE_ERR_DATA;
       }
     } else {

@@ -1,5 +1,5 @@
 #include "nanoimage_jpeg.h"
-#include "nanoimage_core.h"
+#include "nanoimage_load_core.h"
 
 #include "nanoimage_alloc_internal.h"
 #include <stdarg.h>
@@ -25,26 +25,12 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
 
 int ni_jpeg_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_jpeg_info jpeg;
-  size_t data_size;
-  int code;
 
   if ((bytes == NULL) || (info == NULL)) {
     return NI_ERR_INVALID_ARGUMENT;
   }
   memset(&jpeg, 0, sizeof(jpeg));
-  code = ni_jpeg_header(bytes, size, &jpeg);
-  if (code != NI_JPEG_OK) {
-    return code;
-  }
-  data_size = (size_t)jpeg.width * (size_t)jpeg.channels * (size_t)jpeg.height;
-  info->width = jpeg.width;
-  info->height = jpeg.height;
-  info->channels = jpeg.channels;
-  info->bit_depth = 8u;
-  info->row_stride = (size_t)jpeg.width * (size_t)jpeg.channels;
-  info->data_size = data_size;
-  info->scratch_size = NI_JPEG_SCRATCH_HEADER;
-  return NI_JPEG_OK;
+  return ni_jpeg_info_core(bytes, size, &jpeg, info, NI_JPEG_SCRATCH_HEADER);
 }
 
 int ni_jpeg_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
@@ -68,6 +54,11 @@ int ni_jpeg_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
   if (code != NI_JPEG_OK) {
     return code;
   }
+#if SIZE_MAX <= UINT32_MAX
+  if ((size_t)jpeg.width * jpeg.channels > SIZE_MAX / jpeg.height) {
+    return NI_JPEG_ERR_PIXEL_OVERFLOW;
+  }
+#endif
   data_size = (size_t)jpeg.width * (size_t)jpeg.channels * (size_t)jpeg.height;
   if ((info->width != jpeg.width) || (info->height != jpeg.height) ||
       (info->channels != jpeg.channels) || (info->data_size != data_size)) {
@@ -94,7 +85,11 @@ int ni_jpeg_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
 int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                              char *err, size_t err_capacity) {
   ni_image_info info;
-  _Alignas(8) uint8_t scratch[NI_JPEG_SCRATCH_HEADER];
+  ni_jpeg_info parsed = {0};
+  ni_jpeg_bit_reader br = {0};
+  int16_t block[768] = {0};
+  uint8_t decoded[768] = {0};
+  int64_t tmp[64] = {0};
   uint8_t *pixels = NULL;
   int code;
 
@@ -118,8 +113,10 @@ int ni_load_jpeg_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
-  code = ni_jpeg_decode(bytes, size, &info, pixels, info.data_size, scratch,
-                        sizeof(scratch));
+  br.data = bytes;
+  br.size = size;
+  code = ni_jpeg_load_core(bytes, size, &parsed, pixels, info.data_size, block,
+                           decoded, tmp, &br);
   if (code != NI_JPEG_OK) {
     ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_JPEG, code));
     ni_stbi_free(pixels);

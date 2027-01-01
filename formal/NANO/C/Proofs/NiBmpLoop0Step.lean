@@ -29,8 +29,8 @@ theorem ni_bmp_loop0_step_ok_exs
     (hok_rows : ∀ yy i, yy < y → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (ro : Bool) (hro : ro = false) (s : State)
     (hsrc : ∀ i, x ≤ i → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length)
-    (hpal : ∀ i, x ≤ i → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ i, x ≤ i → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries)
+    (hpal : h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) * 4 + 3 ≤ d.length)
+    (hidx : byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) < h.paletteEntries)
     (hl0 : s.locals 0 = some (.ptr bd 0))
     (hl2 : s.locals 2 = some (.ptr 3 0))
     (hl3 : s.locals 3 = some (.ptr ob 0))
@@ -117,9 +117,9 @@ theorem ni_bmp_loop0_step_ok_exs
   have hs_src : h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x < d.length :=
     hsrc x (by omega) hxlt
   have hs_pal : h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) * 4 + 3 ≤ d.length :=
-    hpal x (by omega) hxlt
+    hpal
   have hs_idx : byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + x) < h.paletteEntries :=
-    hidx x (by omega) hxlt
+    hidx
   -- ==== call ni_bmp_decode_indexed_pixel ====
   have h0_1 : s1.locals 0 = some (.ptr bd 0) := locals_upd_extract 18 (.int ⟨64, false⟩ (y * h.width * 3 + x * 3)) 0 (by decide : ¬ (0 : Nat) = 18) hl0
   have hw0 : EvE Gen.prog s1 (.var 0) (.ptr bd 0) := EvE.var h0_1

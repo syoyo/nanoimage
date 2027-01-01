@@ -19,6 +19,7 @@ import NANO.C.Proofs.NiGeometryTail
 import NANO.C.Proofs.NiJpegHeaderSpec
 import NANO.C.Proofs.NiJpegHeader
 import NANO.C.Proofs.NiJpegHeaderDqt
+import NANO.C.Proofs.NiJpegHeaderSuccess
 import NANO.C.Proofs.NiJpegHeaderSof
 import NANO.C.Proofs.NiJpegHeaderSofFull
 import NANO.C.Proofs.NiJpegHeaderSofLoop2
@@ -124,7 +125,7 @@ def SpecSeg (size : Nat) (d : List UInt8) (code : Nat) : Prop :=
 theorem dqt_callee_relaxed (m : Mem) (bd ip off sdl e : Nat) (d blk : List UInt8)
     (hm : m bd = some d) (hdl : d.length < U64MAX)
     (hsdl64 : sdl + 65 < U64MAX) (hinst : off + sdl ≤ d.length)
-    (hinfo : m ip = some blk) (hblklen : blk.length = 295) (hbdne : bd ≠ ip)
+    (hinfo : m ip = some blk) (hblklen : 295 ≤ blk.length) (hbdne : bd ≠ ip)
     (ro : Bool) (hro : ro = false) (he0 : e ≠ 0)
     (hspec : jpegDQT d sdl off ({} : JpegSt) = .error e) :
     ∃ blkF sF, ExS Gen.prog
@@ -133,8 +134,8 @@ theorem dqt_callee_relaxed (m : Mem) (bd ip off sdl e : Nat) (d blk : List UInt8
       Gen.ni_jpeg_header_dqt.body (.ret (some (.int i32 e))) sF ∧
       sF.mem = m.upd ip blkF ∧ sF.ro = false := by
   obtain ⟨sF, o, blkF, hbody, hmemIp, hroF, hmemOther, hres⟩ :=
-    NANO.C.Proofs.ni_jpeg_header_dqt_exs m bd ip off sdl d blk hm hdl hsdl64 hinst
-      hinfo hblklen hbdne ro hro
+    Success.ni_jpeg_header_dqt_exs_long m bd ip off sdl blk.length d blk hblklen hm hdl hsdl64 hinst
+      hinfo rfl hbdne ro hro
   have ho : o = .ret (some (.int i32 e)) := by
     rcases hres with ho0 | hoE
     · rcases ho0 with ⟨_, hok⟩
@@ -154,12 +155,11 @@ theorem dqt_callee_relaxed (m : Mem) (bd ip off sdl e : Nat) (d blk : List UInt8
 
 /-! ### Relaxed DQT trace (callee may write the info block) -/
 
-noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : Nat) (d : List UInt8) (ro : Bool)
+theorem dqt_tail (m : Mem) (bd ip size off mk segLen e : Nat) (d : List UInt8) (ro : Bool)
     (blkF : List UInt8)
     (hro : ro = false) (hm : m bd = some d) (hsl : size ≤ d.length)
     (hlen : d.length < U64MAX) (hoff3 : off + 3 < U64MAX)
     (hoff4 : off + 4 < U64MAX) (hoffseg : off + 3 + segLen < U64MAX)
-    (fuel : Nat) (hfuel : 0 < fuel) (st : JpegSt)
     (hlt : off + 1 < size) (hmark : byteAt d off = mk)
     (hnotTrunc : ¬ off + 3 > size) (hSegLen : rd16be d (off + 1) = segLen)
     (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
@@ -169,9 +169,14 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
       ⟨frameLocals [0, 1, 2, 3]
         [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 (segLen - 2)], m, false⟩
       Gen.ni_jpeg_header_dqt.body (.ret (some (.int i32 e))) sF ∧ sF.mem = m.upd ip blkF ∧ sF.ro = false)
-    (hspecSeg : jpegSeg d size mk (off + 1) st = .error e) :
-    WalkTraceRelaxed bd ip size d ro m fuel off st e := by
-  let sP : State := stateAfterPrologue bd ip size off m ro mk
+    (sP : State) (mem : sP.mem = m) (pro : sP.ro = false)
+    (hl0P : sP.locals 0 = some (.ptr bd 0))
+    (hl1P : sP.locals 1 = some (.int u64 size))
+    (hl2P : sP.locals 2 = some (.ptr ip 0))
+    (hl3P : sP.locals 3 = some (.int u64 (off+1)))
+    (hl4P : sP.locals 4 = some (.int u8 mk)) :
+    ∃ t, ExS Gen.prog sP walkTailStmt (.ret (some (.int i32 e))) t ∧
+      t.mem = m.upd ip blkF ∧ t.ro = false := by
   let sSeg : State := ⟨sP.locals.upd 6 (.int u16 segLen), m, false⟩
   let sDst : State := ⟨sSeg.locals.upd 3 (.int u64 (off + 3)), m, false⟩
   let sSdl : State := ⟨sDst.locals.upd 7 (.int u64 (segLen - 2)), m, false⟩
@@ -189,16 +194,13 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
   have hseg2 : 2 ≤ segLen := by omega
   have hoff3le : off + 3 ≤ d.length := by omega
   have hread : off + 1 + 2 ≤ d.length := by simpa [Nat.add_assoc] using hoff3le
-  have hmemP : sP.mem bd = some d := by simpa [sP, stateAfterPrologue, is0] using hm
-  have hl0P : sP.locals 0 = some (.ptr bd 0) := by rfl
-  have hl1P : sP.locals 1 = some (.int u64 size) := by rfl
-  have hl3P : sP.locals 3 = some (.int u64 (off + 1)) := by rfl
+  have hmemP : sP.mem bd = some d := mem.symm ▸ hm
   have hEoi : ExS Gen.prog sP NANO.C.Proofs.wEoi .normal sP :=
-    eoi_skip sP mk (by rfl) hmk32 hmk217
+    eoi_skip sP mk hl4P hmk32 hmk217
   have hSos : ExS Gen.prog sP wSosITE .normal sP :=
-    sos_skip sP mk (by rfl) hmk32 hmk218
+    sos_skip sP mk hl4P hmk32 hmk218
   have hTr : ExS Gen.prog sP NANO.C.Proofs.wTrunc .normal sP :=
-    trunc_skip sP size (off + 1) (by rfl) (by rfl)
+    trunc_skip sP size (off + 1) hl3P hl1P
       (by simpa [Nat.add_assoc] using hoff3)
       (by simpa [Nat.add_assoc] using hnotTrunc)
   have hsetE : EvE Gen.prog sP (.call 3 [(.index (.var 0) (.var 3) 1)])
@@ -207,12 +209,11 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
     simpa [hSegLen] using h
   have hset6 : ExS Gen.prog sP NANO.C.Proofs.wSetSegLen .normal sSeg := by
     dsimp [NANO.C.Proofs.wSetSegLen, sSeg]
-    exact ExS.set hsetE
+    simpa [mem,pro] using ExS.set hsetE
   have hinc2E : EvE Gen.prog sSeg NANO.C.Proofs.wInc2Expr (.int u64 (off + 1 + 2)) :=
-    NANO.C.Proofs.w_inc2_ev sSeg (off + 1) (by rfl) hoff4
+    NANO.C.Proofs.w_inc2_ev sSeg (off + 1) (by simpa [sSeg] using hl3P) hoff4
   have hinc2 : ExS Gen.prog sSeg NANO.C.Proofs.wInc2 .normal sDst := by
-    simpa [NANO.C.Proofs.wInc2, NANO.C.Proofs.wInc2Expr, sDst, sSeg, sP,
-      stateAfterPrologue, is0, Nat.add_assoc] using (ExS.set hinc2E)
+    simpa [NANO.C.Proofs.wInc2, NANO.C.Proofs.wInc2Expr, sDst, sSeg, Nat.add_assoc] using (ExS.set hinc2E)
   have hbadSkip : ExS Gen.prog sDst NANO.C.Proofs.wBadLen .normal sDst :=
     badlen_skip_u16 sDst size segLen (off + 1) (by rfl)
       (by simpa [sDst, sSeg] using hl1P) (by rfl)
@@ -230,8 +231,8 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
   let sCall : State := ⟨sSdl.locals.upd 8 (.int i32 e), sF.mem, false⟩
   have hargs : EvArgs Gen.prog sSdl [(.var 0), (.var 2), (.var 3), (.var 7)]
       [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 (segLen - 2)] := by
-    refine EvArgs.cons (EvE.var (by rfl : sSdl.locals 0 = some (.ptr bd 0)))
-      (EvArgs.cons (EvE.var (by rfl : sSdl.locals 2 = some (.ptr ip 0)))
+    refine EvArgs.cons (EvE.var (by simpa [sSdl,sDst,sSeg] using hl0P : sSdl.locals 0 = some (.ptr bd 0)))
+      (EvArgs.cons (EvE.var (by simpa [sSdl,sDst,sSeg] using hl2P : sSdl.locals 2 = some (.ptr ip 0)))
         (EvArgs.cons (EvE.var (by rfl : sSdl.locals 3 = some (.int u64 (off + 3))))
           (EvArgs.cons (EvE.var (by rfl : sSdl.locals 7 = some (.int u64 (segLen - 2)))) EvArgs.nil)))
   have hcall0 : ExS Gen.prog sSdl
@@ -244,11 +245,11 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
         ⟨frameLocals [0, 1, 2, 3]
           [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 (segLen - 2)], m, false⟩
         Gen.ni_jpeg_header_dqt.body (.ret (some (.int i32 e))) sF
-      simpa [sSdl, sDst, sSeg, sP, stateAfterPrologue, is0] using hbody
+      simpa [sSdl, sDst, sSeg] using hbody
     have hc := ExS.call_dst (d := 8) (s' := sF) (v := .int i32 e) hargs
       (show Gen.prog 49 = some Gen.ni_jpeg_header_dqt from rfl)
       (show Gen.ni_jpeg_header_dqt.params.length = 4 from rfl) hb
-    simpa [sCall, sSdl, sDst, sSeg, sP, stateAfterPrologue] using hc
+    simpa [sCall, sSdl, sDst, sSeg] using hc
   have hrc : EvE Gen.prog sCall
       (.bin .ne (some i32) (.var 8) (.const (.int i32 0))) (boolVal true) :=
     w_rc_ne_ev sCall e (by rfl) he31 true (decide_eq_true he0)
@@ -258,15 +259,9 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
       (.ret (some (.int i32 e))) sCall :=
     ExS.seq hcall0 (ExS.ite hrc (truthy_boolVal true) (ExS.ret (EvE.var (by rfl))))
   have hmarkerT : EvE Gen.prog sSdl NANO.C.Proofs.wDqtExpr (boolVal true) := by
-    have h := NANO.C.Proofs.w_marker_ev sSdl mk (by rfl) 219 hmk32
+    have h := NANO.C.Proofs.w_marker_ev sSdl mk (by simpa [sSdl,sDst,sSeg] using hl4P) 219 hmk32
       (decide (mk = 219)) rfl
     simpa [NANO.C.Proofs.wDqtExpr, hmkval] using h
-  have hOther1 : EvE Gen.prog sSdl NANO.C.Proofs.wSofExpr (boolVal false) :=
-    NANO.C.Proofs.w_marker_ev sSdl mk (by rfl) 192 hmk32 false (by rw [hmkval]; norm_num)
-  have hOther2 : EvE Gen.prog sSdl NANO.C.Proofs.wDhtExpr (boolVal false) :=
-    NANO.C.Proofs.w_marker_ev sSdl mk (by rfl) 196 hmk32 false (by rw [hmkval]; norm_num)
-  have hOther3 : EvE Gen.prog sSdl NANO.C.Proofs.wDriExpr (boolVal false) :=
-    NANO.C.Proofs.w_marker_ev sSdl mk (by rfl) 221 hmk32 false (by rw [hmkval]; norm_num)
   have hdispatch : ExS Gen.prog sSdl dispatchChain (.ret (some (.int i32 e))) sCall := by
     dsimp [dispatchChain]
     exact ExS.ite hmarkerT (truthy_boolVal true) hcallRet
@@ -275,12 +270,42 @@ noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : N
     exact ExS.seq hEoi (ExS.seq hSos (ExS.seq hTr
       (ExS.seq hset6 (ExS.seq hinc2 (ExS.seq hbadSkip
         (ExS.seq hsetsdl (ExS.seq_ret hdispatch)))))))
+  exact ⟨sCall,htail,hmemF,rfl⟩
+
+noncomputable def walkTraceRelaxed_dqt (m : Mem) (bd ip size off mk segLen e : Nat) (d : List UInt8) (ro : Bool)
+    (blkF : List UInt8)
+    (hro : ro = false) (hm : m bd = some d) (hsl : size ≤ d.length)
+    (hlen : d.length < U64MAX) (hoff3 : off + 3 < U64MAX)
+    (hoff4 : off + 4 < U64MAX) (hoffseg : off + 3 + segLen < U64MAX)
+    (fuel : Nat) (hfuel : 0 < fuel) (st : JpegSt)
+    (hlt : off + 1 < size) (hmark : byteAt d off = mk)
+    (hnotTrunc : ¬ off + 3 > size) (hSegLen : rd16be d (off + 1) = segLen)
+    (hnotBad : ¬ (segLen < 2 ∨ off + 3 + segLen - 2 > size))
+    (hmkval : mk = 219)
+    (he0 : e ≠ 0) (he31 : e < 2147483648) (he32 : e ≠ 32)
+    (hcallee : ∃ sF, ExS Gen.prog
+      ⟨frameLocals [0, 1, 2, 3]
+        [.ptr bd 0, .ptr ip 0, .int u64 (off + 3), .int u64 (segLen - 2)], m, false⟩
+      Gen.ni_jpeg_header_dqt.body (.ret (some (.int i32 e))) sF ∧ sF.mem = m.upd ip blkF ∧ sF.ro = false)
+    (hspecSeg : jpegSeg d size mk (off + 1) st = .error e) :
+    WalkTraceRelaxed bd ip size d ro m fuel off st e := by
+  have result :=
+    dqt_tail m bd ip size off mk segLen e d ro blkF hro hm hsl hlen hoff3 hoff4
+      hoffseg hlt hmark hnotTrunc hSegLen hnotBad hmkval he0 he31 he32 hcallee
+      (stateAfterPrologue bd ip size off m ro mk) rfl rfl rfl rfl rfl rfl rfl
+  let sCall := Classical.choose result
+  have htail := (Classical.choose_spec result).1
+  have hmemF := (Classical.choose_spec result).2.1
+  have hroF := (Classical.choose_spec result).2.2
+  have hmk255 : mk ≠ 255 := by omega
+  have hmk217 : mk ≠ 217 := by omega
+  have hmk218 : mk ≠ 218 := by omega
   refine WalkTraceRelaxed.step e mk sCall (.ret (some (.int i32 e))) blkF
     hlt hmark hmk255 hfuel ?_ ?_ htail ?_ ?_ ?_ ?_
   · intro hke; exact (he32 hke).elim
   · intro hke; exact (he32 hke).elim
-  · simpa [sCall] using hmemF
-  · rfl
+  · exact hmemF
+  · exact hroF
   · exact Or.inr rfl
   · obtain ⟨n, hfeq, hloop⟩ :=
       jpegHeaderLoop_eq_jpegSeg fuel d size off mk st hfuel hlt hmark hmk255 hmk217 hmk218
@@ -296,7 +321,7 @@ theorem dqt_branch (m : Mem) (bd ip size : Nat) (d : List UInt8) (ro : Bool) (hr
     (blk : List UInt8) (hinfo : m ip = some blk) (hbdne : bd ≠ ip)
     (e : Nat) (hspec : jpegHeader size d = .error e)
     (hprev : Prev size d) (hsegOk : SegOK size d) (hmkval : byteAt d 2 = 219)
-    (hblk295 : blk.length = 295) (he0 : e ≠ 0) (he31 : e < 2147483648) (he32 : e ≠ 32)
+    (hblk295 : 295 ≤ blk.length) (he0 : e ≠ 0) (he31 : e < 2147483648) (he32 : e ≠ 32)
     (hspecDqt : jpegDQT d (rd16be d 3 - 2) 5 ({} : JpegSt) = .error e)
     (hspecSeg : SpecSeg size d e) :
     ∃ s' blkF, ExS Gen.prog
@@ -323,16 +348,8 @@ theorem dqt_branch (m : Mem) (bd ip size : Nat) (d : List UInt8) (ro : Bool) (hr
   exact NANO.C.Proofs.Full.ni_jpeg_header_exs_of_walk_relaxed m bd ip size d ro hro hm
     hsl hlen blk hinfo e H hspec hw.1 hw.2.1 hw.2.2
 
-/-- Single final refinement over the landed terminating first-marker branches.
-    The disjuncts are concrete branch conditions and spec verdicts; no trace
-    or callee-existence hypothesis appears in the statement. -/
-theorem ni_jpeg_header_exs (m : Mem) (bd ip size : Nat) (d : List UInt8)
-    (ro : Bool) (hro : ro = false) (hm : m bd = some d)
-    (hsl : size ≤ d.length) (hlen : d.length < U64MAX)
-    (blk : List UInt8) (hinfo : m ip = some blk)
-    (hbdne : bd ≠ ip)
-    (code : Nat) (hspec : jpegHeader size d = .error code)
-    (Hcase :
+/-- First-marker errors with concrete generated execution proofs. -/
+def Covered (size : Nat) (d blk : List UInt8) (code : Nat) : Prop :=
       (code = 1 ∧ ¬ SOIok size d) ∨
       (code = 2 ∧ Prev size d ∧ 2 + 3 > size) ∨
       (code = 3 ∧ Prev size d ∧ ¬ 2 + 3 > size ∧
@@ -407,18 +424,36 @@ theorem ni_jpeg_header_exs (m : Mem) (bd ip size : Nat) (d : List UInt8)
           byteAt d 2 ≠ 200 ∧ byteAt d 2 ≠ 204) ∨ byteAt d 2 = 194) ∧
         SpecSeg size d 31) ∨
       (code = 32 ∧ SOIok size d ∧ 3 < size ∧ byteAt d 2 = 217) ∨
-      (code = 18 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ blk.length = 295 ∧
+      (code = 18 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ 295 ≤ blk.length ∧
         jpegDQT d (rd16be d 3 - 2) 5 ({} : JpegSt) = .error 18 ∧ SpecSeg size d 18) ∨
-      (code = 19 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ blk.length = 295 ∧
+      (code = 19 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ 295 ≤ blk.length ∧
         jpegDQT d (rd16be d 3 - 2) 5 ({} : JpegSt) = .error 19 ∧ SpecSeg size d 19) ∨
-      (code = 20 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ blk.length = 295 ∧
+      (code = 20 ∧ Prev size d ∧ SegOK size d ∧ byteAt d 2 = 219 ∧ 295 ≤ blk.length ∧
         jpegDQT d (rd16be d 3 - 2) 5 ({} : JpegSt) = .error 20 ∧ SpecSeg size d 20) ∨
-      False) :
+      False
+
+theorem Covered.bounds {size code : Nat} {d blk : List UInt8}
+    (h : Covered size d blk code) : 0 < code ∧ code < 2^31 := by
+  unfold Covered at h
+  rcases h with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h
+  all_goals first | contradiction | (obtain ⟨rfl,_⟩ := h; decide)
+
+/-- Single final refinement over the landed terminating first-marker branches.
+    The disjuncts are concrete branch conditions and spec verdicts; no trace
+    or callee-existence hypothesis appears in the statement. -/
+theorem ni_jpeg_header_exs (m : Mem) (bd ip size : Nat) (d : List UInt8)
+    (ro : Bool) (hro : ro = false) (hm : m bd = some d)
+    (hsl : size ≤ d.length) (hlen : d.length < U64MAX)
+    (blk : List UInt8) (hinfo : m ip = some blk)
+    (hbdne : bd ≠ ip)
+    (code : Nat) (hspec : jpegHeader size d = .error code)
+    (Hcase : Covered size d blk code) :
     ∃ s' blkF, ExS Gen.prog
       ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr ip 0], m, ro⟩
       Gen.ni_jpeg_header.body (.ret (some (.int i32 code))) s' ∧
       s'.mem = m.upd ip blkF ∧ jpegHeader size d = .error code := by
   classical
+  unfold Covered at Hcase
   rcases Hcase with h1 | h2 | h3 | h6 | h21 | h22 | h23 | h25 | h26 | h27 | h28 |
     h30 | h31 | h32 | h18 | h19 | h20 | hfalse
   · rcases h1 with ⟨rfl, hbad⟩

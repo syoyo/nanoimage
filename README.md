@@ -10,7 +10,9 @@ Embeddable image loading and writing in C11.
   - Supports bit depths 1/2/4/8/16 where valid for the color type
   - Validates PNG chunk CRC
   - Supports iPhone CgBI PNG streams
-  - Uses `hosted/nanoimage_zlib.c` for zlib/raw-deflate inflate
+  - Uses the freestanding inflater in `src/nanoimage_inflate.c` for zlib and raw DEFLATE.
+    Single IDAT streams use the input directly. Fragmented streams reserve
+    caller scratch for a span table, alignment and up to the input size for joined bytes.
   - Writes 8-bit/16-bit grayscale, gray+alpha, RGB, and RGBA PNG via streaming callback or in-memory buffer
 - `hosted/nanoimage_jpeg.c` + `include/nanoimage_jpeg.h`
   - Decodes baseline 8-bit JPEG for grayscale and 3-component YCbCr->RGB
@@ -26,7 +28,8 @@ Embeddable image loading and writing in C11.
   - Decodes the first GIF image/frame with palette, transparency, interlace, and LZW support
   - Writes still-image GIF with streaming LZW output, fixed-palette quantization, and optional single transparent index from alpha
 - `hosted/nanoimage_zlib.c` + `include/nanoimage_zlib.h`
-  - Inflate helper for zlib and raw-deflate streams (uses zlib library)
+  - Compatibility wrappers for the native zlib and raw DEFLATE decoder.
+    The PNG writer and reference tests still use system zlib.
 
 ## Two-phase decode API
 
@@ -89,11 +92,15 @@ for scope and status. Run `make lean-check` and `make lean-diff`.
 make test
 ```
 
-With Safe C 0.5.25 installed, run `make safe-check` for syntax and ownership
+With Safe C 0.5.32 installed, run `make safe-check` for syntax and ownership
 checks and `make test-safe` to run unit tests with instrumented decoder cores.
 Set `SAFECC=/path/to/safecc` to select the compiler. The checked sources are
 listed in `src/safe_c_checked.txt`. Hosted code and the test harness use the
-ordinary C compiler.
+ordinary C compiler. Both Safe C targets select runtime bounds checking.
+Run `make safe-proven` for compile-time bounds checks on the shared scalar
+core, GIF and PNG collectors, and all five info and load entry pairs.
+PNG spans store offsets and lengths. Run the corpus with
+`make pngsuite PNGSUITE_DIR=/path/to/stb/tests/pngsuite`.
 
 ## xmake
 

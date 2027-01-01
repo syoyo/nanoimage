@@ -39,8 +39,6 @@ theorem ni_bmp_decode_into_palette_index_exs (m : Mem) (d obl : List UInt8)
     (hpx64 : h.pixelOffset + h.rowStride * h.height < 2 ^ 64)
     (hpalok : h.paletteOffset + h.paletteEntries * 4 ≤ h.pixelOffset)
     (hpx8 : ∀ y i, y < h.height → i < h.width → h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i < d.length)
-    (hpos8 : h.bitCount = 8 → ∀ y i, y < h.height → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx8 : h.bitCount = 8 → ∀ y i, y < h.height → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then y else h.height - 1 - y) * h.rowStride + i) < h.paletteEntries)
     (y0 x0 : Nat) (hy0 : y0 < h.height) (hx0 : x0 < h.width)
     (hpreRows : ∀ yy i, yy < y0 → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
     (hpreRow : ∀ i, i < x0 → ∃ bs, bmpPixel d h y0 i = .ok bs)
@@ -388,7 +386,7 @@ theorem ni_bmp_decode_into_palette_index_exs (m : Mem) (d obl : List UInt8)
     exact hout
   obtain ⟨sP, hLoopFail⟩ :=
     ni_bmp_loop1_iter_fail m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48 h hbc
-      hw hwv hht hhtwv htop htopd houtFail hobl64 hpx8 (hpos8 hbc) (hidx8 hbc)
+      hw hwv hht hhtwv htop htopd houtFail hobl64 hpx8 (by omega : h.paletteOffset + h.paletteEntries * 4 ≤ d.length)
       hwidth y0 hy0 hpreRows x0 hx0 hpreRow hbad ro hro
       y0 0 s8 (by omega) (by omega)
       hl0_8 hl2_8 hl3_8 hl5_8 hl7_8 hl8_8 hl9_8 hl10_8 hl11_8 hl12_8 hl13_8 hros

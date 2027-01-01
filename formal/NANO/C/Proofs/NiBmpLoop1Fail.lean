@@ -22,8 +22,7 @@ theorem ni_bmp_loop1_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
     (hout : h.height * (h.width * 3) ≤ obl.length)
     (hlen : obl.length < 2 ^ 64)
     (hsrc : ∀ yy i, yy < h.height → i < h.width → h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i < d.length)
-    (hpal : ∀ yy i, yy < h.height → i < h.width → h.paletteOffset + byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) * 4 + 3 ≤ d.length)
-    (hidx : ∀ yy i, yy < h.height → i < h.width → byteAt d (h.pixelOffset + (if h.topDown = 1 then yy else h.height - 1 - yy) * h.rowStride + i) < h.paletteEntries)
+    (hpalEnd : h.paletteOffset + h.paletteEntries * 4 ≤ d.length)
     (hwidth : 1 ≤ h.width)
     (y0 : Nat) (hy0 : y0 < h.height)
     (hpreRows : ∀ yy i, yy < y0 → i < h.width → ∃ bs, bmpPixel d h yy i = .ok bs)
@@ -56,7 +55,7 @@ theorem ni_bmp_loop1_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
       subst y0
       obtain ⟨s', hBody⟩ :=
         ni_bmp_loop1_step_fail_exs m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48 h hbc
-          hw hwv hht hhtwv htop htopd hout hlen y hy0 hsrc hpal hidx hpreRows hwidth
+          hw hwv hht hhtwv htop htopd hout hlen y hy0 hsrc hpalEnd hpreRows hwidth
           x0 hx0 hpreRow hbad ro hro s hl0 hl2 hl3 hl5 hl7 hl8 hl9 hl10 hl11 hl12 hl13
           hros smem hmem2 smem2
       refine ⟨s', ?_⟩
@@ -69,7 +68,7 @@ theorem ni_bmp_loop1_iter_fail (m : Mem) (d obl : List UInt8) (bd ob : Nat)
       obtain ⟨sI, s5, hBody, hSet5, h0_5, h2_5, h3_5, h5_5, h7_5, h8_5, h9_5, h10_5,
         h11_5, h12_5, h13_5, hMem5, hMem5bd, hMem5_2, hro5⟩ :=
         ni_bmp_loop1_step_ok_exs m d obl bd ob hm hd hob hd0 ho2 bd2 info hinfo h48 h hbc
-          hw hwv hht hhtwv htop htopd hout hlen y hyh hsrc hpal hidx
+          hw hwv hht hhtwv htop htopd hout hlen y hyh hsrc hpalEnd
           (fun yy i hyy hi => hpreRows yy i (by omega) hi) hwidth
           (fun i hi => hpreRows y i (by omega) hi) ro hro s
           hl0 hl2 hl3 hl5 hl7 hl8 hl9 hl10 hl11 hl12 hl13 hros smem hmem2 smem2

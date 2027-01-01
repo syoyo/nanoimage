@@ -4,11 +4,11 @@
  * a 2^12 cos table; the intermediate is caller scratch (no local arrays). The
  * float ni_idct_block in the shell is replaced by this. */
 
-static int64_t ni_jpeg_c(int f) {
+int64_t ni_jpeg_c(int f) {
   return (f == 0) ? 2896 : 4096;
 }
 
-static int64_t ni_jpeg_cos(int f, int p) {
+int64_t ni_jpeg_cos(int f, int p) {
   switch (f * 8 + p) {
     case 0:
       return 4096;

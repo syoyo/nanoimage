@@ -1,5 +1,5 @@
 #include "nanoimage_gif.h"
-#include "nanoimage_core.h"
+#include "nanoimage_load_core.h"
 
 #include "nanoimage_alloc_internal.h"
 
@@ -24,23 +24,11 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
 
 int ni_gif_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_gif_info gif;
-  int code;
 
   if ((bytes == NULL) || (info == NULL)) {
     return NI_ERR_INVALID_ARGUMENT;
   }
-  code = ni_gif_header(bytes, size, &gif);
-  if (code != NI_GIF_OK) {
-    return code;
-  }
-  info->width = gif.width;
-  info->height = gif.height;
-  info->channels = 4u;
-  info->bit_depth = 8u;
-  info->row_stride = (gif.height != 0u) ? gif.output_size / gif.height : 0u;
-  info->data_size = gif.output_size;
-  info->scratch_size = NI_GIF_SCRATCH_SIZE;
-  return NI_GIF_OK;
+  return ni_gif_info_core(bytes, size, &gif, info, NI_GIF_SCRATCH_SIZE);
 }
 
 int ni_gif_decode(const uint8_t *bytes, size_t size, const uint8_t *data,
@@ -88,7 +76,10 @@ int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
   size_t compressed_size = 0u;
   int code;
   /* LZW scratch lives on the stack so the allocator footprint is unchanged. */
-  uint16_t scratch[NI_GIF_SCRATCH_SIZE / 2u];
+  uint16_t prefix[NI_GIF_DICT_SIZE] = {0};
+  uint8_t suffix[NI_GIF_DICT_SIZE] = {0};
+  uint8_t stack[NI_GIF_DICT_SIZE];
+  uint8_t empty = 0u;
 
   if ((bytes == NULL) || (out == NULL)) {
     ni_set_error(err, err_capacity, "invalid argument");
@@ -119,13 +110,6 @@ int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                    ni_strerror(NI_FORMAT_GIF, NI_ERR_OUT_OF_MEMORY));
       return 0;
     }
-    code = ni_gif_collect(bytes, size, gif.data_offset, compressed,
-                          compressed_size, &compressed_size);
-    if (code != NI_GIF_OK) {
-      ni_stbi_free(compressed);
-      ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_GIF, code));
-      return 0;
-    }
   }
 
   pixels = (uint8_t *)ni_stbi_malloc(info.data_size);
@@ -136,8 +120,10 @@ int ni_load_gif_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
-  code = ni_gif_decode(bytes, size, compressed, compressed_size, &info, pixels,
-                       info.data_size, scratch, sizeof(scratch));
+  memset(pixels, 0, info.data_size);
+  code = ni_gif_load_core(bytes, size, &gif, compressed ? compressed : &empty,
+                          compressed_size, pixels, info.data_size, prefix,
+                          suffix, stack, &compressed_size);
   ni_stbi_free(compressed);
   if (code != NI_GIF_OK) {
     ni_stbi_free(pixels);

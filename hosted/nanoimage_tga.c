@@ -1,5 +1,5 @@
 #include "nanoimage_tga.h"
-#include "nanoimage_core.h"
+#include "nanoimage_load_core.h"
 
 #include "nanoimage_alloc_internal.h"
 
@@ -21,23 +21,11 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
 
 int ni_tga_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   ni_tga_info tga;
-  int code;
 
   if ((bytes == NULL) || (info == NULL)) {
     return NI_ERR_INVALID_ARGUMENT;
   }
-  code = ni_tga_header(bytes, size, &tga);
-  if (code != NI_TGA_OK) {
-    return code;
-  }
-  info->width = tga.width;
-  info->height = tga.height;
-  info->channels = tga.channels;
-  info->bit_depth = 8u;
-  info->row_stride = (tga.height != 0u) ? tga.output_size / tga.height : 0u;
-  info->data_size = tga.output_size;
-  info->scratch_size = 0u;
-  return NI_TGA_OK;
+  return ni_tga_info_core(bytes, size, &tga, info, 0u);
 }
 
 int ni_tga_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
@@ -65,6 +53,7 @@ int ni_tga_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
 int ni_load_tga_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
                             char *err, size_t err_capacity) {
   ni_image_info info;
+  ni_tga_info parsed;
   uint8_t *pixels;
   int code;
 
@@ -87,7 +76,8 @@ int ni_load_tga_from_memory(const uint8_t *bytes, size_t size, ni_image *out,
     return 0;
   }
 
-  code = ni_tga_decode(bytes, size, &info, pixels, info.data_size);
+  memset(pixels, 0, info.data_size);
+  code = ni_tga_load_core(bytes, size, &parsed, pixels, info.data_size);
   if (code != NI_TGA_OK) {
     ni_stbi_free(pixels);
     ni_set_error(err, err_capacity, "%s", ni_strerror(NI_FORMAT_TGA, code));

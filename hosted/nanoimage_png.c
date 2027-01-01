@@ -1,10 +1,8 @@
 #include "nanoimage_png.h"
-#include "nanoimage_core.h"
+#include "nanoimage_load_core.h"
 
 #include "nanoimage_alloc_internal.h"
 #include "nanoimage_png_custom_internal.h"
-#include "nanoimage_zlib.h"
-#include "nanoimage_zlib_internal.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -20,8 +18,28 @@ static void ni_set_error(char *err, size_t cap, const char *fmt, ...) {
   va_end(args);
 }
 
-static size_t ni_png_scratch_size(size_t span_count, size_t raw_size) {
-  return span_count * sizeof(ni_span) + raw_size;
+/* The native inflater takes contiguous input. A single IDAT aliases the
+ * original buffer. For fragmented streams, reserve space to join payloads
+ * and to align the span table inside arbitrary caller-provided storage. */
+static int ni_png_scratch_size(size_t size, size_t count, size_t raw_size,
+                               size_t *required) {
+  size_t extra = 0u;
+  if (count > 1u) {
+    const size_t pad = _Alignof(ni_span) - 1u;
+    if (size > SIZE_MAX - pad) {
+      return NI_PNG_ERR_OUTPUT_OVERFLOW;
+    }
+    extra = size + pad;
+  }
+  if (count > (SIZE_MAX - extra) / sizeof(ni_span)) {
+    return NI_PNG_ERR_OUTPUT_OVERFLOW;
+  }
+  extra += count * sizeof(ni_span);
+  if (raw_size > SIZE_MAX - extra) {
+    return NI_PNG_ERR_OUTPUT_OVERFLOW;
+  }
+  *required = extra + raw_size;
+  return NI_PNG_OK;
 }
 
 int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
@@ -32,7 +50,7 @@ int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   if ((bytes == NULL) || (info == NULL)) {
     return NI_ERR_INVALID_ARGUMENT;
   }
-  code = ni_png_header(bytes, size, &png);
+  code = ni_png_info_core(bytes, size, &png, info, 0u);
   if (code != NI_PNG_OK) {
     return code;
   }
@@ -40,14 +58,7 @@ int ni_png_info_read(const uint8_t *bytes, size_t size, ni_image_info *info) {
   if (code != NI_PNG_OK) {
     return code;
   }
-  info->width = png.width;
-  info->height = png.height;
-  info->channels = png.out_channels;
-  info->bit_depth = (png.color_type == 3u) ? 8u : png.bit_depth;
-  info->row_stride = (png.height != 0u) ? png.output_size / png.height : 0u;
-  info->data_size = png.output_size;
-  info->scratch_size = ni_png_scratch_size(span_count, png.raw_size);
-  return NI_PNG_OK;
+  return ni_png_scratch_size(size, span_count, png.raw_size, &info->scratch_size);
 }
 
 int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
@@ -59,7 +70,11 @@ int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
   size_t span_count;
   size_t collected = 0u;
   size_t inflated = 0u;
-  int inflated_ok;
+  ni_inflate_scratch state;
+  ni_span single;
+  const uint8_t *compressed;
+  size_t compressed_size;
+  size_t required;
   int code;
 
   if ((bytes == NULL) || (info == NULL) || (out == NULL) ||
@@ -82,11 +97,24 @@ int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
   if (code != NI_PNG_OK) {
     return code;
   }
-  if (scratch_size < ni_png_scratch_size(span_count, png.raw_size)) {
+  code = ni_png_scratch_size(size, span_count, png.raw_size, &required);
+  if (code != NI_PNG_OK) {
+    return code;
+  }
+  if (scratch_size < required) {
     return NI_ERR_SCRATCH_TOO_SMALL;
   }
-  spans = (ni_span *)scratch;
-  raw = (uint8_t *)scratch + span_count * sizeof(ni_span);
+  if (span_count == 0u) {
+    return NI_PNG_ERR_IDAT_SIZE;
+  }
+  raw = (uint8_t *)scratch;
+  spans = &single;
+  if (span_count > 1u) {
+    const size_t alignment = _Alignof(ni_span);
+    size_t pad = (alignment - (uintptr_t)raw % alignment) % alignment;
+    spans = (ni_span *)(void *)(raw + pad);
+    raw += pad + span_count * sizeof(ni_span);
+  }
 
   /* Collect contiguous IDAT data spans (the header already validated the
    * chunk structure and CRCs). */
@@ -98,21 +126,26 @@ int ni_png_decode(const uint8_t *bytes, size_t size, const ni_image_info *info,
     return NI_PNG_ERR_IDAT_SIZE;
   }
 
+  if (span_count == 1u) {
+    compressed = bytes + single.offset;
+    compressed_size = single.size;
+  } else {
+    uint8_t *joined = raw + png.raw_size;
+    size_t i;
+    compressed_size = 0u;
+    for (i = 0u; i < span_count; ++i) {
+      if (spans[i].size > size - compressed_size) {
+        return NI_PNG_ERR_IDAT_SIZE;
+      }
+      memcpy(joined + compressed_size, bytes + spans[i].offset, spans[i].size);
+      compressed_size += spans[i].size;
+    }
+    compressed = joined;
+  }
+
   memset(out, 0, png.output_size);
-  inflated_ok =
-      (png.cgbi != 0u)
-          ? ni_zlib_inflate_raw_spans(spans, span_count, raw, png.raw_size,
-                                      &inflated, NULL, 0u)
-          : ni_zlib_inflate_stored_spans(spans, span_count, raw, png.raw_size,
-                                         &inflated, NULL, 0u);
-  if (!inflated_ok) {
-    return NI_ERR_INFLATE;
-  }
-  if (inflated != png.raw_size) {
-    return NI_PNG_ERR_IDAT_SIZE;
-  }
-  return ni_png_decode_raw_into(bytes, raw, png.raw_size, &png, out, out_cap,
-                                size);
+  return ni_png_load_core(bytes, size, &png, compressed, compressed_size, raw,
+                          png.raw_size, out, out_cap, &state, &inflated);
 }
 
 int ni_load_png_from_memory(const uint8_t *bytes, size_t size, ni_image *out,

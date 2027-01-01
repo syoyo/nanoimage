@@ -26,7 +26,7 @@ import NANO.C.Proofs.NiJpegSosFields
 import NANO.C.Proofs.NiJpegSosData
 import NANO.C.Proofs.NiJpegSosGoC
 import NANO.C.Proofs.NiJpegHeaderTrace
-import NANO.C.Proofs.NiJpegDecodeConcrete
+import NANO.C.Proofs.NiJpegGuardError
 
 set_option linter.unusedVariables false
 set_option linter.unusedSimpArgs false
@@ -827,7 +827,7 @@ structure JpegDecodeReady (m : Mem) (bd sz ip op bp dp tp brp outCap : Nat)
   tmpLen : tmpblk.length = 512
   brInit : ∃ esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat,
     val0 < 4294967296 ∧ sym0 < 256 ∧ saw0 < 4294967296 ∧
-    m brp = some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
+    m brp = some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 jpegReaderPadding)
   ptrNonzero : bd ≠ 0 ∧ ip ≠ 0 ∧ op ≠ 0 ∧ bp ≠ 0 ∧ dp ≠ 0 ∧ tp ≠ 0 ∧ brp ≠ 0
   ptrDist : JpegPtrDistinct (jpegPtrsOf bd ip op bp dp tp brp)
   bounds : st.scanOffset ≤ sz ∧ sz ≤ data.length ∧
@@ -874,27 +874,42 @@ theorem JpegDecodeReady.upd_info {m : Mem} {bd sz ip op bp dp tp brp outCap : Na
       hv, hs, hsw, hm⟩ := h.brInit
     refine ⟨esize0, bp0, bb0, bc0, saw0, val0, sym0, hv, hs, hsw, ?_⟩
     change (if brp = ip then some infoBlkNew else m brp) =
-      some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 data)
+      some (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 jpegReaderPadding)
     rw [if_neg (fun hh : brp = ip => h.ptrDist.infoPtr_brPtr hh.symm)]
     exact hm
 
 namespace Final
 
-/-- Concrete outer JPEG decode refinement from spec success, `InfoMatches` and
+/-- Concrete outer JPEG decode refinement from any spec result, `InfoMatches` and
     the caller-side memory/pointer contract. -/
-theorem ni_jpeg_decode_into_exs
+theorem ni_jpeg_decode_into_result_exs
     (m : Mem) (ro : Bool) (hro : ro = false)
     (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
-    (infoBlk data outBlk tmpblk : List UInt8)
+    (infoBlk data tmpblk : List UInt8) (result : Except Nat (List UInt8))
     (hInfo : StateInv.InfoMatches infoBlk st)
     (hReady : JpegDecodeReady m bd sz ip op bp dp tp brp outCap st data tmpblk)
     (hInfoMem : m ip = some infoBlk)
-    (hDec : jpegDecodeInto st sz data outCap = .ok outBlk) :
+    (hDec : jpegDecodeInto st sz data outCap = result) :
     ∃ s', ExS Gen.prog (jpegEntryState bd sz ip op bp dp tp brp outCap m ro)
-        Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem op = some outBlk ∧ s'.ro = ro := by
-  obtain ⟨_, hcap, hrestart⟩ :=
-    jpegDecodeInto_ok_guards st sz data outCap outBlk hDec
+        Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) s' ∧
+      ∀ outBlk, result = .ok outBlk → s'.mem op = some outBlk ∧ s'.ro = ro := by
+  have stride := Nat.ne_of_gt hReady.layout.stride_pos
+  by_cases guard : ∃ e, jpegGuardError st outCap e
+  · obtain ⟨e, err⟩ := guard
+    have eq := hDec.symm.trans (err.spec sz data)
+    rw [eq]
+    have hw : st.width ≠ 0 := by intro h; simp [h] at stride
+    obtain ⟨t, ret, _⟩ := ni_jpeg_decode_guard_err_exs m ro bd sz ip op bp dp tp brp
+      outCap e st infoBlk hInfoMem hInfo (hInfo.widthSlice hw)
+      (hInfo.heightSlice (Nat.ne_of_gt hReady.layout.height_pos))
+      hReady.bounds.2.2.1 err
+    exact ⟨t, ret, fun _ h => by cases h⟩
+  have hcap : st.width * st.channels * st.height ≤ outCap := by
+    by_contra h
+    exact guard ⟨11, by simp [jpegGuardError, stride, Nat.lt_of_not_ge h]⟩
+  have hrestart : ¬ (st.haveRestart = true ∧ st.restart ≠ 0) := by
+    intro h
+    exact guard ⟨10, by simp [jpegGuardError, stride, Nat.not_lt_of_ge hcap, h.1, h.2]⟩
   have hsoLe := hReady.bounds.1
   have hsizeLe := hReady.bounds.2.1
   have hcap64 := hReady.bounds.2.2.1
@@ -922,14 +937,31 @@ theorem ni_jpeg_decode_into_exs
   have hTmpMem' : m ctx.p.tmpPtr = some tmpblk := by
     simpa [ctx, mkJpegCtx, jpegPtrsOf] using hReady.tmpInit
   have hBrInit' : m ctx.p.brPtr = some
-      (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data) := by
+      (jbrBlockVO bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 jpegReaderPadding) := by
     simpa [ctx, mkJpegCtx, jpegPtrsOf] using hBrInit
-  exact ni_jpeg_decode_into_exs_concrete ctx m ro hro tmpblk outBlk outCap
+  exact ni_jpeg_decode_into_exs_concrete ctx m ro hro tmpblk result outCap
     esize0 bp0 bb0 bc0 saw0 val0 sym0
     hInfoMem' hData' hOutMem' hBlkMem' hDecMem' hTmpMem' hReady.tmpLen hBrInit'
     hval0 hsym0 hsaw0 hbd hip hop hbp hdp htp hbrp
     hsoLe hsoLeData (by simpa [ctx, mkJpegCtx] using hcap) hcap64 hrestart
     (by simpa [ctx, mkJpegCtx] using hDec)
+
+/-- Concrete outer JPEG decode refinement from spec success, `InfoMatches` and
+    the caller-side memory/pointer contract. -/
+theorem ni_jpeg_decode_into_exs
+    (m : Mem) (ro : Bool) (hro : ro = false)
+    (bd sz ip op bp dp tp brp outCap : Nat) (st : JpegSt)
+    (infoBlk data outBlk tmpblk : List UInt8)
+    (hInfo : StateInv.InfoMatches infoBlk st)
+    (hReady : JpegDecodeReady m bd sz ip op bp dp tp brp outCap st data tmpblk)
+    (hInfoMem : m ip = some infoBlk)
+    (hDec : jpegDecodeInto st sz data outCap = .ok outBlk) :
+    ∃ s', ExS Gen.prog (jpegEntryState bd sz ip op bp dp tp brp outCap m ro)
+        Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
+      s'.mem op = some outBlk ∧ s'.ro = ro := by
+  obtain ⟨t, ret, post⟩ := ni_jpeg_decode_into_result_exs m ro hro bd sz ip op bp dp tp brp
+    outCap st infoBlk data tmpblk (.ok outBlk) hInfo hReady hInfoMem hDec
+  exact ⟨t, ret, post outBlk rfl⟩
 
 end Final
 

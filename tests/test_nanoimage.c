@@ -6,6 +6,7 @@
 #include "nanoimage_zlib.h"
 
 #include "../src/nanoimage_core.h"
+#include "../src/nanoimage_load_core.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -161,6 +162,23 @@ static int test_png_split_idat(void) {
             image.data[3] == 255u,
         "split-idat png pixel value");
   ni_image_free(&image);
+  {
+    ni_image_info info;
+    uint8_t storage[257];
+    uint8_t out[4];
+    CHECK(ni_png_info_read(png, sizeof(png), &info) == NI_PNG_OK,
+          "split-idat scratch query");
+    CHECK(info.scratch_size > 0u && info.scratch_size < sizeof(storage),
+          "split-idat scratch size");
+    CHECK(ni_png_decode(png, sizeof(png), &info, out, sizeof(out), storage + 1,
+                        info.scratch_size - 1u) == NI_ERR_SCRATCH_TOO_SMALL,
+          "split-idat short scratch");
+    CHECK(ni_png_decode(png, sizeof(png), &info, out, sizeof(out), storage + 1,
+                        info.scratch_size) == NI_PNG_OK,
+          "split-idat exact unaligned scratch");
+    CHECK(out[0] == 255u && out[1] == 0u && out[2] == 0u && out[3] == 255u,
+          "split-idat two-phase pixel");
+  }
   return 0;
 }
 
@@ -622,6 +640,34 @@ static int test_jpeg_color_420(void) {
   CHECK(image.bit_depth == 8u, "jpeg color bit depth");
   CHECK(image.data_size == 48u, "jpeg color pixel size");
   ni_image_free(&image);
+  return 0;
+}
+
+static int test_jpeg_missing_scan(void) {
+  /* APP1, COM, fill and EOI. Each prefix ends before a scan. */
+  static const uint8_t data[] = {0xff, 0xd8, 0xff, 0xe1, 0, 3, 42,
+                                 0xff, 0xfe, 0, 2, 0xff, 0xff, 0xd9};
+  size_t n;
+  for (n = 11; n <= sizeof(data); ++n) {
+    ni_jpeg_info meta = {0}, load = {0};
+    ni_image_info info;
+    ni_jpeg_bit_reader br = {0};
+    int16_t block[768] = {0};
+    int64_t tmp[64];
+    uint8_t decoded[768] = {0}, out[1] = {77};
+    unsigned char before[sizeof(info)];
+    memset(&info, 0, sizeof(info));
+    memcpy(before, &info, sizeof(info));
+    br.data = data;
+    br.size = n;
+    CHECK(ni_jpeg_info_core(data, n, &meta, &info, 0) == NI_JPEG_ERR_NO_SCAN,
+          "JPEG info missing scan");
+    CHECK(memcmp(before, &info, sizeof(info)) == 0, "JPEG metadata unchanged");
+    CHECK(ni_jpeg_load_core(data, n, &load, out, sizeof(out), block, decoded,
+                            tmp, &br) == NI_JPEG_ERR_NO_SCAN,
+          "JPEG load missing scan");
+    CHECK(out[0] == 77, "JPEG pixels unchanged");
+  }
   return 0;
 }
 
@@ -1100,7 +1146,55 @@ static int test_geometry_limits(void) {
   return failed;
 }
 
+static int test_gif_collect(void) {
+  const uint8_t d[] = {99, 2, 1, 2, 1, 3, 0};
+  uint8_t out[4] = {0, 0, 0, 42};
+  size_t n = 99;
+  CHECK(ni_gif_collect_size(d, sizeof(d), 1, &n) == 0 && n == 3, "GIF size");
+  CHECK(ni_gif_collect(d, sizeof(d), 1, out, 2, &n) == NI_GIF_ERR_OUTPUT_OVERFLOW &&
+        n == 3 && out[2] == 0, "GIF short output");
+  CHECK(ni_gif_collect(d, sizeof(d), 1, out, 3, &n) == 0 &&
+        n == 3 && out[0] == 1 && out[1] == 2 && out[2] == 3 && out[3] == 42, "GIF copy");
+  CHECK(ni_gif_collect(d, 5, 1, out, 3, &n) == NI_GIF_ERR_TRUNCATED_STREAM, "GIF truncated");
+  CHECK(ni_gif_collect_size(d, 6, 1, &n) == NI_GIF_ERR_TRUNCATED_STREAM, "GIF missing terminator");
+  CHECK(ni_gif_collect(d, sizeof(d), 6, out, 0, &n) == 0 && !n, "GIF empty");
+  return 0;
+}
+
+/* Collection follows header validation. CRC fields are ignored here. */
+static int test_png_collect(void) {
+  const uint8_t d[] = {
+    137,80,78,71,13,10,26,10,
+    0,0,0,1,'I','D','A','T',42,0,0,0,0,
+    0,0,0,0,'t','E','X','t',0,0,0,0,
+    0,0,0,0,'I','D','A','T',0,0,0,0,
+    0,0,0,0,'I','E','N','D',0,0,0,0,
+    0,0,0,0,'I','D','A','T',0,0,0,0
+  };
+  const uint8_t huge[20] = {0,0,0,0,0,0,0,0,255,255,255,255,'I','D','A','T'};
+  ni_span spans[3] = {{0, 0}, {0, 0}, {0, 77}};
+  size_t n = 99;
+  CHECK(ni_png_idat_count(huge, sizeof(huge), &n) == NI_PNG_ERR_TRUNCATED &&
+        ni_png_collect_idat(huge, sizeof(huge), spans, 3, &n) == NI_PNG_ERR_TRUNCATED &&
+        n == 99, "PNG IDAT length plus framing must not wrap");
+  CHECK(ni_png_idat_count(d, sizeof(d), &n) == 0 && n == 2, "PNG IDAT count");
+  n = 99;
+  CHECK(ni_png_collect_idat(d, sizeof(d), spans, 1, &n) == NI_PNG_ERR_IDAT_SIZE &&
+        n == 99 && spans[0].offset == 16 && !spans[1].offset, "PNG short span array");
+  CHECK(ni_png_collect_idat(d, sizeof(d), spans, 3, &n) == 0 && n == 2 &&
+        spans[0].size == 1 && d[spans[0].offset] == 42 &&
+        spans[1].offset == 41 && spans[1].size == 0 &&
+        spans[2].size == 77, "PNG IDAT spans and IEND");
+  CHECK(ni_png_idat_count(d, 20, &n) == NI_PNG_ERR_TRUNCATED && n == 2,
+        "PNG truncated IDAT count");
+  CHECK(ni_png_collect_idat(d, 20, spans, 0, &n) == NI_PNG_ERR_TRUNCATED && n == 2,
+        "PNG truncation before capacity");
+  return 0;
+}
+
 int main(void) {
+  CHECK(test_png_collect() == 0, "PNG collection");
+  CHECK(test_gif_collect() == 0, "GIF collection");
   if (test_geometry_limits() != 0) return 1;
   if (test_zlib_stored() != 0) {
     return 1;
@@ -1174,6 +1268,7 @@ int main(void) {
   if (test_jpeg_color_420() != 0) {
     return 1;
   }
+  if (test_jpeg_missing_scan() != 0) return 1;
   if (test_jpeg_rejects_oversized_dht() != 0) {
     return 1;
   }

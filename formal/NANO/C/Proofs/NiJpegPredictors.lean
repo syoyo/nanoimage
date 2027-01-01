@@ -7,11 +7,11 @@ open NANO NANO.C
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 10000
 
-private def Predictors (d : DJ) : Prop :=
+def JpegPredictors (d : DJ) : Prop :=
   (-32768 ≤ d.pd0 ∧ d.pd0 ≤ 32767) ∧ (-32768 ≤ d.pd1 ∧ d.pd1 ≤ 32767) ∧
     (-32768 ≤ d.pd2 ∧ d.pd2 ≤ 32767)
 
-private theorem ranges {dj : DJ} (p : Predictors dj) (c : Nat) : DcSignedRanges dj c := by
+private theorem ranges {dj : DJ} (p : JpegPredictors dj) (c : Nat) : DcSignedRanges dj c := by
   have h : -32768 ≤ jpegPd dj c ∧ jpegPd dj c ≤ 32767 := by
     unfold jpegPd
     split
@@ -27,8 +27,8 @@ private theorem ranges {dj : DJ} (p : Predictors dj) (c : Nat) : DcSignedRanges 
 
 variable {st : JpegSt} {ent : List UInt8} {sz c base qt dc ac n k : Nat} {d t : DJ}
 
-private theorem pred_dc (p : Predictors d)
-    (h : jpegDecodeDc st ent sz d c base qt dc = .ok t) : Predictors t := by
+private theorem pred_dc (p : JpegPredictors d)
+    (h : jpegDecodeDc st ent sz d c base qt dc = .ok t) : JpegPredictors t := by
   unfold jpegDecodeDc at h
   simp only [Bind.bind, Except.bind, Pure.pure, Except.pure, throw, throwThe,
     MonadExcept.throw, MonadExceptOf.throw] at h
@@ -48,17 +48,17 @@ private theorem pred_dc (p : Predictors d)
     | some pair =>
       obtain ⟨v,b⟩ := pair
       simp only [hg] at h
-      unfold Predictors at p
+      unfold JpegPredictors at p
       by_cases h0 : c = 0
       · simp only [h0, ite_true] at h
         split at h
         · contradiction
-        cases h; simp only [Predictors] at *; omega
+        cases h; simp only [JpegPredictors] at *; omega
       by_cases h1 : c = 1 <;> simp only [h0, h1, ite_true, ite_false] at h <;>
-        split_ifs at h <;> first | contradiction | (cases h; simp only [Predictors] at *; omega)
+        split_ifs at h <;> first | contradiction | (cases h; simp only [JpegPredictors] at *; omega)
 
-private theorem pred_ac (p : Predictors d)
-    (h : jpegAcLoop st ent sz qt base ac n k d = .ok t) : Predictors t := by
+private theorem pred_ac (p : JpegPredictors d)
+    (h : jpegAcLoop st ent sz qt base ac n k d = .ok t) : JpegPredictors t := by
   induction n generalizing k d with
   | zero => rw [jpegAcLoop_zero] at h; contradiction
   | succ n ih =>
@@ -70,12 +70,12 @@ private theorem pred_ac (p : Predictors d)
     · exact ih (by exact p) h'
     · exact ih (by exact p) h'
 
-private theorem pred_dec (p : Predictors d) (dec : List UInt8) : Predictors {d with dec := dec} := p
+private theorem pred_dec (p : JpegPredictors d) (dec : List UInt8) : JpegPredictors {d with dec := dec} := p
 
 attribute [local irreducible] jpegAcLoop jpegDecodeDc jpegDecodeBlock
 
-private theorem pred_block (p : Predictors d)
-    (h : jpegDecodeBlock st ent sz d c base qt dc ac = .ok t) : Predictors t := by
+private theorem pred_block (p : JpegPredictors d)
+    (h : jpegDecodeBlock st ent sz d c base qt dc ac = .ok t) : JpegPredictors t := by
   rw [jpegDecodeBlock_eq_stages] at h
   cases ha : jpegDecodeDc st ent sz (jpegZeroDJ d base) c base qt dc with
   | error e => rw [ha] at h; simp at h
@@ -90,47 +90,51 @@ private theorem pred_block (p : Predictors d)
       have pb := @pred_ac st ent sz base qt ac 128 1 a b pa hb
       exact pred_dec pb _
 
-private theorem pred_bs {bc : Nat} (p : Predictors d)
-    (h : jpegMCU.cs.bs st ent sz c qt bc dc ac n k d = .ok t) :
-    JpegBsDcSafe st ent sz c qt bc dc ac n k d ∧ Predictors t := by
+/-- The signed arithmetic precondition holds up to and including a failing
+    block. Only successful blocks need to establish the next predictor. -/
+theorem jpeg_block_predictors_safe {bc : Nat} (p : JpegPredictors d) :
+    JpegBsDcSafe st ent sz c qt bc dc ac n k d ∧
+    ∀ t, jpegMCU.cs.bs st ent sz c qt bc dc ac n k d = .ok t → JpegPredictors t := by
   induction n generalizing k d with
-  | zero => rw [jpegMcuBS_zero] at h; cases h; exact ⟨trivial,p⟩
+  | zero =>
+    rw [jpegMcuBS_zero]
+    exact ⟨trivial, fun _ h => by cases h; exact p⟩
   | succ n ih =>
-    rw [jpegMcuBS_succ] at h
-    rw [JpegBsDcSafe]
+    rw [jpegMcuBS_succ, JpegBsDcSafe]
     by_cases done : k ≥ bc
-    · rw [if_pos done] at h ⊢
-      cases h; exact ⟨trivial,p⟩
-    rw [if_neg done] at h ⊢
+    · rw [ite_eq_left done, ite_eq_left done]
+      exact ⟨trivial, fun _ h => by cases h; exact p⟩
+    rw [ite_eq_right done, ite_eq_right done]
     cases he : jpegDecodeBlock st ent sz d c ((c*4+k)*64) qt dc ac with
-    | error e => simp [he, Except.bind] at h
+    | error e => exact ⟨ranges p c, fun _ h => by cases h⟩
     | ok d' =>
-      simp only [he, Except.bind] at h
-      have next := ih (pred_block p he) h
-      exact ⟨⟨ranges p c,next.1⟩,next.2⟩
+      have next := ih (k := k + 1) (pred_block p he)
+      exact ⟨⟨ranges p c, next.1⟩, next.2⟩
 
-private theorem pred_cs (p : Predictors d)
-    (h : jpegMCU.cs st ent sz n c d = .ok t) :
-    JpegCsDcSafe st ent sz n c d ∧ Predictors t := by
+theorem jpeg_component_predictors_safe (p : JpegPredictors d) :
+    JpegCsDcSafe st ent sz n c d ∧
+    ∀ t, jpegMCU.cs st ent sz n c d = .ok t → JpegPredictors t := by
   induction n generalizing c d with
-  | zero => rw [jpegMcuCS_zero] at h; cases h; exact ⟨trivial,p⟩
+  | zero =>
+    rw [jpegMcuCS_zero]
+    exact ⟨trivial, fun _ h => by cases h; exact p⟩
   | succ n ih =>
-    rw [jpegMcuCS_succ] at h
-    rw [JpegCsDcSafe]
+    rw [jpegMcuCS_succ, JpegCsDcSafe]
     by_cases done : c ≥ st.nscan
-    · rw [if_pos done] at h ⊢
-      cases h; exact ⟨trivial,p⟩
-    rw [if_neg done] at h ⊢
-    dsimp only at h ⊢
+    · rw [ite_eq_left done, ite_eq_left done]
+      exact ⟨trivial, fun _ h => by cases h; exact p⟩
+    rw [ite_eq_right done, ite_eq_right done]
+    dsimp only
     split
-    · rename_i e he; rw [he] at h; contradiction
+    · rename_i e he
+      exact ⟨(jpeg_block_predictors_safe p).1, fun _ h => by rw [he] at h; cases h⟩
     next d' he =>
-      rw [he] at h
-      have step := pred_bs p he
-      have next := ih step.2 h
-      exact ⟨⟨step.1,next.1⟩,next.2⟩
+      have next := ih (c := c+1) ((jpeg_block_predictors_safe p).2 _ he)
+      exact ⟨⟨(jpeg_block_predictors_safe p).1, next.1⟩, fun _ h => by
+        rw [he] at h
+        exact next.2 _ h⟩
 
-private theorem pred_go (p : Predictors d) (work : List (Nat × Nat)) (out : List UInt8) :
+private theorem pred_go (p : JpegPredictors d) (work : List (Nat × Nat)) (out : List UInt8) :
     JpegGoDcSafe st ent sz n work d out := by
   induction n generalizing work d out with
   | zero => trivial
@@ -140,12 +144,16 @@ private theorem pred_go (p : Predictors d) (work : List (Nat × Nat)) (out : Lis
     | cons pos rest =>
       obtain ⟨r,c⟩ := pos
       rw [JpegGoDcSafe, jpegMCU_eq_spec]
+      have step := jpeg_component_predictors_safe (st := st) (ent := ent) (sz := sz)
+        (n := st.nscan + 1) (c := 0) p
       cases he : jpegMcuBlocks st ent sz d with
-      | error e => trivial
+      | error e =>
+        change JpegMcuDcSafe st ent sz d
+        unfold JpegMcuDcSafe
+        rw [he]
+        exact step.1
       | ok d' =>
-        have step := pred_cs (st := st) (ent := ent) (sz := sz) (n := st.nscan + 1)
-          (c := 0) (t := d') p he
-        refine ⟨?_, ih step.2 _ _⟩
+        refine ⟨?_, ih (step.2 _ he) _ _⟩
         unfold JpegMcuDcSafe
         rw [he]
         exact step.1
@@ -153,6 +161,6 @@ private theorem pred_go (p : Predictors d) (work : List (Nat × Nat)) (out : Lis
 theorem jpeg_predictors_safe (st : JpegSt) (ent : List UInt8) (sz : Nat) :
     JpegGoDcSafe st ent sz ((jpegMcuList st).length + 1) (jpegMcuList st)
       (jpegDecodeInitDJ st) (jpegInitOut st) :=
-  pred_go (by simp [Predictors, jpegDecodeInitDJ]) _ _
+  pred_go (by simp [JpegPredictors, jpegDecodeInitDJ]) _ _
 
 end NANO.C.Proofs

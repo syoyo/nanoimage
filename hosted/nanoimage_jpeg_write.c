@@ -1,5 +1,6 @@
 #include "nanoimage_jpeg.h"
 
+#include "nanoimage_core.h"
 #include "nanoimage_write_internal.h"
 
 #include <math.h>
@@ -10,8 +11,6 @@ static const uint8_t k_zigzag[64] = {
    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
-
-static const double k_pi = 3.14159265358979323846;
 
 static const uint8_t k_luma_quant_base[64] = {
     16, 11, 10, 16, 24,  40,  51,  61,
@@ -91,26 +90,17 @@ typedef struct {
 } ni_jpeg_bit_writer;
 
 static void ni_jpeg_fdct_block(const double in[64], int out[64]) {
-  int v;
-  for (v = 0; v < 8; v++) {
-    int u;
-    for (u = 0; u < 8; u++) {
-      double sum = 0.0;
-      int y;
-      for (y = 0; y < 8; y++) {
-        int x;
-        for (x = 0; x < 8; x++) {
-          sum += in[y * 8 + x] *
-                 cos(((2.0 * (double)x + 1.0) * (double)u * k_pi) / 16.0) *
-                 cos(((2.0 * (double)y + 1.0) * (double)v * k_pi) / 16.0);
-        }
-      }
-      {
-        const double cu = (u == 0) ? (1.0 / sqrt(2.0)) : 1.0;
-        const double cv = (v == 0) ? (1.0 / sqrt(2.0)) : 1.0;
-        out[v * 8 + u] = (int)lrint(0.25 * cu * cv * sum);
-      }
-    }
+  int32_t fixed[64];
+  int32_t coeff[64];
+  int64_t tmp[64];
+  int i;
+
+  for (i = 0; i < 64; i++) {
+    fixed[i] = (int32_t)lrint(in[i] * 256.0);
+  }
+  ni_fdct8x8(fixed, coeff, tmp);
+  for (i = 0; i < 64; i++) {
+    out[i] = (int)lrint((double)coeff[i] / 256.0);
   }
 }
 

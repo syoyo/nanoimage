@@ -19,7 +19,6 @@ import NANO.C.Proofs.NiJpegHeaderWalk3
 import NANO.C.Proofs.NiJpegHeaderWalkFull
 import NANO.C.Proofs.NiJpegHeaderWalkSegments
 import NANO.C.Proofs.NiJpegHeaderWalkRelaxed
-import NANO.C.Proofs.NiJpegHeaderFinal
 import NANO.C.Mono
 
 set_option linter.unusedVariables false

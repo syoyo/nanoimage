@@ -62,7 +62,7 @@ theorem prologue_parts_from_skip
     (hsize2 : size + 2 < 18446744073709551616)
     (hoff : off + 1 < size)
     (hskip : jpegSkipFF (size + 1) d size off = off1)
-    (hoff1 : off1 + 1 < size)
+    (hoff1 : off1 < size)
     (mk : Nat) (hmark : byteAt d off1 = mk) (hmk255 : mk ≠ 255)
     (hoff3 : off1 + 3 < 18446744073709551616)
     (hs0 : StateAgree bd ip size off sStart) (hmStart : sStart.mem = m)
@@ -162,7 +162,7 @@ theorem walk_success_exs_from_loop (m : Mem) (bd ip size off : Nat) (d : List UI
       intro sStart hsStart hmStart hl2Start
       obtain ⟨sFF, sM, sP, hFF, hGe, hSet4, hInc1, hagreeP, hmemP, hguard⟩ :=
         prologue_parts_from_skip m bd ip size off hs.off1 d ro sStart hro hm hsl hlen
-          hsize2 hs.hoff hs.hskip hs.w.w.hlt mk hs.w.w.hmark hs.w.w.hmk255 hs.w.w.hoff3
+          hsize2 hs.hoff hs.hskip (Nat.lt_of_succ_lt hs.w.w.hlt) mk hs.w.w.hmark hs.w.w.hmk255 hs.w.w.hoff3
           hsStart hmStart hl2Start
       obtain ⟨sEnd, htail, hagreeEnd, hmemEnd, hmemDEnd⟩ :=
         hs.w.w.run sP hagreeP hmemP
@@ -196,7 +196,7 @@ theorem walk_success_exs_from_loop (m : Mem) (bd ip size off : Nat) (d : List UI
       intro sStart hsStart hmStart hl2Start
       obtain ⟨sFF, sM, sP, hFF, hGe, hSet4, hInc1, hagreeP, hmemP, hguard⟩ :=
         prologue_parts_from_skip m bd ip size off hs.off1 d ro sStart hro hm hsl hlen
-          hsize2 hs.hoff hs.hskip hs.w.w.hlt mk hs.w.w.hmark hs.w.w.hmk255 hs.w.w.hoff3
+          hsize2 hs.hoff hs.hskip (Nat.lt_of_succ_lt hs.w.w.hlt) mk hs.w.w.hmark hs.w.w.hmk255 hs.w.w.hoff3
           hsStart hmStart hl2Start
       obtain ⟨sEnd, htail, hagreeEnd, hmemEnd, hmemDEnd⟩ :=
         hs.w.w.run sP hagreeP hmemP

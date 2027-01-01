@@ -18,7 +18,7 @@ import NANO.C.Proofs.NiJpegDecodeOuter
 import NANO.C.Proofs.NiJpegDecodeOutputSpec
 import NANO.C.Proofs.NiJpegBlockCtx
 import NANO.C.Proofs.NiJpegBlockFacts
-import NANO.C.Proofs.NiJpegBlockRefine
+import NANO.C.Proofs.NiJpegBlockError
 import NANO.C.Proofs.NiJpegBlockBridge
 import NANO.C.Proofs.NiJpegDecodeLoop2Exact
 import NANO.C.Proofs.NiJpegDecodeExactLoops
@@ -88,7 +88,7 @@ noncomputable def mkBlockCtx (ctx : JpegCtx) (c : Nat) (hc : c < ctx.st.nscan) :
     infoBlk := ctx.infoBlk
     bd := ctx.p.bd
     off := ctx.st.scanOffset
-    tail := ctx.data
+    tail := jpegReaderPadding
     dataBlk := ctx.data
     dcTbl := dcTbl
     acTbl := acTbl
@@ -150,7 +150,7 @@ def corr_after_block (ctx : JpegCtx) (s0 s : State) (dj dj' : DJ)
     (hpostBd : post.ctx.bd = ctx.p.bd)
     (hpostOff : post.ctx.off = ctx.st.scanOffset)
     (hpostEs : post.ctx.esize = ctx.size - ctx.st.scanOffset)
-    (hpostTail : post.ctx.tail = ctx.data) :
+    (hpostTail : post.ctx.tail = jpegReaderPadding) :
     JpegStateCorr ctx s dj' outS outM := by
   have hlen := jpegDecodeBlock_ok_lengths ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) dj c base qtbl dcTbl acTbl dj' hspec
@@ -203,7 +203,7 @@ def corr_after_block (ctx : JpegCtx) (s0 s : State) (dj dj' : DJ)
         post.stage.hbr
       have hbmem' : s.mem ctx.p.brPtr = some
           (jbrBlockVO ctx.p.bd ctx.st.scanOffset (ctx.size - ctx.st.scanOffset)
-            bp bb bc saw val sym ctx.data) := by
+            bp bb bc saw val sym jpegReaderPadding) := by
         rw [hpostBd, hpostOff, hpostEs, hpostTail] at hbmem
         exact hbmem
       have hbp0' : bp ≤ ctx.size - ctx.st.scanOffset := by
@@ -214,7 +214,7 @@ def corr_after_block (ctx : JpegCtx) (s0 s : State) (dj dj' : DJ)
         saw := saw
         val := val
         sym := sym
-        tail := ctx.data
+        tail := jpegReaderPadding
         hmem := ?_
         hbd := rfl
         hes := rfl
@@ -304,7 +304,7 @@ theorem jpegBlockBody_noSet20 (c : Nat) (hc : c = 0 ∨ c = 1 ∨ c = 2) :
 /-- Loop-2 invariant for one component: machine/spec correspondence plus the
     remaining `bs` computation and its DC-safety predicate. -/
 structure JpegBlockLoopInv (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (bi : Nat) (s : State) : Type where
+    (outS outM : List UInt8) (result : Except Nat DJ) (bi : Nat) (s : State) : Type where
   dj : DJ
   corr : JpegStateCorr ctx s dj outS outM
   hl19 : s.locals 19 = some (.int ⟨64, false⟩ col)
@@ -315,15 +315,15 @@ structure JpegBlockLoopInv (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : N
   hl36 : s.locals 36 = some (.int ⟨8, false⟩ bound)
   hbs : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
-    (bound - bi + 1) bi dj = .ok djComp
+    (bound - bi + 1) bi dj = result
   hsafe : JpegBsDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
     (bound - bi + 1) bi dj
 
 /-- Convert a loop-2 invariant into the concrete block precondition. -/
 noncomputable def blockInv_of_loop (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (bi : Nat) (s : State)
-    (I : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM djComp bi s)
+    (outS outM : List UInt8) (result : Except Nat DJ) (bi : Nat) (s : State)
+    (I : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM result bi s)
     (hc : c < ctx.st.nscan) (hbi : bi < bound)
     (hboundle : bound ≤ 4)
     (hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl)
@@ -368,7 +368,7 @@ noncomputable def blockInv_of_loop (ctx : JpegCtx) (row col c bound qtbl dcTbl a
     huffInfoHyp_of_matches s.mem ctx.p.infoPtr ctx.infoBlk ctx.st bc.acTbl
       I.corr.g.hinfo ctx.hInfoM (by omega)
   have hbrRel : BrRel ctx.p.bd ctx.st.scanOffset
-      (ctx.size - ctx.st.scanOffset) ctx.data ctx.p.brPtr s dj.br := by
+      (ctx.size - ctx.st.scanOffset) jpegReaderPadding ctx.p.brPtr s dj.br := by
     let r := I.corr.hbr
     refine {
       bp := dj.br.bytePos, bb := dj.br.bitbuf, bc := dj.br.bitcount,
@@ -441,15 +441,15 @@ noncomputable def blockInv_of_loop (ctx : JpegCtx) (row col c bound qtbl dcTbl a
 
 theorem blockInv_of_loop_ctx
     (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (bi : Nat) (s : State)
-    (I : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM djComp bi s)
+    (outS outM : List UInt8) (result : Except Nat DJ) (bi : Nat) (s : State)
+    (I : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM result bi s)
     (hc : c < ctx.st.nscan) (hbi : bi < bound)
     (hboundle : bound ≤ 4)
     (hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl)
     (hdcE : (mkBlockCtx ctx c hc).dcTbl = dcTbl)
     (hacE : (mkBlockCtx ctx c hc).acTbl = acTbl)
     (hr : DcSignedRanges I.dj c) :
-    (blockInv_of_loop ctx row col c bound qtbl dcTbl acTbl outS outM djComp
+    (blockInv_of_loop ctx row col c bound qtbl dcTbl acTbl outS outM result
       bi s I hc hbi hboundle hqtblE hdcE hacE hr).ctx = mkBlockCtx ctx c hc :=
   rfl
 
@@ -482,186 +482,183 @@ def JpegStateCorr.updGe19_ne (ctx : JpegCtx) (s : State) (dj : DJ)
     have hne : (24 : Nat) ≠ i := by omega
     simpa [Locals.upd, hne] using c.hpd2
 
-/-- Exact loop-2 run for one component, from a `JpegBlockLoopInv` to the
-    completed spec component state `djComp`. -/
-theorem jpegBlockLoop_exact (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (s : State)
-    (hc : c < ctx.st.nscan) (hboundle : bound ≤ 4)
-    (hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl)
-    (hdcE : (mkBlockCtx ctx c hc).dcTbl = dcTbl)
-    (hacE : (mkBlockCtx ctx c hc).acTbl = acTbl)
-    (I0 : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM djComp 0 s) :
+/-- A successful inner loop falls through. An error returns from the decoder. -/
+def jpegLoopOutcome : Except Nat DJ → Outcome
+  | .ok _ => .normal
+  | .error e => .ret (some (.int ⟨32, true⟩ e))
+
+/-- Only normal completion supplies the state for the next component. -/
+def JpegBlockLoopPost (ctx : JpegCtx) (row col c bound qtbl : Nat)
+    (outS outM : List UInt8) (result : Except Nat DJ) (s : State) : Prop :=
     ∃ sF : State,
-      ExS Gen.prog s Gen.ni_jpeg_decode_into_loop2 .normal sF ∧
+      ExS Gen.prog s Gen.ni_jpeg_decode_into_loop2 (jpegLoopOutcome result) sF ∧
+      ∀ djComp, result = .ok djComp →
       Nonempty (JpegStateCorr ctx sF djComp outS outM) ∧
       sF.locals 19 = some (.int ⟨64, false⟩ col) ∧
       sF.locals 20 = some (.int ⟨64, false⟩ row) ∧
       sF.locals 21 = some (.int ⟨8, false⟩ c) ∧
       sF.locals 33 = some (.int ⟨8, false⟩ qtbl) ∧
-      sF.locals 36 = some (.int ⟨8, false⟩ bound) := by
-  let Inv : Nat → State → Prop := fun kk s' =>
-    Nonempty (JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM djComp kk s')
-  have hLoc27 : ∀ (kk : Nat) (s' : State), Inv kk s' →
-      s'.locals 27 = some (.int ⟨8, false⟩ kk) := by
-    intro kk s' h; rcases h with ⟨I⟩; exact I.hl27
-  have hLoc21 : ∀ (kk : Nat) (s' : State), Inv kk s' →
-      ∃ c' : Nat, (c' = 0 ∨ c' = 1 ∨ c' = 2) ∧ c' < 256 ∧
-        s'.locals 21 = some (.int ⟨8, false⟩ c') := by
-    intro kk s' h; rcases h with ⟨I⟩
-    have hc3 : c < 3 := by have := ctx.hLayout.nscan_1or3; omega
-    exact ⟨c, by omega, by omega, I.hl21⟩
-  have hstep : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
-      ∃ c' : Nat, ∃ sDc sAfter : State,
-        (c' = 0 ∨ c' = 1 ∨ c' = 2) ∧ c' < 256 ∧
-        s'.locals 21 = some (.int ⟨8, false⟩ c') ∧
-        ExS Gen.prog s' (jpegBlockBodyWith (dcStmtOfNat c')) .normal sDc ∧
-        ExS Gen.prog sDc loop2Step .normal sAfter ∧ Inv (kk + 1) sAfter := by
-    intro s' kk hklt hInv
-    rcases hInv with ⟨I⟩
+      sF.locals 36 = some (.int ⟨8, false⟩ bound)
+
+/-- Execute all blocks of a component up to completion or the first failure. -/
+theorem jpegBlockLoop_exact (ctx : JpegCtx) (row col c bound qtbl dcTbl acTbl : Nat)
+    (outS outM : List UInt8) (result : Except Nat DJ) (s : State)
+    (hc : c < ctx.st.nscan) (hboundle : bound ≤ 4)
+    (hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl)
+    (hdcE : (mkBlockCtx ctx c hc).dcTbl = dcTbl)
+    (hacE : (mkBlockCtx ctx c hc).acTbl = acTbl)
+    (I0 : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM result 0 s) :
+    JpegBlockLoopPost ctx row col c bound qtbl outS outM result s := by
+  suffices run : ∀ fuel kk s', fuel + kk = bound →
+      JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM result kk s' →
+      JpegBlockLoopPost ctx row col c bound qtbl outS outM result s' from
+    run bound 0 s rfl I0
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro kk s' count I
+    have done : kk = bound := by omega
+    subst kk
+    have hb := I.hbs
+    rw [jpegMcuBS_succ, ite_eq_left (Nat.le_refl bound)] at hb
+    have cond := loop2_cond_of_invariant s' bound bound (by omega) (by omega) I.hl27 I.hl36
+    rw [decide_eq_false (Nat.lt_irrefl bound)] at cond
+    refine ⟨s', ?_, ?_⟩
+    · rw [← hb, loop2_body_eq, loop2Body_shape]
+      exact ExS.loop_brk (ExS.ite cond (truthy_boolVal false) ExS.brk)
+    · intro dj eq
+      have he := Except.ok.inj (hb.trans eq)
+      subst dj
+      exact ⟨⟨I.corr⟩, I.hl19, I.hl20, I.hl21, I.hl33, I.hl36⟩
+  | succ fuel ih =>
+    intro kk s' count I
+    have hklt : kk < bound := by omega
     have hc3 : c < 3 := by have := ctx.hLayout.nscan_1or3; omega
     have hb := I.hbs
-    rw [jpegMcuBS_succ] at hb
-    rw [if_neg (by omega : ¬ kk ≥ bound)] at hb
+    rw [jpegMcuBS_succ, ite_eq_right (by omega : ¬ kk ≥ bound)] at hb
     cases hspec : jpegDecodeBlock ctx.st (ctx.data.drop ctx.st.scanOffset)
         (ctx.size - ctx.st.scanOffset) I.dj c ((c * 4 + kk) * 64)
         qtbl dcTbl acTbl with
     | error e =>
-        rw [hspec] at hb
-        simp [Except.bind] at hb
+      rw [hspec] at hb
+      have eq : Except.error e = result := by simpa [Except.bind] using hb
+      have hs := I.hsafe
+      rw [JpegBsDcSafe, ite_eq_right (by omega : ¬ kk ≥ bound), hspec] at hs
+      let block := blockInv_of_loop ctx row col c bound qtbl dcTbl acTbl
+        outS outM result kk s' I hc hklt hboundle hqtblE hdcE hacE hs
+      obtain ⟨t, ret⟩ := jpegBlockLoop_error ctx.st
+        (ctx.data.drop ctx.st.scanOffset) (ctx.size - ctx.st.scanOffset)
+        c ((c * 4 + kk) * 64) qtbl dcTbl acTbl ctx.p.infoPtr ctx.p.blockPtr
+        ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr s' I.dj
+        block bound e (by omega) (show kk < bound from hklt) I.hl36 hspec
+      exact ⟨t, by rw [← eq]; exact ret, fun _ h => by cases eq.trans h⟩
     | ok dj1 =>
-        rw [hspec] at hb
-        have hbsNext : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
-            (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
-            (bound - kk) (kk + 1) dj1 = .ok djComp := by
-          simpa [Except.bind] using hb
-        have hs := I.hsafe
-        unfold JpegBsDcSafe at hs
-        rw [if_neg (by omega : ¬ kk ≥ bound), hspec] at hs
-        obtain ⟨hr, hsafeNext⟩ := hs
-        let hInvBlock := blockInv_of_loop ctx row col c bound qtbl dcTbl acTbl
-          outS outM djComp kk s' I hc hklt hboundle hqtblE hdcE hacE hr
-        have hBodySpec := jpeg_block_body_spec_ctx ctx.st
-          (ctx.data.drop ctx.st.scanOffset) (ctx.size - ctx.st.scanOffset)
-          c ((c * 4 + kk) * 64) qtbl dcTbl acTbl
-          ctx.p.infoPtr ctx.p.blockPtr ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr
-          s' I.dj hInvBlock
-        rw [hspec] at hBodySpec
-        obtain ⟨sDc, post, hpostCtx, hpostBi, hBlockExs⟩ := hBodySpec
-        have hctxmk : hInvBlock.ctx = mkBlockCtx ctx c hc :=
-          blockInv_of_loop_ctx ctx row col c bound qtbl dcTbl acTbl outS outM
-            djComp kk s' I hc hklt hboundle hqtblE hdcE hacE hr
-        have hpostCtx2 : post.ctx = mkBlockCtx ctx c hc := hpostCtx.trans hctxmk
-        have hpostBd : post.ctx.bd = ctx.p.bd := by rw [hpostCtx2]; rfl
-        have hpostOff : post.ctx.off = ctx.st.scanOffset := by rw [hpostCtx2]; rfl
-        have hpostEs : post.ctx.esize = ctx.size - ctx.st.scanOffset := by rw [hpostCtx2]; rfl
-        have hpostTail : post.ctx.tail = ctx.data := by rw [hpostCtx2]; rfl
-        have hcorr := corr_after_block ctx s' sDc I.dj dj1 outS outM
-          c ((c * 4 + kk) * 64) qtbl dcTbl acTbl I.corr post hspec
-          hpostBd hpostOff hpostEs hpostTail
+      rw [hspec] at hb
+      have hbsNext : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
+          (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
+          (bound - kk) (kk + 1) dj1 = result := by
+        simpa [Except.bind] using hb
+      have hs := I.hsafe
+      unfold JpegBsDcSafe at hs
+      rw [ite_eq_right (by omega : ¬ kk ≥ bound), hspec] at hs
+      obtain ⟨hr, hsafeNext⟩ := hs
+      let hInvBlock := blockInv_of_loop ctx row col c bound qtbl dcTbl acTbl
+        outS outM result kk s' I hc hklt hboundle hqtblE hdcE hacE hr
+      have hBodySpec := jpeg_block_body_spec_ctx ctx.st
+        (ctx.data.drop ctx.st.scanOffset) (ctx.size - ctx.st.scanOffset)
+        c ((c * 4 + kk) * 64) qtbl dcTbl acTbl
+        ctx.p.infoPtr ctx.p.blockPtr ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr
+        s' I.dj hInvBlock
+      rw [hspec] at hBodySpec
+      obtain ⟨sDc, post, hpostCtx, hpostBi, hBlockExs⟩ := hBodySpec
+      have hctxmk : hInvBlock.ctx = mkBlockCtx ctx c hc :=
+        blockInv_of_loop_ctx ctx row col c bound qtbl dcTbl acTbl outS outM
+          result kk s' I hc hklt hboundle hqtblE hdcE hacE hr
+      have hpostCtx2 : post.ctx = mkBlockCtx ctx c hc := hpostCtx.trans hctxmk
+      have hpostBd : post.ctx.bd = ctx.p.bd := by rw [hpostCtx2]; rfl
+      have hpostOff : post.ctx.off = ctx.st.scanOffset := by rw [hpostCtx2]; rfl
+      have hpostEs : post.ctx.esize = ctx.size - ctx.st.scanOffset := by rw [hpostCtx2]; rfl
+      have hpostTail : post.ctx.tail = jpegReaderPadding := by rw [hpostCtx2]; rfl
+      have hcorr := corr_after_block ctx s' sDc I.dj dj1 outS outM
+        c ((c * 4 + kk) * 64) qtbl dcTbl acTbl I.corr post hspec
+        hpostBd hpostOff hpostEs hpostTail
+      have hcCases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+      have h27frame : sDc.locals 27 = s'.locals 27 :=
+        exs_locals_preserve_at (p := Gen.prog) hBlockExs 27
+          (jpegBlockBody_noSet27 c hcCases)
+      have h27Dc : sDc.locals 27 = some (.int ⟨8, false⟩ kk) := h27frame.trans I.hl27
+      have hinc := jpeg_u8_inc_exs sDc 27 kk (by omega) (by omega) h27Dc
+      let sAfter := { sDc with locals := sDc.locals.upd 27 (.int ⟨8, false⟩ (kk + 1)) }
+      have hAfterExs : ExS Gen.prog sDc loop2Step .normal sAfter := by
+        have hstepEq : loop2Step = .set 27 (.cast ⟨8, false⟩
+            (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 27))
+              (.const (.int ⟨32, true⟩ 1)))) := by rfl
+        rw [hstepEq]
+        exact hinc
+      have hl19After : sAfter.locals 19 = some (.int ⟨64, false⟩ col) := by
         have hcCases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
-        have h27frame : sDc.locals 27 = s'.locals 27 :=
-          exs_locals_preserve_at (p := Gen.prog) hBlockExs 27
-            (jpegBlockBody_noSet27 c hcCases)
-        have h27Dc : sDc.locals 27 = some (.int ⟨8, false⟩ kk) := h27frame.trans I.hl27
-        have hinc := jpeg_u8_inc_exs sDc 27 kk (by omega) (by omega) h27Dc
-        let sAfter := { sDc with locals := sDc.locals.upd 27 (.int ⟨8, false⟩ (kk + 1)) }
-        have hAfterExs : ExS Gen.prog sDc loop2Step .normal sAfter := by
-          have hstepEq : loop2Step = .set 27 (.cast ⟨8, false⟩
-              (.bin .add (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 27))
-                (.const (.int ⟨32, true⟩ 1)))) := by rfl
-          rw [hstepEq]
-          exact hinc
-        have hl19After : sAfter.locals 19 = some (.int ⟨64, false⟩ col) := by
-          have hcCases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
-          have hframe : sDc.locals 19 = s'.locals 19 :=
-            exs_locals_preserve_at (p := Gen.prog) hBlockExs 19
-              (jpegBlockBody_noSet19 c hcCases)
-          simpa [sAfter, Locals.upd, hframe] using I.hl19
-        have hl20After : sAfter.locals 20 = some (.int ⟨64, false⟩ row) := by
-          have hcCases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
-          have hframe : sDc.locals 20 = s'.locals 20 :=
-            exs_locals_preserve_at (p := Gen.prog) hBlockExs 20
-              (jpegBlockBody_noSet20 c hcCases)
-          simpa [sAfter, Locals.upd, hframe] using I.hl20
-        have hl21After : sAfter.locals 21 = some (.int ⟨8, false⟩ c) := by
-          have h := post.stage.hl21
-          rw [post.hc] at h
-          simpa [sAfter, Locals.upd] using h
-        have hl27After : sAfter.locals 27 = some (.int ⟨8, false⟩ (kk + 1)) := by
-          simp [sAfter]
-        have hl33After : sAfter.locals 33 = some (.int ⟨8, false⟩ qtbl) := by
-          have h := post.stage.hl33
-          rw [post.hqtbl] at h
-          simpa [sAfter, Locals.upd] using h
-        have hl36After : sAfter.locals 36 = some (.int ⟨8, false⟩ bound) := by
-          have hp : sDc.locals 36 = s'.locals 36 := post.hl36
-          have h := hp.trans (congrArg (fun x => x) I.hl36)
-          simpa [sAfter, Locals.upd] using h
-        have hbsNext' : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
-            (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
-            (bound - (kk + 1) + 1) (kk + 1) dj1 = .ok djComp := by
-          have hf : bound - (kk + 1) + 1 = bound - kk := by omega
-          rw [hf]; exact hbsNext
-        have hsafeNext' : JpegBsDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
-            (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
-            (bound - (kk + 1) + 1) (kk + 1) dj1 := by
-          have hf : bound - (kk + 1) + 1 = bound - kk := by omega
-          rw [hf]; exact hsafeNext
-        have hcorrAfter : JpegStateCorr ctx sAfter dj1 outS outM :=
-          JpegStateCorr.updGe19_ne ctx sDc dj1 outS outM hcorr 27
-            (.int ⟨8, false⟩ (kk + 1)) (Or.inr (by omega)) (by decide) (by decide) (by decide)
-        have hInvNext : Inv (kk + 1) sAfter :=
-          Nonempty.intro {
-            dj := dj1
-            corr := hcorrAfter
-            hl19 := hl19After
-            hl20 := hl20After
-            hl21 := hl21After
-            hl27 := hl27After
-            hl33 := hl33After
-            hl36 := hl36After
-            hbs := hbsNext'
-            hsafe := hsafeNext' }
-        exact ⟨c, sDc, sAfter, by omega, by omega, I.hl21,
-          hBlockExs, hAfterExs, hInvNext⟩
-  have hinv0 : Inv 0 s := Nonempty.intro I0
-  have hcond2 : ∀ (s' : State) (kk : Nat), kk ≤ bound → Inv kk s' →
-      s'.locals 27 = some (.int ⟨8, false⟩ kk) →
-      EvE Gen.prog s' (loopCondOf loop2Body) (boolVal (decide (kk < bound))) := by
-    intro s' kk hkkle hInv hl27
-    rcases hInv with ⟨I⟩
-    exact loop2_cond_of_invariant s' kk bound (by omega) (by omega) hl27 I.hl36
-  have hstep2 : ∀ (s' : State) (kk : Nat), kk < bound → Inv kk s' →
-      ∃ s1 s2 : State,
-        ExS Gen.prog s' loop2Body .normal s1 ∧
-        ExS Gen.prog s1 loop2Step .normal s2 ∧ Inv (kk + 1) s2 := by
-    intro s' kk hklt hInv
-    obtain ⟨c', sDc, sAfter, hcC, hc256, hl21, hBlock, hInc, hNext⟩ :=
-      hstep s' kk hklt hInv
-    have hcondTrue : EvE Gen.prog s' (loopCondOf loop2Body) (boolVal true) := by
-      rcases hInv with ⟨I⟩
-      have hc := loop2_cond_of_invariant s' kk bound (by omega) (by omega) I.hl27 I.hl36
-      simpa [decide_eq_true hklt] using hc
-    have hThen : ExS Gen.prog s' loop2Then .normal sDc :=
-      loop2Then_of_block_with c' hc256 (dcStmtOfNat c') (dcCongrOfNat c' hcC)
-        s' sDc hl21 hBlock
-    have hBody : ExS Gen.prog s' loop2Body .normal sDc := by
-      rw [loop2Body_shape]
-      exact ExS.ite hcondTrue (truthy_boolVal true) hThen
-    exact ⟨sDc, sAfter, hBody, hInc, hNext⟩
-  obtain ⟨sF, hLoop2, hInvF⟩ :=
-    mcu_exs_loop_u8_exact Gen.ni_jpeg_decode_into_loop2 loop2Body loop2Step
-      loop2_body_eq loop2Body_shape Inv 27 hLoc27 s 0 bound hinv0 (by omega)
-      hcond2 hstep2
-  rcases hInvF with ⟨IF⟩
-  have hbF := IF.hbs
-  have h1 : bound - bound + 1 = 1 := by omega
-  rw [h1, jpegMcuBS_succ] at hbF
-  rw [if_pos (by omega : bound ≥ bound)] at hbF
-  simp only [Except.ok.injEq] at hbF
-  refine ⟨sF, hLoop2, ?_, IF.hl19, IF.hl20, IF.hl21, IF.hl33, IF.hl36⟩
-  exact Nonempty.intro (by rw [← hbF]; exact IF.corr)
-
+        have hframe : sDc.locals 19 = s'.locals 19 :=
+          exs_locals_preserve_at (p := Gen.prog) hBlockExs 19
+            (jpegBlockBody_noSet19 c hcCases)
+        simpa [sAfter, Locals.upd, hframe] using I.hl19
+      have hl20After : sAfter.locals 20 = some (.int ⟨64, false⟩ row) := by
+        have hcCases : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+        have hframe : sDc.locals 20 = s'.locals 20 :=
+          exs_locals_preserve_at (p := Gen.prog) hBlockExs 20
+            (jpegBlockBody_noSet20 c hcCases)
+        simpa [sAfter, Locals.upd, hframe] using I.hl20
+      have hl21After : sAfter.locals 21 = some (.int ⟨8, false⟩ c) := by
+        have h := post.stage.hl21
+        rw [post.hc] at h
+        simpa [sAfter, Locals.upd] using h
+      have hl27After : sAfter.locals 27 = some (.int ⟨8, false⟩ (kk + 1)) := by
+        simp [sAfter]
+      have hl33After : sAfter.locals 33 = some (.int ⟨8, false⟩ qtbl) := by
+        have h := post.stage.hl33
+        rw [post.hqtbl] at h
+        simpa [sAfter, Locals.upd] using h
+      have hl36After : sAfter.locals 36 = some (.int ⟨8, false⟩ bound) := by
+        have hp : sDc.locals 36 = s'.locals 36 := post.hl36
+        have h := hp.trans (congrArg (fun x => x) I.hl36)
+        simpa [sAfter, Locals.upd] using h
+      have hbsNext' : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
+          (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
+          (bound - (kk + 1) + 1) (kk + 1) dj1 = result := by
+        have hf : bound - (kk + 1) + 1 = bound - kk := by omega
+        rw [hf]; exact hbsNext
+      have hsafeNext' : JpegBsDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
+          (ctx.size - ctx.st.scanOffset) c qtbl bound dcTbl acTbl
+          (bound - (kk + 1) + 1) (kk + 1) dj1 := by
+        have hf : bound - (kk + 1) + 1 = bound - kk := by omega
+        rw [hf]; exact hsafeNext
+      have hcorrAfter : JpegStateCorr ctx sAfter dj1 outS outM :=
+        JpegStateCorr.updGe19_ne ctx sDc dj1 outS outM hcorr 27
+          (.int ⟨8, false⟩ (kk + 1)) (Or.inr (by omega)) (by decide) (by decide) (by decide)
+      have hInvNext : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl
+          outS outM result (kk + 1) sAfter :=
+        {
+          dj := dj1
+          corr := hcorrAfter
+          hl19 := hl19After
+          hl20 := hl20After
+          hl21 := hl21After
+          hl27 := hl27After
+          hl33 := hl33After
+          hl36 := hl36After
+          hbs := hbsNext'
+          hsafe := hsafeNext' }
+      have cond := loop2_cond_of_invariant s' kk bound (by omega) (by omega) I.hl27 I.hl36
+      rw [decide_eq_true hklt] at cond
+      have hThen := loop2Then_of_block_with c (by omega) (dcStmtOfNat c)
+        (dcCongrOfNat c hcCases) s' sDc I.hl21 hBlockExs
+      have hBody : ExS Gen.prog s' loop2Body .normal sDc := by
+        rw [loop2Body_shape]
+        exact ExS.ite cond (truthy_boolVal true) hThen
+      obtain ⟨t, rest, postF⟩ := ih (kk + 1) sAfter (by omega) hInvNext
+      rw [loop2_body_eq] at rest
+      refine ⟨t, ?_, postF⟩
+      rw [loop2_body_eq]
+      exact ExS.loop_next hBody (Or.inl rfl) hAfterExs rest
 
 /-- Quantizer-table selector byte load from the info block. -/
 theorem infoLoad_sofQ (m : Mem) (ip : Nat) (blk : List UInt8) (st : JpegSt)
@@ -910,14 +907,14 @@ theorem jpegComponent_setup_exact (ctx : JpegCtx) (row col c : Nat)
 /-- Loop-3 invariant for one component: machine/spec correspondence plus the
     remaining `cs` computation and its DC-safety predicate. -/
 structure JpegCompInv (ctx : JpegCtx) (row col c : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (s : State) : Type where
+    (outS outM : List UInt8) (result : Except Nat DJ) (s : State) : Type where
   dj : DJ
   corr : JpegStateCorr ctx s dj outS outM
   hl19 : s.locals 19 = some (.int ⟨64, false⟩ col)
   hl20 : s.locals 20 = some (.int ⟨64, false⟩ row)
   hl21 : s.locals 21 = some (.int ⟨8, false⟩ c)
   hcs : NANO.jpegMCU.cs ctx.st (ctx.data.drop ctx.st.scanOffset)
-    (ctx.size - ctx.st.scanOffset) (ctx.st.nscan - c + 1) c dj = .ok djComp
+    (ctx.size - ctx.st.scanOffset) (ctx.st.nscan - c + 1) c dj = result
   hcsSafe : JpegCsDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
     (ctx.size - ctx.st.scanOffset) (ctx.st.nscan - c + 1) c dj
 
@@ -929,13 +926,15 @@ def jpegCompStepStmt : Stmt :=
 /-- One component iteration: setup + loop2 + loop3 exit condition + counter
     increment. -/
 theorem jpegComponent_step_exact (ctx : JpegCtx) (row col c : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (s : State)
-    (I : JpegCompInv ctx row col c outS outM djComp s)
+    (outS outM : List UInt8) (result : Except Nat DJ) (s : State)
+    (I : JpegCompInv ctx row col c outS outM result s)
     (hc : c < ctx.st.nscan) :
+    (∃ e t, result = .error e ∧ ExS Gen.prog s mcuCompBody
+      (.ret (some (.int ⟨32, true⟩ e))) t) ∨
     ∃ (sF sNext : State),
       ExS Gen.prog s mcuCompBody .normal sF ∧
       ExS Gen.prog sF jpegCompStepStmt .normal sNext ∧
-      Nonempty (JpegCompInv ctx row col (c + 1) outS outM djComp sNext) := by
+      Nonempty (JpegCompInv ctx row col (c + 1) outS outM result sNext) := by
   let st := ctx.st
   let ent := ctx.data.drop ctx.st.scanOffset
   let esize := ctx.size - ctx.st.scanOffset
@@ -953,89 +952,75 @@ theorem jpegComponent_step_exact (ctx : JpegCtx) (row col c : Nat)
   rw [jpegMcuCS_succ] at hcs
   rw [if_neg (by omega : ¬ c ≥ ctx.st.nscan)] at hcs
   dsimp only [ent, esize, compId, qtbl, h, v, bound, dcTbl, acTbl] at hcs
-  cases hb : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
+  have hs := I.hcsSafe
+  rw [JpegCsDcSafe, ite_eq_right (by omega : ¬ c ≥ ctx.st.nscan)] at hs
+  dsimp only at hs
+  generalize hb : NANO.jpegMCU.cs.bs ctx.st (ctx.data.drop ctx.st.scanOffset)
       (ctx.size - ctx.st.scanOffset) c
       (ctx.st.sofQ.getD (ctx.st.scanComp.getD c 0) 0)
       (ctx.st.sofH.getD (ctx.st.scanComp.getD c 0) 1 *
         ctx.st.sofV.getD (ctx.st.scanComp.getD c 0) 1)
       (ctx.st.scanDc.getD c 0) (4 + ctx.st.scanAc.getD c 0)
       (ctx.st.sofH.getD (ctx.st.scanComp.getD c 0) 1 *
-        ctx.st.sofV.getD (ctx.st.scanComp.getD c 0) 1 + 1) 0 I.dj with
+        ctx.st.sofV.getD (ctx.st.scanComp.getD c 0) 1 + 1) 0 I.dj = blocks at hcs hs
+  have hsafeBs : JpegBsDcSafe st ent esize c qtbl bound dcTbl acTbl (bound + 1) 0 I.dj := by
+    cases blocks with
+    | error => exact hs
+    | ok => exact hs.1
+  -- Setup the six statements
+  obtain ⟨s1c, s2c, s3c, s4c, s5c, s6, h1c, h2c, h3c, h4c, h5c, h6c,
+    ⟨c6⟩, hl19_6, hl20_6, hl21_6, hl27_6, hl33_6, hl36_6⟩ :=
+    jpegComponent_setup_exact ctx row col c outS outM I.dj s hc I.hl19 I.hl20 I.hl21 I.corr
+  -- Build loop2 initial invariant
+  let I0 : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM blocks 0 s6 := {
+    dj := I.dj
+    corr := c6
+    hl19 := hl19_6
+    hl20 := hl20_6
+    hl21 := hl21_6
+    hl27 := by simpa using hl27_6
+    hl33 := hl33_6
+    hl36 := hl36_6
+    hbs := hb
+    hsafe := hsafeBs }
+  have hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl := by
+    dsimp [qtbl, jpegCompQtbl, jpegCompId, mkBlockCtx]
+  have hdcE : (mkBlockCtx ctx c hc).dcTbl = dcTbl := by
+    dsimp [dcTbl, jpegCompDc, mkBlockCtx]
+  have hacE : (mkBlockCtx ctx c hc).acTbl = acTbl := by
+    dsimp [acTbl, jpegCompAc, mkBlockCtx]
+  obtain ⟨sF, hLoop2, postF⟩ :=
+    jpegBlockLoop_exact ctx row col c bound qtbl dcTbl acTbl outS outM blocks s6
+      hc hboundle hqtblE hdcE hacE I0
+  -- Evaluate the component loop condition at `s`
+  have hloadN := (infoLoad_of_matches s.mem ctx.p.infoPtr ctx.infoBlk ctx.st
+    I.corr.g.hinfo ctx.hInfoM).nscan
+  have hloadNEv : EvE Gen.prog s
+      (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
+      (.int ⟨8, false⟩ ctx.st.nscan) :=
+    ev_load_info_field s ctx.p.infoPtr 3312 ctx.st.nscan ctx.infoBlk
+      I.corr.g.hl2 I.corr.g.hinfo (by have := ctx.hInfoM.hlen; omega) hloadN
+  have hnscan256 : ctx.st.nscan < 256 := by
+    have := ctx.hLayout.nscan_le3; omega
+  have hc256 : c < 256 := by omega
+  have hcond0 := mcuComp_cond_of_load s c ctx.st.nscan I.hl21 hloadNEv hc256 hnscan256
+  have hcond : EvE Gen.prog s (loopCondOf mcuCompBody) (boolVal true) := by
+    simpa [decide_eq_true hc] using hcond0
+  have hThen : ExS Gen.prog s jpegCompThen (jpegLoopOutcome blocks) sF := by
+    rw [jpegCompThen_eq]
+    exact ExS.seq h1c (ExS.seq h2c (ExS.seq h3c
+      (ExS.seq h4c (ExS.seq h5c (ExS.seq h6c hLoop2)))))
+  have hBody : ExS Gen.prog s mcuCompBody (jpegLoopOutcome blocks) sF := by
+    rw [mcuCompBody_shape]
+    exact ExS.ite hcond (truthy_boolVal true) hThen
+  cases blocks with
   | error e =>
-      rw [hb] at hcs
-      simp [Except.bind] at hcs
+    exact Or.inl ⟨e, sF, by simpa [Except.bind] using hcs.symm, hBody⟩
   | ok djB =>
       have hcsNext0 : NANO.jpegMCU.cs ctx.st ent esize (ctx.st.nscan - c)
-          (c + 1) djB = .ok djComp := by
-        rw [hb] at hcs
-        simpa [Except.bind, ent, esize] using hcs
-      have hs := I.hcsSafe
-      unfold JpegCsDcSafe at hs
-      rw [if_neg (by omega : ¬ c ≥ ctx.st.nscan)] at hs
-      dsimp only [ent, esize, compId, qtbl, h, v, bound, dcTbl, acTbl] at hs
-      rw [hb] at hs
-      obtain ⟨hsafeBs, hsafeNext0⟩ := hs
-      -- Setup the six statements
-      obtain ⟨s1c, s2c, s3c, s4c, s5c, s6, h1c, h2c, h3c, h4c, h5c, h6c,
-        ⟨c6⟩, hl19_6, hl20_6, hl21_6, hl27_6, hl33_6, hl36_6⟩ :=
-        jpegComponent_setup_exact ctx row col c outS outM I.dj s hc I.hl19 I.hl20 I.hl21 I.corr
-      -- Build loop2 initial invariant
-      have hbsI0 : NANO.jpegMCU.cs.bs ctx.st ent esize c
-          (ctx.st.sofQ.getD (ctx.st.scanComp.getD c 0) 0)
-          (ctx.st.sofH.getD (ctx.st.scanComp.getD c 0) 1 *
-            ctx.st.sofV.getD (ctx.st.scanComp.getD c 0) 1)
-          (ctx.st.scanDc.getD c 0) (4 + ctx.st.scanAc.getD c 0)
-          (h * v - 0 + 1) 0 I.dj = .ok djB := by
-        have hf : h * v - 0 + 1 = bound + 1 := by omega
-        rw [hf]; exact hb
-      have hsafeI0 : JpegBsDcSafe ctx.st ent esize c
-          (ctx.st.sofQ.getD (ctx.st.scanComp.getD c 0) 0)
-          (ctx.st.sofH.getD (ctx.st.scanComp.getD c 0) 1 *
-            ctx.st.sofV.getD (ctx.st.scanComp.getD c 0) 1)
-          (ctx.st.scanDc.getD c 0) (4 + ctx.st.scanAc.getD c 0)
-          (h * v - 0 + 1) 0 I.dj := by
-        have hf : h * v - 0 + 1 = bound + 1 := by omega
-        rw [hf]; exact hsafeBs
-      let I0 : JpegBlockLoopInv ctx row col c bound qtbl dcTbl acTbl outS outM djB 0 s6 := {
-        dj := I.dj
-        corr := c6
-        hl19 := hl19_6
-        hl20 := hl20_6
-        hl21 := hl21_6
-        hl27 := by simpa using hl27_6
-        hl33 := hl33_6
-        hl36 := hl36_6
-        hbs := hbsI0
-        hsafe := hsafeI0 }
-      have hqtblE : (mkBlockCtx ctx c hc).qtbl = qtbl := by
-        dsimp [qtbl, jpegCompQtbl, jpegCompId, mkBlockCtx]
-      have hdcE : (mkBlockCtx ctx c hc).dcTbl = dcTbl := by
-        dsimp [dcTbl, jpegCompDc, mkBlockCtx]
-      have hacE : (mkBlockCtx ctx c hc).acTbl = acTbl := by
-        dsimp [acTbl, jpegCompAc, mkBlockCtx]
-      obtain ⟨sF, hLoop2, ⟨corrF⟩, hl19F, hl20F, hl21F, hl33F, hl36F⟩ :=
-        jpegBlockLoop_exact ctx row col c bound qtbl dcTbl acTbl outS outM djB s6
-          hc hboundle hqtblE hdcE hacE I0
-      -- Evaluate the component loop condition at `s`
-      have hloadN := (infoLoad_of_matches s.mem ctx.p.infoPtr ctx.infoBlk ctx.st
-        I.corr.g.hinfo ctx.hInfoM).nscan
-      have hloadNEv : EvE Gen.prog s
-          (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-          (.int ⟨8, false⟩ ctx.st.nscan) :=
-        ev_load_info_field s ctx.p.infoPtr 3312 ctx.st.nscan ctx.infoBlk
-          I.corr.g.hl2 I.corr.g.hinfo (by have := ctx.hInfoM.hlen; omega) hloadN
-      have hnscan256 : ctx.st.nscan < 256 := by
-        have := ctx.hLayout.nscan_le3; omega
-      have hc256 : c < 256 := by omega
-      have hcond0 := mcuComp_cond_of_load s c ctx.st.nscan I.hl21 hloadNEv hc256 hnscan256
-      have hcond : EvE Gen.prog s (loopCondOf mcuCompBody) (boolVal true) := by
-        simpa [decide_eq_true hc] using hcond0
-      have hThen : ExS Gen.prog s jpegCompThen .normal sF := by
-        rw [jpegCompThen_eq]
-        exact ExS.seq h1c (ExS.seq h2c (ExS.seq h3c
-          (ExS.seq h4c (ExS.seq h5c (ExS.seq h6c hLoop2)))))
-      have hBody : ExS Gen.prog s mcuCompBody .normal sF :=
-        loop_body_exact_normal hcond hThen mcuCompBody_shape
+          (c + 1) djB = result := by simpa [Except.bind, ent, esize] using hcs
+      obtain ⟨_, hsafeNext0⟩ := hs
+      obtain ⟨⟨corrF⟩, hl19F, hl20F, hl21F, hl33F, hl36F⟩ := postF djB rfl
       -- Increment local 21
       have hc1 : c + 1 < 256 := by omega
       have hinc := jpeg_u8_inc_exs sF 21 c hc256 hc1 hl21F
@@ -1048,7 +1033,7 @@ theorem jpegComponent_step_exact (ctx : JpegCtx) (row col c : Nat)
       have hl21Next : sNext.locals 21 = some (.int ⟨8, false⟩ (c + 1)) := by
         simp [sNext]
       have hcsNext : NANO.jpegMCU.cs ctx.st ent esize
-          (ctx.st.nscan - (c + 1) + 1) (c + 1) djB = .ok djComp := by
+          (ctx.st.nscan - (c + 1) + 1) (c + 1) djB = result := by
         have hf : ctx.st.nscan - (c + 1) + 1 = ctx.st.nscan - c := by omega
         rw [hf]; exact hcsNext0
       have hsafeNext : JpegCsDcSafe ctx.st ent esize
@@ -1059,7 +1044,7 @@ theorem jpegComponent_step_exact (ctx : JpegCtx) (row col c : Nat)
         simpa [sNext, Locals.upd] using hl19F
       have hl20Next : sNext.locals 20 = some (.int ⟨64, false⟩ row) := by
         simpa [sNext, Locals.upd] using hl20F
-      have hInvNext : Nonempty (JpegCompInv ctx row col (c + 1) outS outM djComp sNext) :=
+      have hInvNext : Nonempty (JpegCompInv ctx row col (c + 1) outS outM result sNext) :=
         Nonempty.intro {
           dj := djB
           corr := corrNext
@@ -1068,66 +1053,54 @@ theorem jpegComponent_step_exact (ctx : JpegCtx) (row col c : Nat)
           hl21 := hl21Next
           hcs := hcsNext
           hcsSafe := hsafeNext }
-      exact ⟨sF, sNext, hBody, hInc, hInvNext⟩
+      exact Or.inr ⟨sF, sNext, hBody, hInc, hInvNext⟩
 
-/-- Exact component-loop (loop 3) run with the spec final block state. -/
+/-- Execute components in scan order and return on the first failed block. -/
 theorem jpegComponentLoop_exact (ctx : JpegCtx) (row col : Nat)
-    (outS outM : List UInt8) (djComp : DJ) (s : State)
-    (I0 : JpegCompInv ctx row col 0 outS outM djComp s) :
+    (outS outM : List UInt8) (result : Except Nat DJ) (s : State)
+    (I0 : JpegCompInv ctx row col 0 outS outM result s) :
     ∃ sF : State,
-      ExS Gen.prog s Gen.ni_jpeg_decode_into_loop3 .normal sF ∧
+      ExS Gen.prog s Gen.ni_jpeg_decode_into_loop3 (jpegLoopOutcome result) sF ∧
+      ∀ djComp, result = .ok djComp →
       Nonempty (JpegStateCorr ctx sF djComp outS outM) ∧
       sF.locals 19 = some (.int ⟨64, false⟩ col) ∧
       sF.locals 20 = some (.int ⟨64, false⟩ row) ∧
       sF.locals 21 = some (.int ⟨8, false⟩ ctx.st.nscan) := by
-  let Inv : Nat → State → Prop := fun c s' =>
-    Nonempty (JpegCompInv ctx row col c outS outM djComp s')
-  have hLoc : ∀ (kk : Nat) (s' : State), Inv kk s' →
-      s'.locals 21 = some (.int ⟨8, false⟩ kk) := by
-    intro kk s' h; rcases h with ⟨I⟩; exact I.hl21
-  have hnscan256 : ctx.st.nscan < 256 := by
-    have := ctx.hLayout.nscan_le3; omega
-  have hcond : ∀ (s' : State) (kk : Nat), kk ≤ ctx.st.nscan →
-      Inv kk s' →
-      s'.locals 21 = some (.int ⟨8, false⟩ kk) →
-      EvE Gen.prog s'
-        (.bin .lt (some ⟨32, true⟩) (.cast ⟨32, true⟩ (.var 21))
-          (.cast ⟨32, true⟩ (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))))
-        (boolVal (decide (kk < ctx.st.nscan))) := by
-    intro s' kk hle hInv hl21
-    rcases hInv with ⟨I⟩
-    have hloadN := (infoLoad_of_matches s'.mem ctx.p.infoPtr ctx.infoBlk ctx.st
-      I.corr.g.hinfo ctx.hInfoM).nscan
-    have hloadNEv : EvE Gen.prog s'
-        (.load (.int ⟨8, false⟩) (.field (.var 2) 3312))
-        (.int ⟨8, false⟩ ctx.st.nscan) :=
-      ev_load_info_field s' ctx.p.infoPtr 3312 ctx.st.nscan ctx.infoBlk
-        I.corr.g.hl2 I.corr.g.hinfo (by have := ctx.hInfoM.hlen; omega) hloadN
-    have hc256 : kk < 256 := by omega
-    exact mcuComp_cond_of_load s' kk ctx.st.nscan hl21 hloadNEv hc256 hnscan256
-  have hstep : ∀ (s' : State) (kk : Nat), kk < ctx.st.nscan → Inv kk s' →
-      ∃ s1 : State, ∃ s2 : State,
-        ExS Gen.prog s' mcuCompBody .normal s1 ∧
-        ExS Gen.prog s1 jpegCompStepStmt .normal s2 ∧
-        Inv (kk + 1) s2 := by
-    intro s' kk hklt hInv
-    rcases hInv with ⟨I⟩
-    obtain ⟨s1, s2, hBody, hInc, hInv'⟩ :=
-      jpegComponent_step_exact ctx row col kk outS outM djComp s' I hklt
-    exact ⟨s1, s2, hBody, hInc, hInv'⟩
-  obtain ⟨sF, hLoop3, hInvF⟩ :=
-    ni_jpeg_decode_mcu_exact Inv hLoc s 0 ctx.st.nscan (Nonempty.intro I0)
-      (by omega) hcond hstep
-  rcases hInvF with ⟨IF⟩
-  have hcsF := IF.hcs
-  have hf : ctx.st.nscan - ctx.st.nscan + 1 = 1 := by omega
-  rw [hf, jpegMcuCS_succ] at hcsF
-  rw [if_pos (by omega : ctx.st.nscan ≥ ctx.st.nscan)] at hcsF
-  simp only [Except.ok.injEq] at hcsF
-  refine ⟨sF, hLoop3, ?_, IF.hl19, IF.hl20, IF.hl21⟩
-  exact Nonempty.intro (by rw [← hcsF]; exact IF.corr)
-
-
+  obtain ⟨fuel, rem⟩ : ∃ fuel, fuel + 0 = ctx.st.nscan := ⟨ctx.st.nscan, rfl⟩
+  generalize hzero : 0 = c at I0 rem
+  clear hzero
+  induction fuel generalizing c s with
+  | zero =>
+    have done : c = ctx.st.nscan := by omega
+    subst c
+    have hb := I0.hcs
+    rw [jpegMcuCS_succ, ite_eq_left (Nat.le_refl ctx.st.nscan)] at hb
+    have hn := ctx.hLayout.nscan_le3
+    have hload := (infoLoad_of_matches s.mem ctx.p.infoPtr ctx.infoBlk ctx.st
+      I0.corr.g.hinfo ctx.hInfoM).nscan
+    have cond := mcuComp_cond_of_load s ctx.st.nscan ctx.st.nscan I0.hl21
+      (ev_load_info_field s ctx.p.infoPtr 3312 ctx.st.nscan ctx.infoBlk
+        I0.corr.g.hl2 I0.corr.g.hinfo (by have := ctx.hInfoM.hlen; omega) hload)
+      (by omega) (by omega)
+    rw [decide_eq_false (Nat.lt_irrefl _)] at cond
+    refine ⟨s, ?_, ?_⟩
+    · rw [← hb, mcuCompBody_eq_gen, mcuCompBody_shape]
+      exact ExS.loop_brk (ExS.ite cond (truthy_boolVal false) ExS.brk)
+    · intro dj eq
+      have he := Except.ok.inj (hb.trans eq)
+      subst dj
+      exact ⟨⟨I0.corr⟩, I0.hl19, I0.hl20, I0.hl21⟩
+  | succ fuel ih =>
+    rcases jpegComponent_step_exact ctx row col c outS outM result s I0 (by omega) with
+      ⟨e, t, eq, ret⟩ | ⟨t, next, body, inc, ⟨inv⟩⟩
+    · refine ⟨t, ?_, fun _ h => by cases eq.symm.trans h⟩
+      rw [eq, mcuCompBody_eq_gen]
+      exact ExS.loop_ret ret
+    · obtain ⟨t', rest, post⟩ := ih next (c+1) inv (by omega)
+      rw [mcuCompBody_eq_gen] at rest
+      refine ⟨t', ?_, post⟩
+      rw [mcuCompBody_eq_gen]
+      exact ExS.loop_next body (Or.inl rfl) inc rest
 
 /-- Cast of the zero `u32` constant to `u64`. -/
 theorem evalCast_u32_u64_zero :
@@ -1137,58 +1110,59 @@ theorem evalCast_u32_u64_zero :
 /-- The concrete per-MCU callback: run one complete MCU (set21, loop3,
     set40, loop6), match the spec `jpegMCU`, and update the output prefix. -/
 theorem jpegMcuRun_concrete (ctx : JpegCtx) : JpegMcuRun ctx := by
-  intro row col sA dj outS outM hReady hSpec
+  intro row col sA dj outS outM hReady
   rcases hReady with ⟨hcorrN, hl19A, hl20A, hrowlt, hcol, hprefix, hCsSafe⟩
   rcases hcorrN with ⟨hcorrA⟩
-  rcases hSpec with ⟨djS, outSS, hMCUok⟩
   let st := ctx.st
   let ent := ctx.data.drop ctx.st.scanOffset
   let esize := ctx.size - ctx.st.scanOffset
-  -- Decompose the spec MCU into blocks and output
-  have hMCUeq := hMCUok
-  rw [jpegMCU_eq_spec] at hMCUeq
+  let result := jpegMcuBlocks ctx.st ent esize dj
+  -- Step 1: set local 21 = 0
+  let s0 : State := { sA with locals := sA.locals.upd 21 (.int ⟨8, false⟩ 0) }
+  have hSet21 : ExS Gen.prog sA
+      (.set 21 (.cast ⟨8, false⟩ (.const (.int ⟨32, false⟩ 0)))) .normal s0 := by
+    apply ExS.set
+    exact EvE.cast (EvE.const _) (evalCast_u32_u8_small 0 (by norm_num))
+  have hcorr0 : JpegStateCorr ctx s0 dj outS outM :=
+    JpegStateCorr.updGe19_ne ctx sA dj outS outM hcorrA 21
+      (.int ⟨8, false⟩ 0) (Or.inr (by omega)) (by decide) (by decide) (by decide)
+  have hl21_0 : s0.locals 21 = some (.int ⟨8, false⟩ 0) := by simp [s0]
+  have hl19_0 : s0.locals 19 = some (.int ⟨64, false⟩ col) := by
+    simpa [s0, Locals.upd] using hl19A
+  have hl20_0 : s0.locals 20 = some (.int ⟨64, false⟩ row) := by
+    simpa [s0, Locals.upd] using hl20A
+  have hcs0 : NANO.jpegMCU.cs ctx.st ent esize (ctx.st.nscan - 0 + 1) 0 dj = result := by
+    have hf : ctx.st.nscan - 0 + 1 = ctx.st.nscan + 1 := by omega
+    rw [hf]
+    rfl
+  have hsafe0 : JpegCsDcSafe ctx.st ent esize (ctx.st.nscan - 0 + 1) 0 dj := by
+    have hf : ctx.st.nscan - 0 + 1 = ctx.st.nscan + 1 := by omega
+    rw [hf]; exact hCsSafe
+  let I0 : JpegCompInv ctx row col 0 outS outM result s0 := {
+    dj := dj
+    corr := hcorr0
+    hl19 := hl19_0
+    hl20 := hl20_0
+    hl21 := hl21_0
+    hcs := hcs0
+    hcsSafe := hsafe0 }
+  -- Step 2: loop 3
+  obtain ⟨sB2, hLoop3, post3⟩ :=
+    jpegComponentLoop_exact ctx row col outS outM result s0 I0
+  rw [jpegMCU_eq_spec]
   cases hBlocks : jpegMcuBlocks ctx.st ent esize dj with
   | error e =>
-      rw [hBlocks] at hMCUeq
-      cases hMCUeq
+      change result = .error e at hBlocks
+      rw [hBlocks] at hLoop3
+      exact ⟨sB2, ExS.seq_ret (ExS.seq hSet21 hLoop3)⟩
   | ok dj1 =>
-      rw [hBlocks] at hMCUeq
       let outS1 := jpegMcuOut ctx.st dj1 outS row col
       let outM1 := jpegMcuOutFixed ctx.st dj1 outM row col
       have hSpecMCU : jpegMCU ctx.st ent esize dj outS row col = .ok (dj1, outS1) := by
         rw [jpegMCU_eq_spec, hBlocks]
-      -- Step 1: set local 21 = 0
-      let s0 : State := { sA with locals := sA.locals.upd 21 (.int ⟨8, false⟩ 0) }
-      have hSet21 : ExS Gen.prog sA
-          (.set 21 (.cast ⟨8, false⟩ (.const (.int ⟨32, false⟩ 0)))) .normal s0 := by
-        apply ExS.set
-        exact EvE.cast (EvE.const _) (evalCast_u32_u8_small 0 (by norm_num))
-      have hcorr0 : JpegStateCorr ctx s0 dj outS outM :=
-        JpegStateCorr.updGe19_ne ctx sA dj outS outM hcorrA 21
-          (.int ⟨8, false⟩ 0) (Or.inr (by omega)) (by decide) (by decide) (by decide)
-      have hl21_0 : s0.locals 21 = some (.int ⟨8, false⟩ 0) := by simp [s0]
-      have hl19_0 : s0.locals 19 = some (.int ⟨64, false⟩ col) := by
-        simpa [s0, Locals.upd] using hl19A
-      have hl20_0 : s0.locals 20 = some (.int ⟨64, false⟩ row) := by
-        simpa [s0, Locals.upd] using hl20A
-      have hcs0 : NANO.jpegMCU.cs ctx.st ent esize (ctx.st.nscan - 0 + 1) 0 dj = .ok dj1 := by
-        have hf : ctx.st.nscan - 0 + 1 = ctx.st.nscan + 1 := by omega
-        rw [hf]
-        simpa [jpegMcuBlocks] using hBlocks
-      have hsafe0 : JpegCsDcSafe ctx.st ent esize (ctx.st.nscan - 0 + 1) 0 dj := by
-        have hf : ctx.st.nscan - 0 + 1 = ctx.st.nscan + 1 := by omega
-        rw [hf]; exact hCsSafe
-      let I0 : JpegCompInv ctx row col 0 outS outM dj1 s0 := {
-        dj := dj
-        corr := hcorr0
-        hl19 := hl19_0
-        hl20 := hl20_0
-        hl21 := hl21_0
-        hcs := hcs0
-        hcsSafe := hsafe0 }
-      -- Step 2: loop 3
-      obtain ⟨sB2, hLoop3, ⟨hcorrB⟩, hl19B, hl20B, hl21B⟩ :=
-        jpegComponentLoop_exact ctx row col outS outM dj1 s0 I0
+      change result = .ok dj1 at hBlocks
+      rw [hBlocks] at hLoop3
+      obtain ⟨⟨hcorrB⟩, hl19B, hl20B, hl21B⟩ := post3 dj1 hBlocks
       -- Step 3: set local 40 = 0
       let sC : State := { sB2 with locals := sB2.locals.upd 40 (.int ⟨64, false⟩ 0) }
       have hSet40 : ExS Gen.prog sB2

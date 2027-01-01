@@ -28,7 +28,7 @@ open NANO NANO.C
     info object holds `bmpHeaderFinalBlock` (guarded on the spec-side stage
     verdicts, which the caller supplies). -/
 theorem ni_bmp_header_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = some d)
-    (size : Nat) (hs : size ≤ d.length) (hd : 54 ≤ d.length) (hlen : d.length < 2 ^ 64)
+    (size : Nat) (hs : size ≤ d.length) (hlen : d.length < 2 ^ 64)
     (obl : List UInt8) (hob : m 3 = some obl) (h48 : obl.length = 48) (ro : Bool)
     (hro : ro = false) :
     ∃ s', ExS Gen.prog ⟨frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr 3 0], m, ro⟩
@@ -44,7 +44,6 @@ theorem ni_bmp_header_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = som
          (if rd16le d 28 = 32 then 4 else 3) (rd32le d 10) size = 0 →
        bmpOutputPaletteCode (rd16le d 28) (rd32le d 46) (rd32le d 14) (rd32le d 10) = 0 →
        ∀ j, j ≠ 3 → s'.mem j = m j)) := by
-  have h54 : 54 ≤ d.length := hd
   have truthy_true : truthy (boolVal true) = .ok true := truthy_boolVal true
   have truthy_false : truthy (boolVal false) = .ok false := truthy_boolVal false
   let s0 : State := { locals := frameLocals [0, 1, 2] [.ptr bd 0, .int u64 size, .ptr 3 0], mem := m, ro := ro }
@@ -53,7 +52,7 @@ theorem ni_bmp_header_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = som
   have size0 : EvE Gen.prog s0 (.var 1) (.int u64 size) := EvE.var rfl
   have ptr3 : EvE Gen.prog s0 (.var 2) (.ptr 3 0) := EvE.var rfl
   -- ===== Sig gate: call ni_bmp_sig_ok (fid 12) as an expression-call =====
-  obtain ⟨sSig, exSig⟩ := ni_bmp_sig_ok_exs m bd d hm size hs (by omega) true
+  obtain ⟨sSig, exSig⟩ := ni_bmp_sig_ok_exs m bd d hm size hs true
   have hSigExpr : EvE Gen.prog s0 (.call 12 [(.var 0), (.var 1)])
       (.int ⟨32, true⟩ (if sigOk size d then 1 else 0)) :=
     EvE.call (EvArgs.cons (EvE.var rfl) (EvArgs.cons (EvE.var rfl) EvArgs.nil))
@@ -66,23 +65,28 @@ theorem ni_bmp_header_exs (m : Mem) (bd : Nat) (d : List UInt8) (hm : m bd = som
         .ok (.int ⟨32, true⟩ (if sigOk size d then 0 else 1)) := by
       cases sigOk size d <;> rfl
     exact EvE.un hSigExpr he
-  -- ===== Layout gate: call ni_bmp_layout_ok (fid 13) as an expression-call =====
-  obtain ⟨sLay, exLay⟩ := ni_bmp_layout_ok_exs m bd d hm size hs (by omega) (by omega) true
-  have hLayExpr : EvE Gen.prog s0 (.call 13 [(.var 0), (.var 1)])
-      (.int ⟨32, true⟩ (if layoutOk size d then 1 else 0)) :=
-    EvE.call (EvArgs.cons (EvE.var rfl) (EvArgs.cons (EvE.var rfl) EvArgs.nil))
-      (show Gen.prog 13 = some Gen.ni_bmp_layout_ok from rfl)
-      (show Gen.ni_bmp_layout_ok.params.length = 2 from rfl)
-      exLay
-  have hNot2 : EvE Gen.prog s0 (.un .lnot ⟨32, true⟩ (.call 13 [(.var 0), (.var 1)]))
-      (.int ⟨32, true⟩ (if layoutOk size d then 0 else 1)) := by
-    have he : evalUn .lnot ⟨32, true⟩ (.int ⟨32, true⟩ (if layoutOk size d then 1 else 0)) =
-        .ok (.int ⟨32, true⟩ (if layoutOk size d then 0 else 1)) := by
-      cases layoutOk size d <;> rfl
-    exact EvE.un hLayExpr he
   -- =================== SIG GATE ===================
   by_cases hSig : sigOk size d
   · -- sig passes
+    have hd : 54 ≤ d.length := by
+      have : 54 ≤ size := by
+        simp only [sigOk, Bool.and_eq_true, decide_eq_true_eq] at hSig
+        exact hSig.1.1
+      omega
+    -- ===== Layout gate: call ni_bmp_layout_ok (fid 13) as an expression-call =====
+    obtain ⟨sLay, exLay⟩ := ni_bmp_layout_ok_exs m bd d hm size hs (by omega) (by omega) true
+    have hLayExpr : EvE Gen.prog s0 (.call 13 [(.var 0), (.var 1)])
+        (.int ⟨32, true⟩ (if layoutOk size d then 1 else 0)) :=
+      EvE.call (EvArgs.cons (EvE.var rfl) (EvArgs.cons (EvE.var rfl) EvArgs.nil))
+        (show Gen.prog 13 = some Gen.ni_bmp_layout_ok from rfl)
+        (show Gen.ni_bmp_layout_ok.params.length = 2 from rfl)
+        exLay
+    have hNot2 : EvE Gen.prog s0 (.un .lnot ⟨32, true⟩ (.call 13 [(.var 0), (.var 1)]))
+        (.int ⟨32, true⟩ (if layoutOk size d then 0 else 1)) := by
+      have he : evalUn .lnot ⟨32, true⟩ (.int ⟨32, true⟩ (if layoutOk size d then 1 else 0)) =
+          .ok (.int ⟨32, true⟩ (if layoutOk size d then 0 else 1)) := by
+        cases layoutOk size d <;> rfl
+      exact EvE.un hLayExpr he
     have hNot1t : EvE Gen.prog s0 (.un .lnot ⟨32, true⟩ (.call 12 [(.var 0), (.var 1)])) (boolVal false) := by
       have he : evalUn .lnot ⟨32, true⟩ (.int ⟨32, true⟩ (if sigOk size d then 1 else 0)) = .ok (.int ⟨32, true⟩ 0) := by
         rw [hSig]; rfl

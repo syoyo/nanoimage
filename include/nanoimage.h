@@ -1,8 +1,7 @@
 #ifndef NANOIMAGE_H_
 #define NANOIMAGE_H_
 
-#include <stddef.h>
-#include <stdint.h>
+#include "nanoimage_info.h"
 
 #ifndef NI_DEFAULT_MAX_ALLOCATION
 #define NI_DEFAULT_MAX_ALLOCATION ((size_t)1024u * 1024u * 1024u)
@@ -14,16 +13,6 @@ typedef void (*ni_free_callback)(void *ptr, void *user_data);
 typedef int (*ni_write_callback)(const uint8_t *data, size_t size,
                                  void *user_data);
 
-typedef struct {
-  uint32_t width;
-  uint32_t height;
-  uint8_t channels;
-  uint8_t bit_depth;
-  size_t row_stride;
-  size_t data_size;    /* bytes the decoder writes to the output buffer */
-  size_t scratch_size; /* bytes of scratch the decoder needs, 0 if none */
-} ni_image_info;
-
 /* Image formats understood by the two-phase loaders. */
 typedef enum ni_format {
   NI_FORMAT_BMP = 0,
@@ -32,14 +21,6 @@ typedef enum ni_format {
   NI_FORMAT_PNG,
   NI_FORMAT_TGA
 } ni_format;
-
-/* Shell-level error codes, shared by every format. Format-specific codes are
- * non-negative and documented beside each decoder. */
-#define NI_ERR_INVALID_ARGUMENT (-1)
-#define NI_ERR_SCRATCH_TOO_SMALL (-2)
-#define NI_ERR_OUT_TOO_SMALL (-3)
-#define NI_ERR_OUT_OF_MEMORY (-4)
-#define NI_ERR_INFLATE (-5)
 
 /* Human-readable text for a format error code. Never returns NULL. */
 const char *ni_strerror(ni_format format, int code);

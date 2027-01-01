@@ -11,6 +11,11 @@ int ni_bmp_sig_ok(const uint8_t *NI_COUNT(size) bytes, size_t size) {
 int ni_bmp_layout_ok(const uint8_t *NI_COUNT(size) bytes, size_t size) {
   const uint32_t pixel_offset = ni_read_u32le(&bytes[10]);
   const uint32_t dib_size = ni_read_u32le(&bytes[14]);
+#if SIZE_MAX <= UINT32_MAX
+  if (dib_size > SIZE_MAX - 14u) {
+    return 0;
+  }
+#endif
   if ((dib_size < 40u) || ((size_t)14 + (size_t)dib_size > size) ||
       ((size_t)pixel_offset < (size_t)14 + (size_t)dib_size) ||
       ((size_t)pixel_offset > size)) {
@@ -74,6 +79,11 @@ static int ni_bmp_header_arith(uint32_t width, uint32_t height, uint16_t bit_cou
   if (!ni_bmp_mul_fits((size_t)width, (size_t)bit_count)) {
     return NI_BMP_ERR_ROW_OVERFLOW;
   }
+#if SIZE_MAX <= UINT32_MAX
+  if ((size_t)width * bit_count > SIZE_MAX - 31u) {
+    return NI_BMP_ERR_ROW_OVERFLOW;
+  }
+#endif
   row_stride = ((((size_t)width * (size_t)bit_count) + 31u) >> 5u) << 2u;
   if (!ni_bmp_mul_fits((size_t)width, (size_t)channels)) {
     return NI_BMP_ERR_OUTPUT_OVERFLOW;
@@ -103,6 +113,11 @@ static int ni_bmp_header_palette(uint16_t bit_count, uint32_t colors_used, uint3
   if (bit_count == 8u) {
     palette_entries = (colors_used != 0u) ? (size_t)colors_used : 256u;
     palette_offset = (size_t)14 + (size_t)dib_size;
+#if SIZE_MAX <= UINT32_MAX
+    if (palette_entries > (SIZE_MAX - palette_offset) / 4u) {
+      return NI_BMP_ERR_PALETTE;
+    }
+#endif
     if ((palette_entries == 0u) || (palette_entries > 256u) ||
         (palette_offset + (palette_entries * 4u) > (size_t)pixel_offset)) {
       return NI_BMP_ERR_PALETTE;

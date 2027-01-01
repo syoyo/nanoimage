@@ -103,8 +103,12 @@ theorem jpegDecodeInto_ok_guards (st : JpegSt) (size : Nat) (d : List UInt8)
 
 /-- Concrete decode body refinement from a prepared `JpegCtx`, a spec-level
     DC-safety predicate, and the concrete per-MCU callback. -/
+def jpegResultCode : Except Nat (List UInt8) → Nat
+  | .ok _ => 0
+  | .error e => e
+
 theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
-    (hro : ro = false) (tmpblk outBlk : List UInt8) (outCap : Nat)
+    (hro : ro = false) (tmpblk : List UInt8) (result : Except Nat (List UInt8)) (outCap : Nat)
     (esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
     (hInfo : m ctx.p.infoPtr = some ctx.infoBlk)
     (hData : m ctx.p.bd = some ctx.data)
@@ -114,7 +118,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hDecMem : m ctx.p.declkPtr = some (jpegDecodeInitDJ ctx.st).dec)
     (hTmpMem : m ctx.p.tmpPtr = some tmpblk) (hTmpLen : tmpblk.length = 512)
     (hBrInit : m ctx.p.brPtr = some
-      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
+      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 jpegReaderPadding))
     (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256) (hsaw0 : saw0 < 4294967296)
     (hbdne : ctx.p.bd ≠ 0) (hipne : ctx.p.infoPtr ≠ 0)
     (hopne : ctx.p.outPtr ≠ 0) (hbpne : ctx.p.blockPtr ≠ 0)
@@ -125,7 +129,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hcap : ctx.st.width * ctx.st.channels * ctx.st.height ≤ outCap)
     (hcap64 : outCap < 18446744073709551616)
     (hrestart : ¬ (ctx.st.haveRestart = true ∧ ctx.st.restart ≠ 0))
-    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = .ok outBlk)
+    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = result)
     (hDcSafe : JpegGoDcSafe ctx.st (ctx.data.drop ctx.st.scanOffset)
       (ctx.size - ctx.st.scanOffset) ((jpegMcuList ctx.st).length + 1)
       (jpegMcuList ctx.st) (jpegDecodeInitDJ ctx.st) (jpegInitOut ctx.st))
@@ -133,8 +137,8 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     ∃ s', ExS Gen.prog
       (jpegEntryState ctx.p.bd ctx.size ctx.p.infoPtr ctx.p.outPtr
         ctx.p.blockPtr ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr outCap m ro)
-      Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem ctx.p.outPtr = some outBlk ∧ s'.ro = ro := by
+      Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) s' ∧
+      ∀ outBlk, result = .ok outBlk → s'.mem ctx.p.outPtr = some outBlk ∧ s'.ro = ro := by
   let p := ctx.p
   let st := ctx.st
   let s0 : State := jpegEntryState p.bd ctx.size p.infoPtr p.outPtr
@@ -145,7 +149,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     have : st.width = 0 := by omega
     rw [this] at hs; simp at hs
   have hhpos : 0 < st.height := ctx.hLayout.height_pos
-  let brTail : List UInt8 := encodeLE 4 val0 ++ encodeLE 1 sym0 ++ ctx.data
+  let brTail : List UInt8 := encodeLE 4 val0 ++ encodeLE 1 sym0 ++ jpegReaderPadding
   have hbrPrologue : m p.brPtr = some
       (jbrBlock ctx.p.bd esize0 bp0 bb0 bc0 saw0 brTail) := by
     simpa [brTail, jbrBlockVO, jbrBlockO, jbrBlock] using hBrInit
@@ -274,7 +278,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     simp [sSet20, sMid, Mem.upd, p, ctx.hPtrDist.tmpPtr_brPtr, hTmpMem]
   have hmemBr : sSet20.mem p.brPtr = some
       (jbrBlockVO p.bd st.scanOffset (ctx.size - st.scanOffset)
-        0 0 0 0 val0 sym0 ctx.data) := by
+        0 0 0 0 val0 sym0 jpegReaderPadding) := by
     simp [sSet20, sMid, Mem.upd, p, st, jbrBlock', jbrBlockVO, jbrBlockO, brTail]
   have hbr : JpegBrMatch ctx sSet20 (jpegDecodeInitDJ st).br :=
     { bd := p.bd
@@ -282,7 +286,7 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
       saw := 0
       val := val0
       sym := sym0
-      tail := ctx.data
+      tail := jpegReaderPadding
       hmem := by simpa [jpegDecodeInitDJ, st] using hmemBr
       hbd := rfl
       hes := rfl
@@ -311,44 +315,46 @@ theorem ni_jpeg_decode_into_exs_of_ctx (ctx : JpegCtx) (m : Mem) (ro : Bool)
     have hw0 : IntTy.wrap ⟨32, true⟩ (jpegDecodeInitDJ st).pd2 = 0 := by
       simp [jpegDecodeInitDJ, IntTy.wrap, IntTy.modulus]
     simp [hw0]
-  obtain ⟨sF, hLoop8Ex, hmemF, hroF⟩ :=
-    jpegDecodeLoop_spec ctx outCap outBlk sSet20 hDec hg hl20 hblocks hdec hout htmp
+  obtain ⟨sF, hLoop8Ex, post⟩ :=
+    jpegDecodeLoop_spec ctx outCap result sSet20 hDec hcap hrestart hg hl20 hblocks hdec hout htmp
       hbr hpd0 hpd1 hpd2 hDcSafe hMcuRun
-  have hRet : ExS Gen.prog sF
-      (.ret (some (.const (.int ⟨32, true⟩ 0))))
-      (.ret (some (.int ⟨32, true⟩ 0))) sF :=
-    ExS.ret (EvE.const _)
   have hTailRight : ExS Gen.prog sMid
       (.seq (.set 20 (.cast ⟨64, false⟩ (.const (.int ⟨32, false⟩ 0))))
         (.seq Gen.ni_jpeg_decode_into_loop8
           (.ret (some (.const (.int ⟨32, true⟩ 0))))))
-      (.ret (some (.int ⟨32, true⟩ 0))) sF :=
-    ExS.seq hSet20 (ExS.seq hLoop8Ex hRet)
+      (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF :=
+    by
+      apply ExS.seq hSet20
+      cases result with
+      | ok out => exact ExS.seq hLoop8Ex (ExS.ret (EvE.const _))
+      | error e => exact ExS.seq_ret hLoop8Ex
   have hTail : ExS Gen.prog sMid decodeTailStmt
-      (.ret (some (.int ⟨32, true⟩ 0))) sF := by
+      (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF := by
     exact ExS.seq_assoc_symm hTailRight
   have hComp : ExS Gen.prog s0
       (.seq (foldlSeq flatPrologueStmt flatPrologueTail) decodeTailStmt)
-      (.ret (some (.int ⟨32, true⟩ 0))) sF :=
+      (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF :=
     ExS.seq hPrologueFlat hTail
   have hCompLeft : ExS Gen.prog s0
       (foldlSeq flatPrologueStmt (flatPrologueTail ++ [decodeTailStmt]))
-      (.ret (some (.int ⟨32, true⟩ 0))) sF := by
+      (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF := by
     simpa [foldlSeq_append_singleton] using hComp
   have hRot := (exs_foldlSeq_iff_seqList Gen.prog flatPrologueStmt
     (flatPrologueTail ++ [decodeTailStmt]) s0
-    (.ret (some (.int ⟨32, true⟩ 0))) sF).1 hCompLeft
+    (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF).1 hCompLeft
   have hWhole : ExS Gen.prog s0 Gen.ni_jpeg_decode_into.body
-      (.ret (some (.int ⟨32, true⟩ 0))) sF := by
+      (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) sF := by
     simpa [decode_body_eq_seqList_append] using hRot
-  refine ⟨sF, ?_, hmemF, ?_⟩
+  refine ⟨sF, ?_, ?_⟩
   · simpa [s0, p, st] using hWhole
-  · rw [hroF, hro]
+  · intro out eq
+    obtain ⟨hmemF,hroF⟩ := post out eq
+    exact ⟨hmemF,hroF.trans hro.symm⟩
 
 /-- Concrete decode top theorem: the per-MCU callback is discharged by
     `jpegMcuRun_concrete`. Predictor safety follows from the DC guard. -/
 theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
-    (hro : ro = false) (tmpblk outBlk : List UInt8) (outCap : Nat)
+    (hro : ro = false) (tmpblk : List UInt8) (result : Except Nat (List UInt8)) (outCap : Nat)
     (esize0 bp0 bb0 bc0 saw0 val0 sym0 : Nat)
     (hInfo : m ctx.p.infoPtr = some ctx.infoBlk)
     (hData : m ctx.p.bd = some ctx.data)
@@ -358,7 +364,7 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hDecMem : m ctx.p.declkPtr = some (jpegDecodeInitDJ ctx.st).dec)
     (hTmpMem : m ctx.p.tmpPtr = some tmpblk) (hTmpLen : tmpblk.length = 512)
     (hBrInit : m ctx.p.brPtr = some
-      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 ctx.data))
+      (jbrBlockVO ctx.p.bd 0 esize0 bp0 bb0 bc0 saw0 val0 sym0 jpegReaderPadding))
     (hval0 : val0 < 4294967296) (hsym0 : sym0 < 256) (hsaw0 : saw0 < 4294967296)
     (hbdne : ctx.p.bd ≠ 0) (hipne : ctx.p.infoPtr ≠ 0)
     (hopne : ctx.p.outPtr ≠ 0) (hbpne : ctx.p.blockPtr ≠ 0)
@@ -369,13 +375,13 @@ theorem ni_jpeg_decode_into_exs_concrete (ctx : JpegCtx) (m : Mem) (ro : Bool)
     (hcap : ctx.st.width * ctx.st.channels * ctx.st.height ≤ outCap)
     (hcap64 : outCap < 18446744073709551616)
     (hrestart : ¬ (ctx.st.haveRestart = true ∧ ctx.st.restart ≠ 0))
-    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = .ok outBlk) :
+    (hDec : jpegDecodeInto ctx.st ctx.size ctx.data outCap = result) :
     ∃ s', ExS Gen.prog
       (jpegEntryState ctx.p.bd ctx.size ctx.p.infoPtr ctx.p.outPtr
         ctx.p.blockPtr ctx.p.declkPtr ctx.p.tmpPtr ctx.p.brPtr outCap m ro)
-      Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ 0))) s' ∧
-      s'.mem ctx.p.outPtr = some outBlk ∧ s'.ro = ro :=
-  ni_jpeg_decode_into_exs_of_ctx ctx m ro hro tmpblk outBlk outCap
+      Gen.ni_jpeg_decode_into.body (.ret (some (.int ⟨32, true⟩ (jpegResultCode result)))) s' ∧
+      ∀ outBlk, result = .ok outBlk → s'.mem ctx.p.outPtr = some outBlk ∧ s'.ro = ro :=
+  ni_jpeg_decode_into_exs_of_ctx ctx m ro hro tmpblk result outCap
     esize0 bp0 bb0 bc0 saw0 val0 sym0
     hInfo hData hOutMem hBlkMem hDecMem hTmpMem hTmpLen hBrInit
     hval0 hsym0 hsaw0 hbdne hipne hopne hbpne hdpne htpne hbrpne

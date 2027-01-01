@@ -8,7 +8,7 @@
   The header body refinement is carried as a hypothesis (`JpegHeaderOkExs` /
   `JpegHeaderErrExs`, conclusions of the header top theorems).  The decode
   call is discharged directly by the concrete no-bundle top theorem
-  `Final.ni_jpeg_decode_into_exs` in `NiJpegDecodeSpec`, from a
+  `Final.ni_jpeg_decode_into_result_exs` in `NiJpegDecodeSpec`, from a
   `JpegDecodeReady` contract and the successful spec result `hDec`.
 -/
 import Mathlib
@@ -53,19 +53,13 @@ theorem jpegDecodeBytes_of_headerSt (size : Nat) (d : List UInt8) (outCap : Nat)
     code; locals 4..9 are the decode arguments (output buffer, capacity and
     the four scratch blocks). -/
 def jpegLoadState (bd ip op bp dp tp brp size outCap : Nat) (m : Mem) (ro : Bool) : State :=
-  ⟨frameLocals [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
-    ([.ptr bd 0, .int u64 size, .ptr ip 0, .int i32 0, .ptr op 0, .int u64 outCap,
+  ⟨frameLocals Gen.ni_jpeg_load_core.params
+    ([.ptr bd 0, .int u64 size, .ptr ip 0, .ptr op 0, .int u64 outCap,
       .ptr bp 0, .ptr dp 0, .ptr tp 0, .ptr brp 0] : List Val), m, ro⟩
 
-/-- Header call, error gate, decode call, return 0 — the statement shape used
+/-- Header call, error gate, decode call, return decoder status — the statement shape used
     by `ni_load_jpeg_from_memory`. -/
-def jpegLoadStmt : Stmt :=
-  .seq (.call (some 3) 38 [(.var 0), (.var 1), (.var 2)])
-    (.seq (.ite (.bin .ne (some i32) (.var 3) (.const (.int i32 0)))
-            (.ret (some (.var 3))) .skip)
-      (.seq (.call none 43 [(.var 0), (.var 1), (.var 2), (.var 4), (.var 5),
-                             (.var 6), (.var 7), (.var 8), (.var 9)])
-        (.ret (some (.const (.int i32 0))))))
+abbrev jpegLoadStmt : Stmt := Gen.ni_jpeg_load_core.body
 
 /-! ### The two function-body refinement hypotheses -/
 
@@ -87,17 +81,17 @@ def JpegHeaderErrExs (m : Mem) (bd ip size e : Nat) (ro : Bool) : Prop :=
 
 /-! ### The composed load -/
 
-theorem ni_jpeg_load_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
-    (d infoBlk tmpblk outBlk : List UInt8) (st : JpegSt) (ro : Bool)
+theorem ni_jpeg_load_result_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
+    (d infoBlk tmpblk : List UInt8) (result : Except Nat (List UInt8)) (st : JpegSt) (ro : Bool)
     (hro : ro = false)
     (hHeader : JpegHeaderOkExs m bd ip size infoBlk ro)
     (hInfo : StateInv.InfoMatches infoBlk st)
     (hReady : JpegDecodeReady m bd size ip op bp dp tp brp outCap st d tmpblk)
-    (hDec : jpegDecodeInto st size d outCap = .ok outBlk)
+    (hDec : jpegDecodeInto st size d outCap = result)
     (hHS : jpegHeaderSt size d = .ok st) :
     ∃ s', ExS Gen.prog (jpegLoadState bd ip op bp dp tp brp size outCap m ro)
-        jpegLoadStmt (.ret (some (.int i32 0))) s' ∧
-      s'.mem op = some (jpegDecodeBytes size d outCap) ∧ s'.ro = false := by
+        jpegLoadStmt (.ret (some (.int i32 (jpegResultCode result)))) s' ∧
+      ∀ outBlk, result = .ok outBlk → s'.mem op = some (jpegDecodeBytes size d outCap) ∧ s'.ro = false := by
   let s0 : State := jpegLoadState bd ip op bp dp tp brp size outCap m ro
   have h0 : s0.locals 0 = some (.ptr bd 0) := rfl
   have h1 : s0.locals 1 = some (.int u64 size) := rfl
@@ -150,14 +144,11 @@ theorem ni_jpeg_load_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
     locals_upd_extract 3 (.int i32 0) 8 (by decide : ¬ (8 : Nat) = 3) h8
   have h9_1 : s1.locals 9 = some (.ptr brp 0) :=
     locals_upd_extract 3 (.int i32 0) 9 (by decide : ¬ (9 : Nat) = 3) h9
-  obtain ⟨sD, hDecBody, hDecMem, hDecRo⟩ :=
-    Final.ni_jpeg_decode_into_exs (m.upd ip infoBlk) false rfl
-      bd size ip op bp dp tp brp outCap st infoBlk d outBlk tmpblk hInfo
+  obtain ⟨sD, hDecBody, post⟩ :=
+    Final.ni_jpeg_decode_into_result_exs (m.upd ip infoBlk) false rfl
+      bd size ip op bp dp tp brp outCap st infoBlk d tmpblk result hInfo
       (JpegDecodeReady.upd_info (infoBlkNew := infoBlk) hReady)
       (Mem.upd_same m ip infoBlk) hDec
-  have hOutEq : jpegDecodeIntoBlock st size d outCap = outBlk := by
-    unfold jpegDecodeIntoBlock
-    rw [hDec]
   have hDArgs : EvArgs Gen.prog s1
       [(.var 0), (.var 1), (.var 2), (.var 4), (.var 5), (.var 6), (.var 7), (.var 8), (.var 9)]
       [.ptr bd 0, .int u64 size, .ptr ip 0, .ptr op 0, .int u64 outCap,
@@ -173,24 +164,38 @@ theorem ni_jpeg_load_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
         jpegEntryState bd size ip op bp dp tp brp outCap (m.upd ip infoBlk) false := by
     simp [s1, s0, hHdrMem, hro, jpegEntryState, jpegLoadState, Gen.ni_jpeg_decode_into]
   have hDecCall : ExS Gen.prog s1
-      (.call none 43 [(.var 0), (.var 1), (.var 2), (.var 4), (.var 5),
-        (.var 6), (.var 7), (.var 8), (.var 9)]) .normal { s1 with mem := sD.mem } := by
-    apply ExS.call_ret hDArgs (show Gen.prog 43 = some Gen.ni_jpeg_decode_into from rfl)
+      (.call (some 3) 43 [(.var 0), (.var 1), (.var 2), (.var 4), (.var 5),
+        (.var 6), (.var 7), (.var 8), (.var 9)]) .normal { s1 with mem := sD.mem, locals := s1.locals.upd 3 (.int i32 (jpegResultCode result)) } := by
+    apply ExS.call_dst hDArgs (show Gen.prog 43 = some Gen.ni_jpeg_decode_into from rfl)
       (show Gen.ni_jpeg_decode_into.params.length = 9 from rfl)
     rw [hStart]
     exact hDecBody
-  let s2 : State := { s1 with mem := sD.mem }
-  have hRet : ExS Gen.prog s2 (.ret (some (.const (.int i32 0))))
-      (.ret (some (.int i32 0))) s2 := ExS.ret (EvE.const _)
-  refine ⟨s2, ?_, ?_, ?_⟩
-  · exact ExS.seq hHdrCall (ExS.seq hIte (ExS.seq hDecCall hRet))
-  · rw [show s2.mem = sD.mem from rfl, jpegDecodeBytes_of_headerSt size d outCap st hHS,
-      hOutEq]
-    exact hDecMem
-  · calc s2.ro = sD.ro := by simp [s2, s1, s0, jpegLoadState, hro, hDecRo]
-      _ = false := hDecRo
+  let s2 : State := { s1 with mem := sD.mem, locals := s1.locals.upd 3 (.int i32 (jpegResultCode result)) }
+  have hRet : ExS Gen.prog s2 (.ret (some (.var 3)))
+      (.ret (some (.int i32 (jpegResultCode result)))) s2 := ExS.ret (EvE.var rfl)
+  refine ⟨s2, ExS.seq hHdrCall (ExS.seq hIte (ExS.seq hDecCall hRet)), ?_⟩
+  intro out eq
+  obtain ⟨hmem, _⟩ := post out eq
+  have hOutEq : jpegDecodeIntoBlock st size d outCap = out := by
+    unfold jpegDecodeIntoBlock
+    rw [hDec, eq]
+  rw [jpegDecodeBytes_of_headerSt size d outCap st hHS, hOutEq]
+  exact ⟨hmem,hro⟩
 
-/-! ### Header error short-circuit -/
+theorem ni_jpeg_load_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
+    (d infoBlk tmpblk outBlk : List UInt8) (st : JpegSt) (ro : Bool)
+    (hro : ro = false)
+    (hHeader : JpegHeaderOkExs m bd ip size infoBlk ro)
+    (hInfo : StateInv.InfoMatches infoBlk st)
+    (hReady : JpegDecodeReady m bd size ip op bp dp tp brp outCap st d tmpblk)
+    (hDec : jpegDecodeInto st size d outCap = .ok outBlk)
+    (hHS : jpegHeaderSt size d = .ok st) :
+    ∃ s', ExS Gen.prog (jpegLoadState bd ip op bp dp tp brp size outCap m ro)
+        jpegLoadStmt (.ret (some (.int i32 0))) s' ∧
+      s'.mem op = some (jpegDecodeBytes size d outCap) ∧ s'.ro = false := by
+  obtain ⟨t, ret, post⟩ := ni_jpeg_load_result_exs m bd ip op bp dp tp brp size outCap
+    d infoBlk tmpblk (.ok outBlk) st ro hro hHeader hInfo hReady hDec hHS
+  exact ⟨t, ret, post outBlk rfl⟩
 
 theorem ni_jpeg_load_short_exs (m : Mem) (bd ip op bp dp tp brp size outCap : Nat)
     (e : Nat) (ro : Bool) (hro : ro = false)

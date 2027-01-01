@@ -216,7 +216,7 @@ private theorem jpegBuildHuffGo_dht_aux (bits : List Nat) :
     ∀ (n i code k : Nat) (mnI mxI ptrI : List Int) (mn mx ptr : List Nat),
       1 ≤ i → i + n ≤ 17 →
       dhtBuildValid bits n i code k →
-      0 ≤ code → code ≤ 65535 → k ≤ 256 →
+      0 ≤ code → code ≤ 131070 → k ≤ 256 →
       mnI.length = 17 → mxI.length = 17 → ptrI.length = 17 →
       mn.length = 17 → mx.length = 17 → ptr.length = 17 →
       (∀ j, j < 17 →

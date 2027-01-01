@@ -6,3 +6,7 @@ src/nanoimage_png_core.c
 src/nanoimage_tga_core.c
 src/nanoimage_inflate.c
 src/nanoimage_deflate.c
+src/nanoimage_jpeg_write_core.c
+src/nanoimage_gif_collect.c
+src/nanoimage_png_collect.c
+src/nanoimage_load_core.c

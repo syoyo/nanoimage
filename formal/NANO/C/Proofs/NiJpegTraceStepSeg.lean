@@ -136,8 +136,7 @@ noncomputable def dht_segment_step_of_spec
     (hsize2 : size + 2 < 18446744073709551616)
     (hinfo : m ip = some blk) (hbdne : bd ≠ ip)
     (hltoff : off + 1 < size) (hmark : byteAt d off = 196)
-    (hvalid : ∀ base : Nat,
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (base + i))) 16 1 0 0)
+    (hvalid : DhtExtract.tablesFit d (off + 3) (segLen - 2) (segLen - 2 + 1) 0)
     (hSegLen : rd16be d (off + 1) = segLen)
     (hspec : jpegSeg d size 196 (off + 1) st = .ok (st', SuccessFull.nextOffOf off segLen))
     (hinfoInv : InfoMatches blk st) :
@@ -156,13 +155,8 @@ noncomputable def dht_segment_step_of_spec
   obtain ⟨h0, h2, hb⟩ := SegMarker.jpegSeg_gates d size 196 (off + 1) st st'
     (SuccessFull.nextOffOf off segLen) hspec
   have hinst : off + 3 + (segLen - 2) ≤ d.length := by omega
-  have hvalid' : ∀ p, p < segLen - 2 →
-      dhtBuildValid ((List.range 16).map (fun i => byteAt d (off + 3 + p + 1 + i))) 16 1 0 0 := by
-    intro p hp
-    have h := hvalid (off + 3 + p + 1)
-    simpa [Nat.add_assoc] using h
   let hsegsEx := dhtSegs_of_ok d (off + 3) (segLen - 2) st stD
-    hinst hlen hvalid' hdht'
+    hinst hlen hvalid hdht'
   let segs := Classical.choose hsegsEx
   have hsegs := Classical.choose_spec hsegsEx
   have hst'' : st' = stD := hst'

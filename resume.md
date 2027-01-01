@@ -4,7 +4,106 @@ Repository: `~/work/nanoimage`, branch `safe-c-freestanding` (from `main` at
 `0073054`). This file is the standing hand-off: current state, remaining work,
 and how to resume.
 
-## Latest handoff (2026-12-22)
+## Current handoff (2027-01-01)
+
+Start with `goal.md` and the current decoder contracts in
+`formal/VERIFICATION.md`. Older checkpoints below describe earlier builds.
+Use `formal/tools/top_theorems.txt` and `make lean-audit` for proof coverage.
+
+The generated entries in `src/nanoimage_load_core.c` now have per-format
+contracts. BMP and TGA cover all verdicts. GIF includes header and collection
+failure with a palette-first alternative for LZW errors. PNG reaches native
+inflate and raw decode after IDAT readback without an inflate oracle. JPEG
+derives scan bounds and propagates entropy failures through load. The metadata
+proofs cover all inputs for BMP, TGA, GIF and PNG and parsed JPEG inputs.
+`ni_png_load_total` derives both length bounds and covers header rejection.
+JPEG rejection covers signature errors, the branches in `Final.Covered`,
+error 32 and DQT errors 19 and 20 after complete segments. Code 18 is
+unreachable. See `NiJpegNoScan.lean` for the shared segment transition
+and `NiJpegDqtReject.lean` for failure propagation. Parsed entry proofs
+use `Trace.headerKraft` on reached DHTs. The full differential suite
+matched all 9,549 cases including 66 new JPEG comparisons. The 202-theorem
+audit includes `Trace.jpeg_kraft_iff` and `Trace.minimal_kraft`. The strict
+Kraft condition is still external because the parser accepts some tables
+that violate it.
+
+Continue with independent lean-zip agreement for Huffman-coded streams,
+JPEG malformed marker walks and table representability, exact GIF error
+ordering and the remaining caller storage assumptions. See the final
+checkpoint in `goal.md` for the latest audit and any unfinished work.
+
+Run `make width-test CC=gcc` and `make width-test CC=clang` with multilib.
+Run `make verify`, `make safe-check safe-proven test-safe freestanding`
+and `make pngsuite PNGSUITE_DIR=/path/to/stb/tests/pngsuite`. The suite
+builds the executable from the current objects. Use separate clean trees
+for GCC and Clang because make does not track changes to CC.
+
+## Earlier checkpoints
+
+### M12 JPEG decode errors (earlier snapshot)
+
+Unit tests, Lean checks, both Safe C gates and the 112-theorem audit passed.
+The ASan/UBSan differential run passed 8,776 cases with zero mismatches,
+including 17 deterministic JPEG error cases.
+
+`ni_jpeg_decode_into_err_10_11_exs` proves that every direct Lean decode
+failure with code 10 or 11 returns the same code in generated MiniC and
+leaves memory unchanged. It assumes non-null pointer values, matching info
+with encoded dimensions and a capacity below 2^64. Zero stride, overflow
+and short capacity precede restart rejection. The traversal proof rules
+out fuel exhaustion and confines entropy errors to 12–17.
+
+`dcCongrOfNat` now preserves every MiniC outcome. Given the block invariant
+and an active index, `jpegBlockLoop_error` lifts `jpeg_block_body_spec` to
+the generated loop. A failing block returns its exact code before the
+increment. This applies at any index where the invariant holds.
+
+`jpegBlockLoop_exact` now starts at block zero and proves normal completion
+or the first error for the entire component block sequence. Given bounded
+initial predictors, `jpeg_block_predictors_safe` establishes signed arithmetic
+bounds through the failing block. Six new cases trigger DC and AC failures
+at each of blocks two through four in a single 2×2 component.
+
+Next, lift the result through the six setup statements and component loop
+in `NiJpegMcuConcrete.lean`. Extend `JpegCsDcSafe` to cover a failing
+component, then propagate the return through the MCU traversal.
+
+## M11 PNG IDAT collection (2027-01-01)
+
+All four `make verify` components passed individually. The audit covered
+102 theorems and the ASan/UBSan differential suite passed 8,759 cases
+with zero mismatches, including a rerun outside tracing with leak checks.
+Make and Xmake unit tests, Safe C gates and gcc/clang freestanding builds
+passed. A QEMU i386 smoke test checked maximum and zero chunk lengths.
+
+The count and collection passes (IDs 85 and 86) preserve IDAT order, include
+empty chunks and stop at IEND. `ni_png_load_idat_exs` ties the generated
+table to the inflate assumption. Hosted allocation and inflate remain open.
+
+Safe C 0.5.32 checks 11 core sources in runtime mode. Both GIF and PNG
+collectors pass `make safe-proven`. The PNG span pointer remains unchecked
+because this compiler rejects arrays of `_View` records.
+
+## M10 GIF collection (2027-01-01)
+
+`ASAN_OPTIONS=detect_leaks=0 make verify` passed all 8,435 differential
+cases with zero mismatches and audited 95 theorems. LeakSanitizer was
+disabled under tracing. ASan and UBSan remained enabled. Safe C runtime,
+GIF proven-mode, and gcc/clang freestanding gates passed.
+
+Both generated MiniC passes run in the GIF load proof. The size pass
+computes the length from the input. The copy pass fills caller storage
+of that length, starting with arbitrary contents. Empty streams skip the
+copy. The load proof still assumes a successful header result, valid
+disjoint storage and the specified decode outcome on the relevant paths.
+Allocation and ownership remain external.
+
+For the GIF example see
+`Collect.sizeExec`, `Collect.copyExec` and `Collect.callsExec`. The load
+frame now uses a size-word pointer in local 13 and reads local 5 from it.
+Run `make safe-check safe-proven test-safe freestanding` alongside `make verify`.
+
+## Previous handoff (2026-12-22)
 
 - **Baseline:** `make verify` is green (about 3.5 min): unit tests pass, cdiff
   **8128 cases, 0 mismatches**, **86 audited theorems**, axioms within
@@ -65,8 +164,8 @@ JPEG predictors. The JPEG tests stop short of triggering signed overflow. This s
   derived, guaranteed by the caller, or a gap.
 
 ### Phase 2: Safe C (`safecc`)
-0.5.25 is installed at `/home/linuxbrew/.linuxbrew/bin/safecc` (not on `PATH`).
-The six core files pass the syntax and runtime gates with no unsafe escapes.
+0.5.32 is installed on PATH.
+All eleven core files pass the syntax and runtime gates. The PNG span record retains one unchecked pointer field.
 JPEG callers initialize the reader's data and size to the input span before
 every decode. The function narrows that view to the entropy-coded segment.
 The annotation-only check left generated MiniC unchanged. Signature changes,
@@ -99,7 +198,7 @@ the new JPEG initialization and the BMP input prefix required regeneration.
 - [ ] Move GIF sub-block and PNG IDAT collection into the core
   (`ni_gif_collect`, `ni_png_collect_idat`); zero the JPEG info block there too.
   `ni_gif_collect{,_size}` and `ni_png_{idat_count,collect_idat}` now live in
-  the cores (not yet in the translated `FUNCTIONS` list). JPEG info zeroing is
+  the cores and are translated. JPEG info zeroing is
   blocked on `c2lean` not supporting `sizeof(expr)` or initializer lists.
 - [x] `src/nanoimage_inflate.c` (raw DEFLATE, zlib framing, Adler-32), written
   in the subset `c2lean.py` accepts, with tables in caller scratch.
@@ -121,11 +220,11 @@ the new JPEG initialization and the BMP input prefix required regeneration.
 ### Phase 4: Lean load-path gaps
 Each lands with its manifest entry, `Audit.lean` line and cdiff arm.
 
-- [ ] GIF: prove `ni_gif_collect`; remove the `GifCollectOkExs` oracle.
-- [ ] PNG: prove `ni_png_collect_idat` against the spec's concatenated spans.
+- [x] GIF: prove both collection passes and compose them into the load tail.
+- [x] PNG: prove both IDAT passes and tie the span table to the inflate oracle.
 - [ ] Translate and prove the real `ni_<fmt>_decode` functions, replacing
   hand-written statements such as `pngLoadStmt`.
-- [ ] JPEG decode errors 10–17 (cdiff-only today); follow
+- [ ] Propagate JPEG decode errors 12–17 from loop 2 through the decoder. See
   `ni_gif_decode_into_err_exs`.
 - [ ] BMP direct 24/32-bit failure path; TGA decode errors.
 - [ ] Totality: every loader returns a code on any input, without UB or fuel
@@ -150,9 +249,9 @@ tests and fuzzing.
 |---|---|---|
 | BMP | header, decode, load, pre-loop failures, palette-index failure | direct 24/32-bit failure path |
 | TGA | header, decode, load | decode errors |
-| GIF | header, LZW decode, decode errors, load tail | sub-block collection (oracle) |
-| PNG | header, raw decode, composed load | inflate (oracle), IDAT collection |
-| JPEG | header, IDCT, Huffman, decode, load (success paths) | decode errors 10–17 |
+| GIF | header, sub-block collection, LZW decode, decode errors, load tail | hosted allocation |
+| PNG | header, IDAT collection, raw decode, composed load | inflate (oracle), hosted allocation |
+| JPEG | header, IDCT, Huffman, decode success, guards 10–11, load success | decoder propagation of errors 12–17 |
 
 ## Lean dependencies
 
@@ -210,7 +309,7 @@ After editing a core C function: `python3 formal/tools/c2lean.py`, then
 cd ~/work/nanoimage
 make test
 make lean-check                                   # lake build + c2lean --check
-make lean-diff                                    # cdiff 8128/0
+make lean-diff                                    # cdiff 8759/0
 make lean-audit                                   # Audit.lean + gate.py
 make verify                                       # all of the above
 python3 formal/tools/gate.py --static             # fast no-sorry/decl scan
